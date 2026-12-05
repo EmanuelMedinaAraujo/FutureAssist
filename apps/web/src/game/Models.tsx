@@ -268,10 +268,159 @@ export const paints = [
 export type CarRig = {
   /** Rotate to open; negative swings the driver door outwards. */
   door?: THREE.Object3D;
+  /** Spin with rotation.z; positive turns the wheel anticlockwise for the driver. */
+  steeringWheel?: THREE.Object3D;
+  /** Rotate with rotation.y; positive steers left. */
+  frontWheels: THREE.Object3D[];
+  /** The centre display; its texture can be replaced. */
+  screen?: THREE.MeshStandardMaterial;
   headLamps: THREE.MeshStandardMaterial[];
   tailLamps: THREE.MeshStandardMaterial[];
   glass: THREE.MeshStandardMaterial[];
 };
+
+/** Steering wheel centre and column axis (towards the driver) in car space. */
+const WHEEL_CENTRE = new THREE.Vector3(0.413, 0.89, 0.51);
+const WHEEL_AXIS = new THREE.Vector3(0, 0.338, -0.941).normalize();
+
+/**
+ * The model's steering wheel is merged into the dashboard meshes. Split the
+ * mesh pieces that make up the wheel (rim halves, hub, spokes, buttons) into
+ * their own meshes under a pivot on the steering column.
+ */
+function splitSteeringWheel(root: THREE.Object3D) {
+  root.updateMatrixWorld(true);
+  const toRoot = root.matrixWorld.clone().invert();
+  const meshes: THREE.Mesh[] = [];
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh && mesh.parent?.name === "int2" && mesh.geometry.index)
+      meshes.push(mesh);
+  });
+  const column = new THREE.Object3D();
+  column.position.copy(WHEEL_CENTRE);
+  column.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), WHEEL_AXIS);
+  const spinner = new THREE.Object3D();
+  spinner.name = "steering_wheel";
+  column.add(spinner);
+  root.add(column);
+  root.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  let found = false;
+  for (const mesh of meshes) {
+    const geometry = mesh.geometry.clone();
+    mesh.geometry = geometry;
+    const position = geometry.attributes.position as THREE.BufferAttribute;
+    const index = geometry.index as THREE.BufferAttribute;
+    const local = new THREE.Matrix4().multiplyMatrices(
+      toRoot,
+      mesh.matrixWorld,
+    );
+    // Connected pieces: union vertices that share a triangle or a position.
+    const parent = Array.from({ length: position.count }, (_, i) => i);
+    const find = (a: number): number => {
+      let r = a;
+      while (parent[r] !== r) r = parent[r] as number;
+      while (parent[a] !== r) {
+        const next = parent[a] as number;
+        parent[a] = r;
+        a = next;
+      }
+      return r;
+    };
+    const union = (a: number, b: number) => {
+      parent[find(a)] = find(b);
+    };
+    const points: THREE.Vector3[] = [];
+    const seen = new Map<string, number>();
+    for (let i = 0; i < position.count; i++) {
+      const p = v.fromBufferAttribute(position, i).applyMatrix4(local).clone();
+      points.push(p);
+      const key = `${p.x.toFixed(4)},${p.y.toFixed(4)},${p.z.toFixed(4)}`;
+      const same = seen.get(key);
+      if (same === undefined) seen.set(key, i);
+      else union(i, same);
+    }
+    for (let t = 0; t < index.count; t += 3) {
+      union(index.getX(t), index.getX(t + 1));
+      union(index.getX(t), index.getX(t + 2));
+    }
+    const boxes = new Map<number, THREE.Box3>();
+    points.forEach((p, i) => {
+      const r = find(i);
+      const box = boxes.get(r) ?? new THREE.Box3();
+      box.expandByPoint(p);
+      boxes.set(r, box);
+    });
+    const size = new THREE.Vector3();
+    const centre = new THREE.Vector3();
+    const isWheel = new Set<number>();
+    for (const [r, box] of boxes) {
+      box.getCenter(centre);
+      box.getSize(size);
+      if (
+        centre.x > 0.2 &&
+        centre.x < 0.62 &&
+        centre.y > 0.73 &&
+        centre.y < 1.06 &&
+        centre.z > 0.38 &&
+        centre.z < 0.64 &&
+        Math.max(size.x, size.y, size.z) < 0.33
+      )
+        isWheel.add(r);
+    }
+    if (!isWheel.size) continue;
+    const keep: number[] = [];
+    const wheel: number[] = [];
+    for (let t = 0; t < index.count; t += 3) {
+      const target = isWheel.has(find(index.getX(t))) ? wheel : keep;
+      target.push(index.getX(t), index.getX(t + 1), index.getX(t + 2));
+    }
+    geometry.setIndex(keep);
+    const wheelGeometry = geometry.clone();
+    wheelGeometry.setIndex(wheel);
+    const part = new THREE.Mesh(wheelGeometry, mesh.material);
+    part.name = `${mesh.name}_steering`;
+    mesh.parent?.add(part);
+    part.position.copy(mesh.position);
+    part.quaternion.copy(mesh.quaternion);
+    part.scale.copy(mesh.scale);
+    part.updateMatrixWorld(true);
+    spinner.attach(part);
+    found = true;
+  }
+  return found ? spinner : undefined;
+}
+
+/** Re-hinges the two front wheels at their centres so they can steer. */
+function hingeFrontWheels(root: THREE.Object3D) {
+  root.updateMatrixWorld(true);
+  const wheels: THREE.Object3D[] = [];
+  root.traverse((o) => {
+    if (
+      /^wheel/i.test(o.name) &&
+      !(o as THREE.Mesh).isMesh &&
+      o.children.some((c) => (c as THREE.Mesh).isMesh)
+    )
+      wheels.push(o);
+  });
+  const hinges: THREE.Object3D[] = [];
+  const centre = new THREE.Vector3();
+  for (const wheel of wheels) {
+    const box = new THREE.Box3().setFromObject(wheel);
+    box.getCenter(centre);
+    root.worldToLocal(centre);
+    if (centre.z < 0.5) continue;
+    const hinge = new THREE.Object3D();
+    hinge.name = "front_wheel_hinge";
+    root.add(hinge);
+    hinge.position.copy(centre);
+    hinge.updateMatrixWorld(true);
+    hinge.attach(wheel);
+    hinges.push(hinge);
+  }
+  return hinges;
+}
 
 /** BMW Vision Neue Klasse, front +Z, centred, wheels on y = 0 (see scripts/assets/build-bmw.mjs). */
 function GltfCar({
@@ -286,7 +435,12 @@ function GltfCar({
   const gltf = useGLTF(detailed ? MODELS.car : MODELS.carLod);
   const { object, carRig } = useMemo(() => {
     const copy = gltf.scene.clone(true);
-    const carRig: CarRig = { headLamps: [], tailLamps: [], glass: [] };
+    const carRig: CarRig = {
+      headLamps: [],
+      tailLamps: [],
+      glass: [],
+      frontWheels: [],
+    };
     const cloned = new Map<THREE.Material, THREE.Material>();
     copy.traverse((o) => {
       const mesh = o as THREE.Mesh;
@@ -306,6 +460,7 @@ function GltfCar({
           mat.opacity = 0.62;
           carRig.glass.push(mat);
         }
+        if (detailed && mat.name === "int2.2") carRig.screen = mat;
         if (/front_light/.test(mat.name)) carRig.headLamps.push(mat);
         if (/rear_light/.test(mat.name)) carRig.tailLamps.push(mat);
         // Parked cars are switched off.
@@ -329,6 +484,10 @@ function GltfCar({
       hinge.updateMatrixWorld(true);
       hinge.attach(door);
       carRig.door = hinge;
+    }
+    if (detailed) {
+      carRig.steeringWheel = splitSteeringWheel(copy);
+      carRig.frontWheels = hingeFrontWheels(copy);
     }
     return { object: copy, carRig };
   }, [gltf.scene, paint, detailed]);

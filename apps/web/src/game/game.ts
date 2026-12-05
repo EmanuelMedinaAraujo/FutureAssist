@@ -8,24 +8,28 @@ import {
 } from "@night-companion/shared";
 import {
   distance,
+  type Occluder,
   type PerceptionSource,
   SimulatedPerception,
   type Walker,
   type World,
 } from "../garage/perception";
 import {
-  BAY_DEPTH,
   bays,
   CAR_HALF,
+  DRIVE,
   DRIVE_SECONDS,
-  drivePath,
   elevator,
   emptyBays,
+  forwardPath,
   GARAGE,
+  PARKED_HEADING,
   PILLAR_HALF,
+  pillarLines,
   pillars,
   playerBay,
-  strangerBay,
+  REVERSE_RADIUS,
+  reverseStart,
 } from "./layout";
 
 type Send = (message: SimulationInput) => boolean;
@@ -40,9 +44,9 @@ const clamp = (n: number, min: number, max: number) =>
   Math.max(min, Math.min(max, n));
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** Catmull-Rom position and tangent along the drive-in path. */
-function drivePose(f: number) {
-  const pts = drivePath;
+/** Catmull-Rom position and tangent along the forward part of the drive-in. */
+function forwardPose(f: number) {
+  const pts = forwardPath;
   const n = pts.length - 1;
   const t = clamp(f, 0, 1) * n;
   const i = Math.min(Math.floor(t), n - 1);
@@ -68,11 +72,66 @@ function drivePose(f: number) {
   return { x, z, heading: Math.atan2(dx, -dz) };
 }
 
-/** Rolls in at speed, then brakes gently into the bay. */
-const ease = (t: number) => {
+/** Rolls in at speed, then brakes gently. */
+const easeOut = (t: number) => 1 - (1 - clamp(t, 0, 1)) ** 2.4;
+const easeInOut = (t: number) => {
   const c = clamp(t, 0, 1);
-  return 1 - (1 - c) ** 2.4;
+  return c * c * (3 - 2 * c);
 };
+
+type DrivePose = {
+  x: number;
+  z: number;
+  heading: number;
+  gear: "D" | "R";
+  braking: boolean;
+};
+
+/**
+ * Where the car is `t` seconds into the drive-in: forward past the bay, a
+ * short stop to select reverse, then a quarter-circle back into E5.
+ */
+export function drivePose(t: number): DrivePose {
+  const { forward, stop, arc, straight } = DRIVE;
+  if (t < forward) {
+    const p = forwardPose(easeOut(t / forward));
+    return { ...p, gear: "D", braking: t > forward - 1.6 };
+  }
+  // Reverse arc: the centre of rotation sits R metres east of the stop point.
+  const cx = reverseStart.x + REVERSE_RADIUS;
+  const cz = reverseStart.z;
+  if (t < forward + stop) {
+    return {
+      x: reverseStart.x,
+      z: reverseStart.z,
+      heading: 0,
+      gear: t < forward + stop * 0.45 ? "D" : "R",
+      braking: true,
+    };
+  }
+  if (t < forward + stop + arc) {
+    const theta = (easeInOut((t - forward - stop) / arc) * Math.PI) / 2;
+    return {
+      x: cx - REVERSE_RADIUS * Math.cos(theta),
+      z: cz + REVERSE_RADIUS * Math.sin(theta),
+      heading: -theta,
+      gear: "R",
+      braking: false,
+    };
+  }
+  const f = easeOut((t - forward - stop - arc) / straight);
+  return {
+    x: cx + (playerBay.x - cx) * f,
+    z: playerBay.z,
+    heading: PARKED_HEADING,
+    gear: "R",
+    braking: f > 0.75,
+  };
+}
+
+/** Wheelbase and steering ratio for turning path curvature into wheel angles. */
+const WHEELBASE = 3;
+const STEERING_RATIO = 14;
 
 type Box = { minX: number; maxX: number; minZ: number; maxZ: number };
 function carBox(x: number, z: number, heading: number): Box {
@@ -110,20 +169,55 @@ const obstacles: Box[] = [
   })),
 ];
 
+/** What hides people from the car cameras: parked cars (1.45 m) and pillars. */
+const occluders: Occluder[] = [
+  ...parkedCars.map((car) => ({
+    ...carBox(car.x, car.z, car.heading),
+    height: 1.45,
+  })),
+  ...pillars.map((p) => ({
+    minX: p.x - PILLAR_HALF,
+    maxX: p.x + PILLAR_HALF,
+    minZ: p.z - PILLAR_HALF,
+    maxZ: p.z + PILLAR_HALF,
+    height: GARAGE.ceiling,
+  })),
+];
+const perception = () => new SimulatedPerception(elevator, occluders);
+
 export type Stranger = Walker & {
-  stage: "hidden" | "approach" | "leave" | "gone";
+  stage: "hidden" | "approach" | "leave" | "boarding" | "gone";
   speed: number;
   timer: number;
+  /** Waypoints to his own car, and which parked car that is. */
+  route: { x: number; z: number }[];
+  car?: ParkedCar;
 };
+
+/**
+ * Parked cars on the west side whose driver door opens into a gap without a
+ * pillar, so a pedestrian can walk up to it.
+ */
+const boardableCars = parkedCars.filter(
+  (car) =>
+    car.id.startsWith("W") &&
+    !pillarLines.some((z) => Math.abs(z - (car.z + 1.35)) < 0.5),
+);
 
 export class Game {
   phase: Phase = "intro";
-  view: View = "third";
+  /** First person in the car, over the shoulder on foot; V toggles. */
+  view: View = "first";
   sessionState: SessionState = "DRIVING";
   signals: VehicleSignals = { ...parkedSignals };
   world: World = this.freshWorld();
   carHeading = 0;
   carSpeed = 0;
+  /** Front wheel angle (rad, + = right) and the matching steering-wheel angle. */
+  wheelAngle = 0;
+  steer = 0;
+  gear: "D" | "R" | "P" = "D";
+  braking = false;
   detections: Detection[] = [];
   keys = new Set<string>();
   /** Mouse-look offsets in radians; yaw is added to Lena's heading in third person. */
@@ -139,7 +233,7 @@ export class Game {
   stranger: Stranger = this.freshStranger();
   /** Monotonic counter so React can re-render the HUD only on visible changes. */
   version = 0;
-  private source: PerceptionSource = new SimulatedPerception(elevator);
+  private source: PerceptionSource = perception();
   private nextSample = 0;
   private lastFrame = "";
   private parkCueSent = 0;
@@ -148,9 +242,9 @@ export class Game {
   constructor(private send: Send) {}
 
   private freshWorld(): World {
-    const start = drivePose(0);
+    const start = forwardPose(0);
     return {
-      car: { x: start.x, z: start.z },
+      car: { x: start.x, z: start.z, heading: start.heading },
       lena: { id: "Lena", x: start.x, z: start.z, heading: 0, moving: false },
       people: [],
     };
@@ -159,13 +253,14 @@ export class Game {
   private freshStranger(): Stranger {
     return {
       id: "P01",
-      x: strangerBay.x,
-      z: strangerBay.z,
+      x: 0,
+      z: GARAGE.maxZ - 2,
       heading: 0,
       moving: false,
       stage: "hidden",
       speed: 1.45,
       timer: 0,
+      route: [],
     };
   }
 
@@ -176,8 +271,12 @@ export class Game {
     this.world = this.freshWorld();
     this.carHeading = 0;
     this.carSpeed = 0;
+    this.wheelAngle = this.steer = 0;
+    this.gear = "D";
+    this.braking = false;
+    this.view = "first";
     this.stranger = this.freshStranger();
-    this.source = new SimulatedPerception(elevator);
+    this.source = perception();
     this.introTime = this.walkTime = this.clock = this.nextSample = 0;
     this.doorOpenUntil = 0;
     this.parkCueSent = 0;
@@ -230,9 +329,11 @@ export class Game {
         this.world.car.z -
         Math.cos(left) * 1.35 +
         Math.cos(this.carHeading) * 0.3,
-      heading: this.carHeading + Math.PI,
+      // Reversed in, so the aisle is ahead of the car.
+      heading: this.carHeading,
       moving: false,
     };
+    this.view = "third";
     this.lookYaw = 0;
     this.doorOpenUntil = this.clock + 1.6;
     this.send({
@@ -296,12 +397,31 @@ export class Game {
   }
 
   private drive(dt: number) {
-    this.introTime += dt;
-    const f = ease(this.introTime / DRIVE_SECONDS);
-    const pose = drivePose(f);
+    this.introTime = Math.min(this.introTime + dt, DRIVE_SECONDS);
+    const pose = drivePose(this.introTime);
     const prev = this.world.car;
-    this.carSpeed = distance(prev, pose) / Math.max(dt, 1e-3);
-    this.world.car = { x: pose.x, z: pose.z };
+    const moved = distance(prev, pose);
+    this.carSpeed = moved / Math.max(dt, 1e-3);
+    // Wheel angle from curvature: heading change per metre, signed by direction.
+    const turned = wrap(pose.heading - this.carHeading);
+    const direction = pose.gear === "R" ? -1 : 1;
+    const target =
+      moved > 1e-4
+        ? clamp(
+            Math.atan((WHEELBASE * turned) / (moved * direction)),
+            -0.6,
+            0.6,
+          )
+        : this.wheelAngle;
+    this.wheelAngle += (target - this.wheelAngle) * Math.min(1, dt * 6);
+    this.steer = clamp(this.wheelAngle * STEERING_RATIO * 0.42, -2.5, 2.5);
+    if (pose.gear !== this.gear) {
+      this.gear = pose.gear;
+      this.send({ type: "vehicle.set", patch: { gear: pose.gear } });
+      this.version++;
+    }
+    this.braking = pose.braking;
+    this.world.car = { x: pose.x, z: pose.z, heading: pose.heading };
     this.carHeading = pose.heading;
     Object.assign(this.world.lena, {
       x: pose.x,
@@ -309,19 +429,27 @@ export class Game {
       heading: pose.heading,
     });
     if (this.introTime >= DRIVE_SECONDS) {
-      this.world.car = { x: playerBay.x, z: playerBay.z };
-      this.carHeading = playerBay.heading;
+      this.world.car = {
+        x: playerBay.x,
+        z: playerBay.z,
+        heading: PARKED_HEADING,
+      };
+      this.carHeading = PARKED_HEADING;
       this.carSpeed = 0;
+      this.braking = false;
       this.phase = "parked";
-      this.introTime = DRIVE_SECONDS;
       this.version++;
     }
   }
 
   /** Gear P first, then ignition and headlights off, like a real stop. */
   private park() {
+    // Straighten the wheel while parking.
+    this.wheelAngle *= 0.9;
+    this.steer = this.wheelAngle * STEERING_RATIO * 0.42;
     if (this.parkCueSent === 0) {
       this.parkCueSent = 1;
+      this.gear = "P";
       this.send({ type: "vehicle.set", patch: { gear: "P" } });
       this.parkAt = this.clock;
       this.version++;
@@ -412,8 +540,9 @@ export class Game {
   }
 
   /**
-   * A man walks from the far bays towards Lena, then turns off to his own car.
-   * He is harmless, but the walk lets the car cameras report an approach.
+   * A man walks up the aisle behind Lena, then turns back to his own car,
+   * gets in and switches the lights on. He is harmless, but the walk lets the
+   * car cameras report an approach and then a person moving away.
    */
   private moveStranger(dt: number) {
     const s = this.stranger;
@@ -424,6 +553,7 @@ export class Game {
       // Enter from the aisle behind her, on her left side when walking north.
       s.x = clamp(lena.x - 2.4, -2.6, 2.6);
       s.z = clamp(lena.z + 15, -8, GARAGE.maxZ - 2);
+      s.heading = 0;
       s.stage = "approach";
       s.timer = 0;
       s.moving = true;
@@ -432,39 +562,92 @@ export class Game {
     }
     if (s.stage === "gone") return;
     s.timer += dt;
-    let target: { x: number; z: number };
-    if (s.stage === "approach") {
-      target = { x: lena.x - 1.2, z: lena.z + 1 };
-      const d = distance(s, lena);
-      if (d < 5.5 || s.timer > 14) {
-        s.stage = "leave";
-        s.speed = 1.3;
-        s.timer = 0;
-        this.version++;
-      }
-    } else {
-      // His car is in W7; he turns into the bay and stops beside it.
-      target = {
-        x: strangerBay.x + BAY_DEPTH / 2 - 0.4,
-        z: strangerBay.z - 1.25,
-      };
-      if (s.timer > 0.5 && distance(s, target) < 0.35) {
+    if (s.stage === "boarding") {
+      s.moving = false;
+      if (s.timer > 0.9) {
         s.stage = "gone";
-        s.moving = false;
         this.world.people = [];
         this.version++;
+      }
+      return;
+    }
+    if (s.stage === "approach") {
+      const d = distance(s, lena);
+      if (d < 5.5 || s.timer > 14) {
+        this.planRouteHome(s);
+        this.version++;
+      } else {
+        // Stay in the aisle while following her.
+        const target = {
+          x: clamp(lena.x - 1.2, -2.6, 2.6),
+          z: lena.z + 1,
+        };
+        this.stepTowards(s, target, dt, true);
         return;
       }
     }
+    const next = s.route[0];
+    if (!next) {
+      // At his driver door: face the car, then get in.
+      s.stage = "boarding";
+      s.timer = 0;
+      s.moving = false;
+      s.heading = 0;
+      this.version++;
+      return;
+    }
+    if (this.stepTowards(s, next, dt, false) < 0.15) s.route.shift();
+  }
+
+  /** Picks the nearest boardable car behind him and the path to its door. */
+  private planRouteHome(s: Stranger) {
+    const candidates = boardableCars.filter((car) => car.z + 1.35 > s.z - 0.5);
+    const pool = candidates.length ? candidates : boardableCars;
+    const car = pool.reduce((best, c) =>
+      Math.abs(c.z - s.z) < Math.abs(best.z - s.z) ? c : best,
+    );
+    // The gap on the driver side, between this car and the next bay.
+    const gap = car.z + 1.35;
+    s.car = car;
+    s.route = [
+      { x: -2.7, z: gap },
+      { x: -GARAGE.aisleHalf - 0.9, z: gap },
+      { x: car.x - 0.55, z: gap },
+    ];
+    s.stage = "leave";
+    s.speed = 1.3;
+    s.timer = 0;
+    s.moving = true;
+  }
+
+  /** Walks towards a point; returns the remaining distance. */
+  private stepTowards(
+    s: Stranger,
+    target: { x: number; z: number },
+    dt: number,
+    collide: boolean,
+  ) {
     const dx = target.x - s.x;
     const dz = target.z - s.z;
     const d = Math.hypot(dx, dz);
-    if (d < 0.05) return;
+    if (d < 0.05) {
+      s.moving = false;
+      return d;
+    }
+    s.moving = true;
     const want = Math.atan2(dx, -dz);
-    s.heading = wrap(s.heading + wrap(want - s.heading) * Math.min(1, dt * 4));
-    const step = Math.min(d, s.speed * dt);
-    s.x += Math.sin(s.heading) * step;
-    s.z -= Math.cos(s.heading) * step;
+    s.heading = wrap(s.heading + wrap(want - s.heading) * Math.min(1, dt * 5));
+    // Walk mostly where he faces so turns look natural.
+    const facing = Math.max(0, Math.cos(wrap(want - s.heading)));
+    const step = Math.min(d, s.speed * dt * (0.35 + 0.65 * facing));
+    const mx = Math.sin(s.heading) * step;
+    const mz = -Math.cos(s.heading) * step;
+    if (collide) this.moveCircle(s, mx, mz);
+    else {
+      s.x += mx;
+      s.z += mz;
+    }
+    return Math.hypot(target.x - s.x, target.z - s.z);
   }
 
   private sample() {

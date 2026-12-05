@@ -215,6 +215,7 @@ export function Phone({
               onClick={voice.toggleMute}
             >
               {voice.muted ? "Unmute" : "Mute"}
+              <kbd>M</kbd>
             </button>
             <button
               type="button"
@@ -222,6 +223,7 @@ export function Phone({
               onClick={() => void voice.close()}
             >
               End call
+              <kbd>H</kbd>
             </button>
           </div>
         )}

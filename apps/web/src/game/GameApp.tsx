@@ -158,7 +158,8 @@ export function GameApp({
     };
   }, [game]);
 
-  const paused = overlay !== "none";
+  // Developer tools and friends' phones are side panels: the game keeps running.
+  const paused = overlay === "pause" || overlay === "settings";
   useEffect(() => {
     game.paused = paused;
     if (paused) {
@@ -168,6 +169,7 @@ export function GameApp({
   }, [paused, game]);
 
   const callActive = session ? isCompanionActive(session.state) : false;
+  const callLive = voice.state === "listening" || voice.state === "speaking";
   const respond = useCallback(
     (accept: boolean) =>
       connection.send({ type: "session.offer_response", accept }),
@@ -185,16 +187,24 @@ export function GameApp({
         return;
       const key = event.key.toLowerCase();
       if (key === "escape") {
-        setOverlay((o) => (o === "none" ? "pause" : "none"));
+        setOverlay((o) =>
+          o === "none" ? "pause" : o === "settings" ? "pause" : "none",
+        );
         return;
       }
       if (paused || event.ctrlKey || event.metaKey || event.altKey) return;
+      // A focused side-panel button must not swallow game keys.
+      if (document.activeElement instanceof HTMLButtonElement)
+        document.activeElement.blur();
       if (MOVE_KEYS.has(key)) {
         game.keys.add(key);
         event.preventDefault();
         return;
       }
       if (event.repeat) return;
+      // Phone shortcuts, so the call works while the mouse is captured.
+      if (callLive && key === "m") voiceApi.current.toggleMute();
+      if (callLive && key === "h") void voiceApi.current.close();
       if (key === "e" && game.exitCar()) sound.current.door();
       if (key === "v") game.toggleView();
       if (key === " " && game.phase === "intro") game.skipIntro();
@@ -215,7 +225,7 @@ export function GameApp({
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", clear);
     };
-  }, [game, paused, session?.state, callActive, respond]);
+  }, [game, paused, session?.state, callActive, callLive, respond]);
 
   // Mouse look: click to capture the mouse; Esc releases it and pauses.
   useEffect(() => {
@@ -230,6 +240,7 @@ export function GameApp({
       if (game.pointerLocked && !locked)
         setOverlay((o) => (o === "none" ? "pause" : o));
       game.pointerLocked = locked;
+      game.version++;
     }
     const downMouse = (e: MouseEvent) => {
       if (e.button === 2) dragging = true;
@@ -366,8 +377,15 @@ export function GameApp({
           <kbd>W</kbd>
           <kbd>A</kbd>
           <kbd>S</kbd>
-          <kbd>D</kbd> walk · <kbd>Shift</kbd> run · click for mouse look ·{" "}
-          <kbd>V</kbd> camera · <kbd>Esc</kbd> menu
+          <kbd>D</kbd> walk · <kbd>Shift</kbd> run ·{" "}
+          {game.pointerLocked ? (
+            <>
+              <kbd>Esc</kbd> frees the mouse
+            </>
+          ) : (
+            <>click for mouse look</>
+          )}{" "}
+          · <kbd>V</kbd> camera · <kbd>Esc</kbd> menu
         </p>
       )}
       {voice.error && (
@@ -438,7 +456,7 @@ export function GameApp({
         <FriendPhones
           alerts={alerts}
           connection={connection}
-          close={() => setOverlay("pause")}
+          close={() => setOverlay("none")}
         />
       )}
       {overlay === "dev" && (
@@ -447,12 +465,16 @@ export function GameApp({
             <h2>Developer tools</h2>
             <button
               type="button"
-              onClick={() => setOverlay("pause")}
+              onClick={() => setOverlay("none")}
               aria-label="Close developer tools"
             >
               ✕
             </button>
           </div>
+          <p className="dev-note">
+            The game keeps running, so you can walk while testing. Esc closes
+            this panel.
+          </p>
           <div className="menu-buttons">
             <button
               type="button"
@@ -463,20 +485,14 @@ export function GameApp({
             <button
               type="button"
               disabled={!callActive}
-              onClick={() => {
-                connection.send({ type: "simulation.drop" });
-                setOverlay("none");
-              }}
+              onClick={() => connection.send({ type: "simulation.drop" })}
             >
               Simulate phone dying
             </button>
             <button
               type="button"
               disabled={!onFoot}
-              onClick={() => {
-                game.teleport(0, -15.6, 0);
-                setOverlay("none");
-              }}
+              onClick={() => game.teleport(0, -15.6, 0)}
             >
               Teleport to the lift
             </button>

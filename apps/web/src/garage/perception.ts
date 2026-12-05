@@ -8,7 +8,20 @@ import {
 
 export type Point = { x: number; z: number };
 export type Walker = Point & { id: string; heading: number; moving: boolean };
-export type World = { lena: Walker; car: Point; people: Walker[] };
+/** The car's heading (0 = north) orients its cameras; it defaults to north. */
+export type World = {
+  lena: Walker;
+  car: Point & { heading?: number };
+  people: Walker[];
+};
+/** Something that blocks the cameras' view, e.g. a pillar or a parked car. */
+export type Occluder = {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  height: number;
+};
 export const elevator: Point = { x: 1.8, z: -16 };
 export const carBay: Point = { x: -0.5, z: 5 };
 export const distance = (a: Point, b: Point) =>
@@ -28,6 +41,49 @@ export interface PerceptionSource {
   ): PerceptionFrame;
 }
 
+/** Surround cameras sit about a metre up; a person is seen if their head is. */
+const CAMERA_HEIGHT = 1;
+const HEAD_HEIGHT = 1.7;
+/** Fisheye surround cameras: about 190° each, so four cover the full circle. */
+const HALF_FOV = (95 * Math.PI) / 180;
+const RANGE = 30;
+
+/** Entry and exit of segment a→b through a box, as fractions of the segment. */
+function crossing(a: Point, b: Point, box: Occluder) {
+  let t0 = 0;
+  let t1 = 1;
+  for (const [from, delta, min, max] of [
+    [a.x, b.x - a.x, box.minX, box.maxX],
+    [a.z, b.z - a.z, box.minZ, box.maxZ],
+  ] as const) {
+    if (Math.abs(delta) < 1e-9) {
+      if (from < min || from > max) return undefined;
+      continue;
+    }
+    let near = (min - from) / delta;
+    let far = (max - from) / delta;
+    if (near > far) [near, far] = [far, near];
+    t0 = Math.max(t0, near);
+    t1 = Math.min(t1, far);
+    if (t0 > t1) return undefined;
+  }
+  return [t0, t1] as const;
+}
+
+/**
+ * True if the sight line from a camera to a person's head clears every
+ * occluder. The line rises from camera to head height, so a parked car only
+ * hides someone it stands well in front of; pillars always block.
+ */
+export function inSight(camera: Point, person: Point, occluders: Occluder[]) {
+  return occluders.every((box) => {
+    const hit = crossing(camera, person, box);
+    if (!hit) return true;
+    const lineHeight = CAMERA_HEIGHT + (HEAD_HEIGHT - CAMERA_HEIGHT) * hit[0];
+    return lineHeight >= box.height;
+  });
+}
+
 type History = {
   samples: { t: number; d: number; x: number; z: number }[];
   approaching: boolean;
@@ -37,7 +93,10 @@ type History = {
 export class SimulatedPerception implements PerceptionSource {
   private history = new Map<string, History>();
 
-  constructor(private readonly landmark = elevator) {}
+  constructor(
+    private readonly landmark = elevator,
+    private readonly occluders: Occluder[] = [],
+  ) {}
 
   sample(
     world: World,
@@ -47,9 +106,11 @@ export class SimulatedPerception implements PerceptionSource {
     const detections: Detection[] = [];
     const visible = new Set<string>();
     for (const person of world.people) {
-      // Four fixed cameras looking out from the car, with overlapping 112° fields of view.
+      // Four cameras on the car (front, right, rear, left) that only see
+      // what is in range, in their field of view and not hidden.
+      const carHeading = world.car.heading ?? 0;
       const views = cameras.filter((_, i) => {
-        const heading = (i * Math.PI) / 2;
+        const heading = carHeading + (i * Math.PI) / 2;
         const offset = i % 2 === 0 ? 1.9 : 0.92;
         const origin = {
           x: world.car.x + Math.sin(heading) * offset,
@@ -57,8 +118,9 @@ export class SimulatedPerception implements PerceptionSource {
         };
         const gap = bearing(origin, person) - heading;
         return (
-          distance(origin, person) <= 30 &&
-          Math.cos(gap) >= Math.cos((56 * Math.PI) / 180)
+          distance(origin, person) <= RANGE &&
+          Math.cos(gap) >= Math.cos(HALF_FOV) &&
+          inSight(origin, person, this.occluders)
         );
       });
       if (!views.length) continue;

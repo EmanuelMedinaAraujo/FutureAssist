@@ -17,6 +17,7 @@ import {
   useState,
 } from "react";
 import * as THREE from "three";
+import { CarDisplay } from "./carDisplay";
 import { Garage3D } from "./Garage3D";
 import type { Game } from "./game";
 import { parkedCars } from "./game";
@@ -150,6 +151,10 @@ function PlayerCar({ game }: { game: Game }) {
   const rig = useRef<CarRig>(null);
   const hazard = useRef<THREE.PointLight>(null);
   const dome = useRef<THREE.PointLight>(null);
+  const reverse = useRef<THREE.PointLight>(null);
+  const display = useMemo(() => new CarDisplay(), []);
+  const nextDraw = useRef(0);
+  useEffect(() => () => display.dispose(), [display]);
   const targets = useMemo(
     () =>
       [-0.7, 0.7].map((x) => {
@@ -159,9 +164,21 @@ function PlayerCar({ game }: { game: Game }) {
       }),
     [],
   );
-  const onRig = useCallback((r: CarRig) => {
-    rig.current = r;
-  }, []);
+  const onRig = useCallback(
+    (r: CarRig) => {
+      rig.current = r;
+      // The centre display shows the live surround view instead of a photo.
+      if (r.screen) {
+        r.screen.map = display.texture;
+        r.screen.emissiveMap = display.texture;
+        r.screen.emissive.set("#ffffff");
+        r.screen.emissiveIntensity = 0.9;
+        r.screen.color.set("#ffffff");
+        r.screen.needsUpdate = true;
+      }
+    },
+    [display],
+  );
   useFrame(({ clock }, dt) => {
     const s = game.signals;
     const { car } = game.world;
@@ -170,9 +187,17 @@ function PlayerCar({ game }: { game: Game }) {
     const blink = s.flashing && clock.elapsedTime % 0.5 < 0.27;
     const beams = s.headlights || blink;
     for (const light of heads.current) light.intensity = beams ? 60 : 0;
-    const braking = game.phase === "intro" && game.introTime > 6.5;
+    const braking = game.phase === "intro" && game.braking;
+    const reversing = game.phase === "intro" && game.gear === "R";
+    if (reverse.current) reverse.current.intensity = reversing ? 5 : 0;
+    if (clock.elapsedTime >= nextDraw.current) {
+      nextDraw.current = clock.elapsedTime + 0.12;
+      display.draw(game, performance.now());
+    }
     const r = rig.current;
     if (r) {
+      if (r.steeringWheel) r.steeringWheel.rotation.z = -game.steer;
+      for (const wheel of r.frontWheels) wheel.rotation.y = -game.wheelAngle;
       for (const m of r.headLamps) m.emissiveIntensity = beams ? 6 : 0.15;
       for (const m of r.tailLamps)
         m.emissiveIntensity = braking ? 8 : s.ignition || blink ? 3.5 : 0.2;
@@ -231,6 +256,13 @@ function PlayerCar({ game }: { game: Game }) {
         intensity={0}
       />
       <pointLight
+        ref={reverse}
+        position={[0, 0.7, -2.7]}
+        color="#f4f8ff"
+        distance={7}
+        intensity={0}
+      />
+      <pointLight
         ref={dome}
         position={[0.25, 1.3, 0.1]}
         color="#ffd8a8"
@@ -241,7 +273,33 @@ function PlayerCar({ game }: { game: Game }) {
   );
 }
 
-function ParkedCars() {
+/** Parked cars; the stranger's car lights up once he has got in. */
+function ParkedCars({ game }: { game: Game }) {
+  const rigs = useRef(new Map<string, CarRig>());
+  const lit = useRef<string | undefined>(undefined);
+  const onRig = useMemo(
+    () =>
+      new Map(
+        parkedCars.map((car) => [
+          car.id,
+          (r: CarRig) => {
+            rigs.current.set(car.id, r);
+          },
+        ]),
+      ),
+    [],
+  );
+  useFrame(() => {
+    const s = game.stranger;
+    const id = s.stage === "gone" ? s.car?.id : undefined;
+    if (id === lit.current) return;
+    for (const [carId, r] of rigs.current) {
+      const on = carId === id;
+      for (const m of r.headLamps) m.emissiveIntensity = on ? 5 : 0.04;
+      for (const m of r.tailLamps) m.emissiveIntensity = on ? 3 : 0.04;
+    }
+    lit.current = id;
+  });
   return (
     <group>
       {parkedCars.map((car) => (
@@ -251,7 +309,10 @@ function ParkedCars() {
           rotation-y={Math.PI - car.heading}
         >
           <BlobShadow w={2.4} d={5.2} opacity={0.8} />
-          <CarBody paint={paints[car.variant % paints.length] ?? "#333"} />
+          <CarBody
+            paint={paints[car.variant % paints.length] ?? "#333"}
+            rig={onRig.get(car.id)}
+          />
         </group>
       ))}
     </group>
@@ -370,7 +431,7 @@ export function GameScene({ game }: { game: Game }) {
         <hemisphereLight args={["#a9bccb", "#24272a", 0.85]} />
         <Garage3D quality={quality} />
         <QualityGovernor quality={quality} setQuality={setQuality} />
-        <ParkedCars />
+        <ParkedCars game={game} />
         <PlayerCar game={game} />
         <Human
           who="lena"

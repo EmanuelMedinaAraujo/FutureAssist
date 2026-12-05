@@ -1,0 +1,161 @@
+import type { SimulationInput } from "@night-companion/shared";
+import { describe, expect, it } from "vitest";
+import { inSight } from "../garage/perception";
+import { drivePose, Game, parkedCars } from "./game";
+import {
+  CAR_HALF,
+  DRIVE_SECONDS,
+  GARAGE,
+  PILLAR_HALF,
+  pillars,
+  playerBay,
+} from "./layout";
+
+type Box = { minX: number; maxX: number; minZ: number; maxZ: number };
+
+const pillarBoxes: Box[] = pillars.map((p) => ({
+  minX: p.x - PILLAR_HALF,
+  maxX: p.x + PILLAR_HALF,
+  minZ: p.z - PILLAR_HALF,
+  maxZ: p.z + PILLAR_HALF,
+}));
+const carBoxes: Box[] = parkedCars.map((car) => {
+  const across = Math.abs(Math.sin(car.heading)) > 0.7;
+  const hx = across ? CAR_HALF.length : CAR_HALF.width;
+  const hz = across ? CAR_HALF.width : CAR_HALF.length;
+  return {
+    minX: car.x - hx,
+    maxX: car.x + hx,
+    minZ: car.z - hz,
+    maxZ: car.z + hz,
+  };
+});
+
+/** Distance between a box and the car's footprint, sampled along its outline. */
+function clearance(x: number, z: number, heading: number, box: Box) {
+  const fx = Math.sin(heading);
+  const fz = -Math.cos(heading);
+  const rx = Math.cos(heading);
+  const rz = Math.sin(heading);
+  let best = Number.POSITIVE_INFINITY;
+  const steps = 24;
+  for (let i = 0; i <= steps; i++) {
+    const u = -1 + (2 * i) / steps;
+    for (const [a, b] of [
+      [u, 1],
+      [u, -1],
+      [1, u],
+      [-1, u],
+    ] as const) {
+      const px = x + fx * a * CAR_HALF.length + rx * b * CAR_HALF.width;
+      const pz = z + fz * a * CAR_HALF.length + rz * b * CAR_HALF.width;
+      const dx = Math.max(box.minX - px, 0, px - box.maxX);
+      const dz = Math.max(box.minZ - pz, 0, pz - box.maxZ);
+      const inside =
+        px > box.minX && px < box.maxX && pz > box.minZ && pz < box.maxZ;
+      best = Math.min(best, inside ? -1 : Math.hypot(dx, dz));
+    }
+  }
+  return best;
+}
+
+function newGame() {
+  const sent: SimulationInput[] = [];
+  const game = new Game((message) => {
+    sent.push(message);
+    return true;
+  });
+  game.start();
+  return { game, sent };
+}
+
+describe("reverse parking", () => {
+  it("keeps clear of every pillar and parked car on the way into the bay", () => {
+    expect(DRIVE_SECONDS).toBeGreaterThan(5);
+    let closest = Number.POSITIVE_INFINITY;
+    for (let t = 0; t <= DRIVE_SECONDS; t += 0.05) {
+      const pose = drivePose(t);
+      for (const box of [...pillarBoxes, ...carBoxes])
+        closest = Math.min(
+          closest,
+          clearance(pose.x, pose.z, pose.heading, box),
+        );
+      expect(Math.abs(pose.x)).toBeLessThan(GARAGE.maxX);
+    }
+    expect(closest).toBeGreaterThan(0.2);
+  });
+
+  it("ends nose out in the bay after reversing, with the wheel turned right", () => {
+    const { game, sent } = newGame();
+    let maxSteer = 0;
+    let reversed = false;
+    for (let i = 0; i < DRIVE_SECONDS * 60 + 10; i++) {
+      game.tick(1 / 60);
+      if (game.gear === "R") reversed = true;
+      maxSteer = Math.max(maxSteer, game.steer);
+    }
+    expect(reversed).toBe(true);
+    expect(maxSteer).toBeGreaterThan(1.5);
+    expect(game.phase).toBe("parked");
+    expect(game.world.car).toMatchObject({ x: playerBay.x, z: playerBay.z });
+    expect(game.carHeading).toBeCloseTo(-Math.PI / 2);
+    const gears = sent.flatMap((m) =>
+      m.type === "vehicle.set" && m.patch.gear ? [m.patch.gear] : [],
+    );
+    expect(gears).toEqual(["D", "R", "P"]);
+  });
+});
+
+describe("the stranger", () => {
+  it("walks up behind Lena, then to his own car without crossing a pillar", () => {
+    const { game } = newGame();
+    game.skipIntro();
+    for (let i = 0; i < 300 && !game.canExit; i++) game.tick(1 / 30);
+    expect(game.exitCar()).toBe(true);
+    expect(game.view).toBe("third");
+    for (let i = 0; i < 60; i++) game.tick(1 / 30);
+    // Walk into the aisle, then north towards the lift.
+    game.world.lena.heading = -Math.PI / 2;
+    game.keys.add("w");
+    for (let i = 0; i < 90; i++) game.tick(1 / 30);
+    game.world.lena.heading = 0;
+    let approached = false;
+    for (let i = 0; i < 30 * 40 && game.stranger.stage !== "gone"; i++) {
+      game.tick(1 / 30);
+      const s = game.stranger;
+      if (s.stage === "hidden") continue;
+      if (game.detections.some((d) => d.approaching)) approached = true;
+      for (const box of pillarBoxes) {
+        const inside =
+          s.x > box.minX - 0.1 &&
+          s.x < box.maxX + 0.1 &&
+          s.z > box.minZ - 0.1 &&
+          s.z < box.maxZ + 0.1;
+        expect(inside).toBe(false);
+      }
+    }
+    expect(approached).toBe(true);
+    expect(game.stranger.stage).toBe("gone");
+    expect(game.stranger.car?.id).toMatch(/^W/);
+  });
+});
+
+describe("camera line of sight", () => {
+  const pillar = {
+    minX: -0.35,
+    maxX: 0.35,
+    minZ: 4.65,
+    maxZ: 5.35,
+    height: 3.1,
+  };
+  const car = { minX: -1, maxX: 1, minZ: 1, maxZ: 3.5, height: 1.45 };
+  it("cannot see through a pillar", () => {
+    expect(inSight({ x: 0, z: 0 }, { x: 0, z: 10 }, [pillar])).toBe(false);
+    expect(inSight({ x: 0, z: 0 }, { x: 3, z: 10 }, [pillar])).toBe(true);
+  });
+  it("loses a person behind a nearby car but sees a head over a car next to them", () => {
+    expect(inSight({ x: 0, z: 0 }, { x: 0, z: 6 }, [car])).toBe(false);
+    const nearPerson = { ...car, minZ: 8.6, maxZ: 9.6 };
+    expect(inSight({ x: 0, z: 0 }, { x: 0, z: 10 }, [nearPerson])).toBe(true);
+  });
+});

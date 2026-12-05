@@ -22,9 +22,16 @@ const demoContext = formatContext({
 });
 const deterrent = formatCovertAction({ type: "deterrent_triggered" });
 
-const announcements = [
+type Test = {
+  label: string;
+  help: string;
+} & ({ urgency: Urgency; event: AnnounceEvent } | { context: string });
+
+/** Things a tester can make Mara hear, in plain words. */
+const tests: Test[] = [
   {
-    label: "Medium approach",
+    label: "Someone 15 m behind you",
+    help: "Medium warning: Mara mentions it calmly once she can.",
     urgency: "medium",
     event: {
       type: "approach",
@@ -36,18 +43,35 @@ const announcements = [
     },
   },
   {
-    label: "High approach",
+    label: "Someone 5 m ahead, closing fast",
+    help: "High warning: Mara interrupts herself and warns at once.",
     urgency: "high",
     event: {
       type: "approach",
       direction: "ahead_right",
       distance_m: 5,
       behaviour: "closing quickly",
-      landmark: "stairs on your left",
+      landmark: "elevator",
+      landmark_distance_m: 20,
     },
   },
-  { label: "Arrival offer", urgency: "low", event: { type: "arrival_offer" } },
-] satisfies { label: string; urgency: Urgency; event: AnnounceEvent }[];
+  {
+    label: "Offer company again",
+    help: "Mara asks once more whether you’d like her on the line.",
+    urgency: "low",
+    event: { type: "arrival_offer" },
+  },
+  {
+    label: "Update the scene quietly",
+    help: "Tells Mara it is dark, one person is around and the lift is 20 m away. She should stay quiet.",
+    context: demoContext,
+  },
+  {
+    label: "Report the cookies phrase quietly",
+    help: "Tells Mara the lights flashed because of the secret phrase. She must not mention it.",
+    context: deterrent,
+  },
+];
 
 export function DemoEvents({ voice }: { voice: VoiceControls }) {
   const [log, setLog] = useState<{ text: string; id: string }[]>([]);
@@ -85,34 +109,27 @@ export function DemoEvents({ voice }: { voice: VoiceControls }) {
 
   return (
     <>
+      <h3 className="demo-events-title">Test Mara</h3>
+      {!enabled && (
+        <p className="demo-events-hint">Accept Mara’s call first.</p>
+      )}
       <div className="demo-events">
-        <button
-          type="button"
-          className="button secondary-button"
-          disabled={!enabled}
-          onClick={() => sendContext(demoContext)}
-        >
-          Scene context
-        </button>
-        {announcements.map(({ label, urgency, event }) => (
+        {tests.map((test) => (
           <button
             type="button"
-            className="button secondary-button"
-            key={label}
+            className="button secondary-button demo-event"
+            key={test.label}
             disabled={!enabled}
-            onClick={() => void announce(event, urgency)}
+            onClick={() =>
+              "context" in test
+                ? sendContext(test.context)
+                : void announce(test.event, test.urgency)
+            }
           >
-            {label}
+            <span>{test.label}</span>
+            <small>{test.help}</small>
           </button>
         ))}
-        <button
-          type="button"
-          className="button secondary-button"
-          disabled={!enabled}
-          onClick={() => sendContext(deterrent)}
-        >
-          Covert deterrent
-        </button>
       </div>
       {error && (
         <p className="voice-error" role="alert">
@@ -122,7 +139,7 @@ export function DemoEvents({ voice }: { voice: VoiceControls }) {
       {log.length > 0 && (
         <ol
           className="demo-event-log"
-          aria-label="Outgoing events"
+          aria-label="Sent to Mara"
           aria-live="polite"
         >
           {log.map(({ text, id }) => (

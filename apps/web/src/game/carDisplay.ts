@@ -1,0 +1,365 @@
+import * as THREE from "three";
+import type { Game } from "./game";
+import { parkedCars } from "./game";
+import {
+  BAY_DEPTH,
+  BAY_WIDTH,
+  bays,
+  CAR_HALF,
+  elevator,
+  GARAGE,
+  PILLAR_HALF,
+  pillars,
+} from "./layout";
+
+const W = 1024;
+const H = 512;
+/** The display mesh shows canvas rows 2–91 % and columns 1–96 %; keep a margin. */
+const SAFE = {
+  left: 0.05 * W,
+  right: 0.95 * W,
+  top: 0.06 * H,
+  bottom: 0.87 * H,
+};
+const RED = "#ff5a4a";
+const BLUE = "#5aaaff";
+const YELLOW = "#ffcf3f";
+
+const directionLabel: Record<string, string> = {
+  ahead: "ahead",
+  ahead_right: "ahead right",
+  right: "on the right",
+  behind_right: "behind right",
+  behind: "behind",
+  behind_left: "behind left",
+  left: "on the left",
+  ahead_left: "ahead left",
+};
+
+function roundRect(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  c.beginPath();
+  c.roundRect(x, y, w, h, r);
+}
+
+/**
+ * The car's centre display: a top-down surround view built from the four
+ * cameras, plus what they currently detect. Draw it a few times a second.
+ */
+export class CarDisplay {
+  readonly texture: THREE.CanvasTexture;
+  private canvas = document.createElement("canvas");
+  private ctx: CanvasRenderingContext2D | null;
+
+  constructor() {
+    this.canvas.width = W;
+    this.canvas.height = H;
+    this.ctx = this.canvas.getContext("2d");
+    this.texture = new THREE.CanvasTexture(this.canvas);
+    // This display mesh's UVs expect the canvas the right way up (flipY), unlike
+    // the photo texture glTF shipped with.
+    this.texture.flipY = true;
+    this.texture.colorSpace = THREE.SRGBColorSpace;
+    this.texture.anisotropy = 4;
+  }
+
+  dispose() {
+    this.texture.dispose();
+  }
+
+  draw(game: Game, now: number) {
+    const c = this.ctx;
+    if (!c) return;
+    c.fillStyle = "#05080b";
+    c.fillRect(0, 0, W, H);
+    const awake = game.signals.ignition || game.phase !== "intro";
+    if (!awake) return;
+    const split = SAFE.left + (SAFE.right - SAFE.left) * 0.58;
+    this.drawMap(c, game, now, split);
+    this.drawPanel(c, game, split + 24);
+    this.texture.needsUpdate = true;
+  }
+
+  private drawMap(
+    c: CanvasRenderingContext2D,
+    game: Game,
+    now: number,
+    right: number,
+  ) {
+    const { car } = game.world;
+    const x0 = SAFE.left;
+    const y0 = SAFE.top;
+    const w = right - x0;
+    const h = SAFE.bottom - y0;
+    const range = 13;
+    const k = h / (2 * range);
+    c.save();
+    roundRect(c, x0, y0, w, h, 22);
+    c.clip();
+    c.fillStyle = "#0b1116";
+    c.fillRect(x0, y0, w, h);
+    c.translate(x0 + w / 2, y0 + h / 2);
+    // Car-up view: rotate the garage so the car's nose points up.
+    c.rotate(-game.carHeading);
+    const to = (x: number, z: number): [number, number] => [
+      (x - car.x) * k,
+      (z - car.z) * k,
+    ];
+    // Garage walls and the aisle.
+    const [gx, gz] = to(GARAGE.minX, GARAGE.minZ);
+    c.fillStyle = "#121a20";
+    c.fillRect(
+      gx,
+      gz,
+      (GARAGE.maxX - GARAGE.minX) * k,
+      (GARAGE.maxZ - GARAGE.minZ) * k,
+    );
+    c.strokeStyle = "rgba(200,215,225,0.35)";
+    c.lineWidth = 3;
+    c.strokeRect(
+      gx,
+      gz,
+      (GARAGE.maxX - GARAGE.minX) * k,
+      (GARAGE.maxZ - GARAGE.minZ) * k,
+    );
+    // Bay lines.
+    c.strokeStyle = "rgba(230,235,240,0.32)";
+    c.lineWidth = 2;
+    for (const bay of bays) {
+      const inner = bay.side * GARAGE.aisleHalf;
+      const outer = bay.side * (GARAGE.aisleHalf + BAY_DEPTH);
+      for (const edge of [-1, 1]) {
+        const z = bay.z + (edge * BAY_WIDTH) / 2;
+        const [ax, az] = to(inner, z);
+        const [bx, bz] = to(outer, z);
+        c.beginPath();
+        c.moveTo(ax, az);
+        c.lineTo(bx, bz);
+        c.stroke();
+      }
+    }
+    // Parked cars and pillars, as the cameras' depth map would show them.
+    c.fillStyle = "#3a444c";
+    for (const parked of parkedCars) {
+      c.save();
+      c.translate(...to(parked.x, parked.z));
+      c.rotate(parked.heading);
+      roundRect(
+        c,
+        -CAR_HALF.width * k,
+        -CAR_HALF.length * k,
+        CAR_HALF.width * 2 * k,
+        CAR_HALF.length * 2 * k,
+        0.4 * k,
+      );
+      c.fill();
+      c.restore();
+    }
+    c.fillStyle = "#8a959c";
+    for (const p of pillars) {
+      const [px, pz] = to(p.x - PILLAR_HALF, p.z - PILLAR_HALF);
+      c.fillRect(px, pz, PILLAR_HALF * 2 * k, PILLAR_HALF * 2 * k);
+    }
+    // Lift.
+    const [ex, ez] = to(elevator.x, elevator.z);
+    c.fillStyle = YELLOW;
+    c.beginPath();
+    c.arc(ex, ez, 13, 0, Math.PI * 2);
+    c.fill();
+    c.save();
+    c.translate(ex, ez);
+    c.rotate(game.carHeading);
+    c.fillStyle = "#111";
+    c.font = "bold 16px sans-serif";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText("L", 0, 1);
+    c.restore();
+    c.restore();
+
+    // Everything below is drawn in screen space, car centred, nose up.
+    c.save();
+    roundRect(c, x0, y0, w, h, 22);
+    c.clip();
+    const cx = x0 + w / 2;
+    const cy = y0 + h / 2;
+    // Camera coverage: four soft fans.
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 - Math.PI / 2;
+      const g = c.createRadialGradient(cx, cy, 20, cx, cy, h * 0.7);
+      g.addColorStop(0, "rgba(90,170,255,0.16)");
+      g.addColorStop(1, "rgba(90,170,255,0)");
+      c.fillStyle = g;
+      c.beginPath();
+      c.moveTo(cx, cy);
+      c.arc(cx, cy, h * 0.7, a - 0.72, a + 0.72);
+      c.closePath();
+      c.fill();
+    }
+    // Reverse guide lines bend with the steering.
+    if (game.gear === "R") {
+      const bend = game.wheelAngle * 1.6;
+      for (const [offset, colour] of [
+        [0.35, "#ff5a4a"],
+        [1.2, "#ffcf3f"],
+        [2.4, "#5ee08a"],
+      ] as const) {
+        c.strokeStyle = colour;
+        c.lineWidth = 5;
+        for (const side of [-1, 1]) {
+          const sx = cx + side * CAR_HALF.width * k;
+          const sy = cy + CAR_HALF.length * k;
+          c.beginPath();
+          c.moveTo(sx, sy);
+          c.quadraticCurveTo(
+            sx - bend * offset * k * 0.5,
+            sy + offset * k * 0.6,
+            sx - bend * offset * k,
+            sy + offset * k,
+          );
+          c.stroke();
+        }
+      }
+    }
+    // Own car.
+    c.fillStyle = "#e9eef1";
+    roundRect(
+      c,
+      cx - CAR_HALF.width * k,
+      cy - CAR_HALF.length * k,
+      CAR_HALF.width * 2 * k,
+      CAR_HALF.length * 2 * k,
+      0.45 * k,
+    );
+    c.fill();
+    c.fillStyle = BLUE;
+    roundRect(c, cx - 0.7 * k, cy - 1.3 * k, 1.4 * k, 0.6 * k, 6);
+    c.fill();
+    c.restore();
+
+    // People the cameras can see right now.
+    c.save();
+    c.translate(cx, cy);
+    c.rotate(-game.carHeading);
+    const seen = new Map<string, { approaching: boolean; distance: number }>();
+    for (const d of game.detections) {
+      const prev = seen.get(d.trackId);
+      seen.set(d.trackId, {
+        approaching: (prev?.approaching ?? false) || d.approaching,
+        distance: d.distance_m,
+      });
+    }
+    for (const person of game.world.people) {
+      const info = seen.get(person.id);
+      if (!info) continue;
+      const [px, py] = to(person.x, person.z);
+      const colour = info.approaching ? RED : "#f4f4f4";
+      if (info.approaching) {
+        c.strokeStyle = "rgba(255,90,74,0.55)";
+        c.lineWidth = 4;
+        c.beginPath();
+        c.arc(px, py, 20 + ((now / 60) % 16), 0, Math.PI * 2);
+        c.stroke();
+      }
+      c.fillStyle = colour;
+      c.beginPath();
+      c.arc(px, py, 12, 0, Math.PI * 2);
+      c.fill();
+      c.save();
+      c.translate(px, py);
+      c.rotate(game.carHeading);
+      c.font = "bold 22px sans-serif";
+      c.textAlign = "left";
+      c.textBaseline = "middle";
+      c.fillText(`${info.distance} m`, 18, 0);
+      c.restore();
+    }
+    c.restore();
+    c.fillStyle = "rgba(230,240,245,0.85)";
+    c.font = "bold 20px sans-serif";
+    c.textAlign = "left";
+    c.textBaseline = "top";
+    c.fillText(
+      game.gear === "R" ? "REAR VIEW · R" : "SURROUND VIEW",
+      x0 + 18,
+      y0 + 14,
+    );
+  }
+
+  private drawPanel(c: CanvasRenderingContext2D, game: Game, x: number) {
+    const right = SAFE.right;
+    let y = SAFE.top + 6;
+    const line = (text: string, size: number, colour: string, gap = 10) => {
+      c.fillStyle = colour;
+      c.font = `${size >= 34 ? "400" : "600"} ${size}px ${size >= 34 ? "Anton, sans-serif" : "sans-serif"}`;
+      c.textAlign = "left";
+      c.textBaseline = "top";
+      c.fillText(text, x, y, right - x);
+      y += size + gap;
+    };
+    line("LEVEL B2", 40, "#ffffff", 6);
+    line("Altstadt Garage · 23:47", 20, "#9fb0ba", 22);
+
+    const dark = game.signals.ambientLux < 25;
+    line(dark ? "Dark · low light" : "Lit", 22, dark ? YELLOW : "#cfe8d4");
+    const people = new Map<string, (typeof game.detections)[number]>();
+    for (const d of game.detections) people.set(d.trackId, d);
+    const nearest = [...people.values()].sort(
+      (a, b) => a.distance - b.distance,
+    )[0];
+    if (!nearest) {
+      line("Cameras: no one in view", 22, "#cfe8d4", 18);
+    } else {
+      line(
+        `Cameras: ${people.size} ${people.size === 1 ? "person" : "people"}`,
+        22,
+        "#ffffff",
+      );
+      line(
+        `${nearest.distance_m} m ${directionLabel[nearest.direction] ?? ""}`,
+        30,
+        nearest.approaching ? RED : "#ffffff",
+        4,
+      );
+      line(
+        nearest.approaching
+          ? "approaching"
+          : nearest.receding
+            ? "moving away"
+            : "not approaching",
+        22,
+        nearest.approaching ? RED : "#9fb0ba",
+        18,
+      );
+    }
+    line(`Lift ${game.elevatorDistance} m`, 22, YELLOW, 18);
+    const state = game.sessionState;
+    const status =
+      state === "COMPANION_CAR" || state === "COMPANION_PHONE"
+        ? "Mara is on the call"
+        : state === "OFFERED"
+          ? "Mara is offering company"
+          : state === "GUARD_MODE" || state === "ASSESSING"
+            ? "Guard mode · watching"
+            : state === "ESCALATING"
+              ? "Alerting your contacts"
+              : game.gear === "R"
+                ? "Parking assistant"
+                : "";
+    if (status) {
+      c.fillStyle = "rgba(90,170,255,0.18)";
+      roundRect(c, x - 10, SAFE.bottom - 58, right - x + 10, 46, 12);
+      c.fill();
+      c.fillStyle = "#cfe6ff";
+      c.font = "600 22px sans-serif";
+      c.textBaseline = "middle";
+      c.fillText(status, x + 4, SAFE.bottom - 35, right - x - 10);
+    }
+  }
+}
