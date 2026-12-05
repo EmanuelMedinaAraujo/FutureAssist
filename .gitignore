@@ -6,3 +6,4 @@ dist-submission/
 !.env.example
 data/
 *.log
+/.cache/assets/
