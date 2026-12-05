@@ -1,10 +1,11 @@
-import { Html, OrbitControls } from "@react-three/drei";
+import { OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import {
   Component,
   type ComponentRef,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
 } from "react";
@@ -86,6 +87,75 @@ function CameraRig({ top, player }: { top: boolean; player: GaragePlayer }) {
 const topOffset = new THREE.Vector3(0, 39, 0.35),
   orbitOffset = new THREE.Vector3(15, 16, 19);
 
+/** Screen-sized labels stay attached to their world positions as the orbit changes. */
+function MapLabel({
+  text,
+  color,
+  position,
+  small = false,
+  beside = false,
+}: {
+  text: string;
+  color: string;
+  position: [number, number, number];
+  small?: boolean;
+  beside?: boolean;
+}) {
+  const sprite = useRef<THREE.Sprite>(null);
+  const texture = useMemo(() => {
+    const canvas = document.createElement("canvas");
+    return new THREE.CanvasTexture(canvas);
+  }, []);
+  const dimensions = useRef({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const canvas = texture.image as HTMLCanvasElement;
+    const c = canvas.getContext("2d");
+    if (!c) throw new Error("Missing scene label canvas");
+    const font = small ? "500 27px monospace" : "650 33px sans-serif";
+    c.font = font;
+    canvas.width = Math.ceil(c.measureText(text).width) + (small ? 12 : 34);
+    canvas.height = small ? 42 : 60;
+    c.font = font;
+    c.fillStyle = "#182425ed";
+    c.beginPath();
+    c.roundRect(1.5, 1.5, canvas.width - 3, canvas.height - 3, small ? 4 : 9);
+    c.fill();
+    if (!small) {
+      c.strokeStyle = color;
+      c.lineWidth = 2;
+      c.stroke();
+    }
+    c.fillStyle = color;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText(text, canvas.width / 2, canvas.height / 2 + 1);
+    dimensions.current = { width: canvas.width / 3, height: canvas.height / 3 };
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    // The texture storage must be recreated if a distance gains or loses a digit.
+    texture.dispose();
+  }, [text, color, small, texture]);
+  useEffect(() => () => texture.dispose(), [texture]);
+  useFrame(({ camera }) => {
+    if (camera instanceof THREE.OrthographicCamera && sprite.current) {
+      const { width, height } = dimensions.current;
+      sprite.current.scale.set(width / camera.zoom, height / camera.zoom, 1);
+      sprite.current.center.set(beside ? -12 / width : 0.5, 0.5);
+    }
+  });
+  return (
+    <sprite ref={sprite} position={position} renderOrder={small ? 2 : 3}>
+      <spriteMaterial
+        map={texture}
+        transparent
+        depthWrite={false}
+        depthTest={false}
+        toneMapped={false}
+      />
+    </sprite>
+  );
+}
+
 function Ranges({ player }: { player: GaragePlayer }) {
   const node = useRef<THREE.Group>(null);
   useFrame(() =>
@@ -104,20 +174,27 @@ function Ranges({ player }: { player: GaragePlayer }) {
               depthWrite={false}
             />
           </mesh>
-          <Html
-            position={[r * 0.79, 0, -r * 0.613]}
-            center
-            zIndexRange={[2, 0]}
-          >
-            <span className="range-label">{r} m</span>
-          </Html>
+          <MapLabel
+            text={`${r} m`}
+            color="#d1e4d7"
+            small
+            position={[r * 0.79, 0.04, -r * 0.613]}
+          />
         </group>
       ))}
     </group>
   );
 }
 
-function Person({ id, player }: { id: string; player: GaragePlayer }) {
+function Person({
+  id,
+  player,
+  top,
+}: {
+  id: string;
+  player: GaragePlayer;
+  top: boolean;
+}) {
   const root = useRef<THREE.Group>(null),
     body = useRef<THREE.Group>(null),
     arrow = useRef<THREE.Group>(null);
@@ -189,15 +266,18 @@ function Person({ id, player }: { id: string; player: GaragePlayer }) {
           </mesh>
         </group>
       )}
-      <Html position={[0, 2.06, 0]} center zIndexRange={[4, 1]}>
-        <span className="track-label" style={{ color }}>
-          {lena
+      <MapLabel
+        position={[0, 2.18, 0]}
+        color={color}
+        beside={top}
+        text={
+          lena
             ? seated
               ? "Lena · in car"
               : "Lena"
-            : `${detection?.approaching ? "↗ " : ""}${id} · ${metres} m`}
-        </span>
-      </Html>
+            : `${detection?.approaching ? "↗ " : ""}${id} · ${metres} m`
+        }
+      />
     </group>
   );
 }
@@ -245,15 +325,17 @@ export function Scene({ player, top }: { player: GaragePlayer; top: boolean }) {
         />
         <Architecture />
         {top && (
-          <Html position={[1.8, 3.5, -17.6]} center zIndexRange={[3, 1]}>
-            <span className="landmark-label">Elevator</span>
-          </Html>
+          <MapLabel
+            position={[1.8, 3.5, -17.6]}
+            text="Elevator"
+            color="#d1e4d7"
+          />
         )}
         <Car player={player} />
         <Ranges player={player} />
-        <Person id="Lena" player={player} />
+        <Person id="Lena" player={player} top={top} />
         {player.world.people.map((p) => (
-          <Person key={p.id} id={p.id} player={player} />
+          <Person key={p.id} id={p.id} player={player} top={top} />
         ))}
         <CameraRig top={top} player={player} />
       </Canvas>

@@ -131,37 +131,6 @@
   width: 17px;
   border-top: 2px dashed #9fd9b9;
 }
-.landmark-label {
-  white-space: nowrap;
-  padding: 2px 6px;
-  border-radius: 3px;
-  background: #24342d;
-  color: #def4dc;
-  font-size: 10px;
-  font-weight: 650;
-}
-.range-label,
-.track-label {
-  pointer-events: none;
-  white-space: nowrap;
-  user-select: none;
-}
-.range-label {
-  font: 500 9px / 1 monospace;
-  color: #c5dcd0;
-  text-shadow: 0 1px 3px #14211a;
-}
-.track-label {
-  display: block;
-  font-size: 11px;
-  line-height: 1.3;
-  font-weight: 700;
-  letter-spacing: 0.025em;
-  padding: 3px 7px;
-  border: 1px solid currentColor;
-  border-radius: 4px;
-  background: #182221ee;
-}
 .scene-error {
   padding: 48px;
   color: var(--muted);
