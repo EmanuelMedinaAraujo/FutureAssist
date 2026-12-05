@@ -4,6 +4,12 @@
 
 Checked **5 December 2026**. The project dotenv file had no Gemini key. All Gemini capabilities below are documented. There are no Gemini measurements from this workspace. The Eleven baseline is a measured 638 ms from end of synthetic speech to final microphone transcript and 639 ms to first audio packet on one Mini turn. [Existing probe and provider contract](voice-spike.md)
 
+## Browser implementation
+
+The subsequent integration verified `gemini-4-live` with a Gemini key and a fake microphone in Chromium. Set `VOICE_PROVIDER=gemini` or run `pnpm e2e:voice`. The adapter uses the constrained v1beta WebSocket and a token locked to the server-rendered prompt, voice and tool declarations. The browser streams 20 ms frames of 16 kHz PCM16 from an AudioWorklet and schedules 24 kHz PCM16 playback with a 60 ms buffer. It flushes scheduled playback on an interruption.
+
+The browser assembles committed input transcription chunks through Gemini's `ACTIVITY_END` event, with a short grace period for late text. Older models without that event use a pause after the last input transcription chunk. Only final microphone turns go to the matcher. Low and medium announcements wait for a speech and playback pause, and high announcements dispatch immediately. Automatic socket rollover and session resumption are outside this implementation.
+
 ## Which account can cover the cost?
 
 | What the student has | What it covers |

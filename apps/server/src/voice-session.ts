@@ -1,5 +1,7 @@
 import {
   agentConfig,
+  type GeminiLiveConfig,
+  makeGeminiLiveSetup,
   type PreflightCheck,
   renderSystemPrompt,
   type ServerConfig,
@@ -42,6 +44,62 @@ export function registerVoiceSession(
       } catch {
         return reply.code(502).send({
           error: "Could not start Mara’s ElevenLabs session. Try again.",
+        });
+      }
+    }
+
+    if (config.voiceProvider === "gemini") {
+      if (!config.geminiApiKey) {
+        return reply.code(503).send({
+          error: "Add GEMINI_API_KEY to .env to use VOICE_PROVIDER=gemini.",
+        });
+      }
+
+      const liveConfig: GeminiLiveConfig = {
+        model: config.geminiLiveModel,
+        voice: config.geminiVoice,
+        systemPrompt: renderSystemPrompt(agentConfig.systemPrompt, profile),
+        tools: agentConfig.tools,
+      };
+      const now = Date.now();
+      const newSessionExpireTime = new Date(now + 60_000).toISOString();
+      try {
+        const response = await request(
+          "https://generativelanguage.googleapis.com/v1beta/auth_tokens",
+          {
+            method: "POST",
+            headers: {
+              "x-goog-api-key": config.geminiApiKey,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              uses: 1,
+              newSessionExpireTime,
+              expireTime: new Date(now + 10 * 60_000).toISOString(),
+              bidiGenerateContentSetup: makeGeminiLiveSetup(liveConfig),
+            }),
+            redirect: "error",
+            signal: AbortSignal.timeout(8000),
+          },
+        );
+        if (!response.ok) {
+          void response.body?.cancel().catch(() => undefined);
+          throw new Error("Token request failed");
+        }
+        const { name } = await response.json();
+        if (typeof name !== "string" || !/^auth_tokens\/\S+$/.test(name)) {
+          throw new Error("Invalid Live token");
+        }
+        return {
+          provider: "gemini",
+          token: name,
+          newSessionExpireTime,
+          ...liveConfig,
+          dynamicVariables: profile,
+        } satisfies VoiceSessionResponse;
+      } catch {
+        return reply.code(502).send({
+          error: "Could not start Mara’s Gemini Live session. Try again.",
         });
       }
     }

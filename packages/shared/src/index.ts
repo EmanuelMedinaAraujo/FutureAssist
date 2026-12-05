@@ -18,6 +18,9 @@ export interface ServerConfig {
   elevenLabsVoiceId?: string;
   elevenLabsRealtimeModel: ElevenLabsRealtimeModel;
   openAiApiKey?: string;
+  geminiApiKey?: string;
+  geminiLiveModel: string;
+  geminiVoice: string;
   telegramBotToken?: string;
 }
 

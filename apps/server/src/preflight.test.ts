@@ -105,4 +105,42 @@ describe("preflight", () => {
       new Headers(request.mock.calls[0]?.[1]?.headers).get("authorization"),
     ).toBe("Bearer sample-openai-key");
   });
+
+  it("validates the Gemini key and configured model", async () => {
+    const config = parseConfig({
+      VOICE_PROVIDER: "gemini",
+      GEMINI_API_KEY: "sample-gemini-key",
+      GEMINI_LIVE_MODEL: "test-live-model",
+    });
+    const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(null));
+    const result = await createPreflight(config, request)();
+    expect(result.checks[1]).toMatchObject({ status: "ok" });
+    expect(result.checks[2]).toMatchObject({
+      status: "ok",
+      hint: expect.stringContaining("test-live-model"),
+    });
+    const [url, options] = request.mock.calls[0] ?? [];
+    expect(url).toBe(
+      "https://generativelanguage.googleapis.com/v1beta/models/test-live-model",
+    );
+    expect(new Headers(options?.headers).get("x-goog-api-key")).toBe(
+      "sample-gemini-key",
+    );
+    expect(JSON.stringify(result)).not.toContain("sample-gemini-key");
+  });
+
+  it("treats Gemini's HTTP 400 as a rejected key", async () => {
+    const config = parseConfig({
+      VOICE_PROVIDER: "gemini",
+      GEMINI_API_KEY: "invalid",
+    });
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(null, { status: 400 }));
+    const result = await createPreflight(config, request)();
+    expect(result.checks[1]).toMatchObject({
+      status: "error",
+      hint: expect.stringContaining("GEMINI_API_KEY"),
+    });
+  });
 });

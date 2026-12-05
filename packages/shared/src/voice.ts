@@ -1,11 +1,12 @@
 import type {
+  agentConfig,
   DynamicVariables,
   VehicleAction,
   VoiceToolName,
 } from "./agent-config.js";
 import type { ActionStatus } from "./vehicle.js";
 
-export type VoiceProviderName = "elevenlabs" | "openai";
+export type VoiceProviderName = "elevenlabs" | "openai" | "gemini";
 export type VoiceState = "connecting" | "listening" | "speaking" | "ended";
 export type Urgency = "low" | "medium" | "high";
 export type Direction =
@@ -111,7 +112,46 @@ type VoiceSessionCredentials =
       agentId: string;
       toolNames?: Partial<Record<VoiceToolName, string>>;
     }
-  | { provider: "openai"; value: string; expires_at: number };
+  | { provider: "openai"; value: string; expires_at: number }
+  | ({
+      provider: "gemini";
+      token: string;
+      newSessionExpireTime: string;
+    } & GeminiLiveConfig);
+
+export interface GeminiLiveConfig {
+  model: string;
+  voice: string;
+  systemPrompt: string;
+  tools: readonly (typeof agentConfig.tools)[number][];
+}
+
+export function makeGeminiLiveSetup(config: GeminiLiveConfig) {
+  return {
+    model: `models/${config.model}`,
+    generationConfig: {
+      responseModalities: ["AUDIO"],
+      speechConfig: {
+        languageCode: "en-US",
+        voiceConfig: { prebuiltVoiceConfig: { voiceName: config.voice } },
+      },
+    },
+    systemInstruction: { parts: [{ text: config.systemPrompt }] },
+    tools: [
+      {
+        functionDeclarations: config.tools.map(
+          ({ name, description, parameters }) => ({
+            name,
+            description,
+            parametersJsonSchema: parameters,
+          }),
+        ),
+      },
+    ],
+    inputAudioTranscription: {},
+    outputAudioTranscription: {},
+  };
+}
 
 export type VoiceSessionResponse = VoiceSessionCredentials & {
   dynamicVariables: DynamicVariables;

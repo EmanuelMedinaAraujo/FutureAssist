@@ -306,9 +306,13 @@ export function useVoice({
           ? new (
               await import("./ElevenLabsVoiceProvider")
             ).ElevenLabsVoiceProvider()
-          : new (
-              await import("./OpenAIRealtimeVoiceProvider")
-            ).OpenAIRealtimeVoiceProvider();
+          : credentials.provider === "gemini"
+            ? new (
+                await import("./GeminiLiveVoiceProvider")
+              ).GeminiLiveVoiceProvider()
+            : new (
+                await import("./OpenAIRealtimeVoiceProvider")
+              ).OpenAIRealtimeVoiceProvider();
       if (active.current !== call) return;
       call.provider = provider;
       await provider.connect({

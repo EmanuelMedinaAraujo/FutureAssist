@@ -35,6 +35,92 @@ afterEach(async () => {
 });
 
 describe("voice session endpoint", () => {
+  it("mints a single-use Gemini Live token with the browser's exact setup", async () => {
+    const upstream = Response.json({
+      name: "auth_tokens/live-token",
+      private: "upstream-detail",
+    });
+    const request = vi.fn<typeof fetch>().mockResolvedValue(upstream);
+    const before = Date.now();
+    const response = await setup(
+      {
+        VOICE_PROVIDER: "gemini",
+        GEMINI_API_KEY: "server-key",
+        GEMINI_LIVE_MODEL: "test-live-model",
+        GEMINI_VOICE: "Kore",
+      },
+      request,
+    );
+    expect(response.statusCode).toBe(200);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    const credentials = response.json();
+    expect(credentials).toMatchObject({
+      provider: "gemini",
+      token: "auth_tokens/live-token",
+      model: "test-live-model",
+      voice: "Kore",
+      systemPrompt: expect.stringContaining("name Lena"),
+      tools: expect.arrayContaining([
+        expect.objectContaining({ name: "vehicle_action" }),
+      ]),
+    });
+    expect(credentials.systemPrompt).not.toContain("{{user_name}}");
+    expect(response.body).not.toMatch(/server-key|upstream-detail/);
+    const [url, options] = request.mock.calls[0] ?? [];
+    expect(url).toBe(
+      "https://generativelanguage.googleapis.com/v1beta/auth_tokens",
+    );
+    expect(new Headers(options?.headers).get("x-goog-api-key")).toBe(
+      "server-key",
+    );
+    const tokenRequest = JSON.parse(String(options?.body));
+    expect(tokenRequest).toMatchObject({
+      uses: 1,
+      newSessionExpireTime: credentials.newSessionExpireTime,
+      bidiGenerateContentSetup: {
+        model: "models/test-live-model",
+        systemInstruction: { parts: [{ text: credentials.systemPrompt }] },
+        generationConfig: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } },
+          },
+        },
+        inputAudioTranscription: {},
+        outputAudioTranscription: {},
+      },
+    });
+    expect(
+      Date.parse(tokenRequest.newSessionExpireTime) - before,
+    ).toBeGreaterThanOrEqual(60_000);
+    expect(
+      Date.parse(tokenRequest.expireTime) -
+        Date.parse(tokenRequest.newSessionExpireTime),
+    ).toBe(9 * 60_000);
+    expect(
+      tokenRequest.bidiGenerateContentSetup.tools[0].functionDeclarations,
+    ).toHaveLength(credentials.tools.length);
+  });
+
+  it("reports missing Gemini configuration and masks provider errors", async () => {
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        Response.json({ error: "private details" }, { status: 403 }),
+      );
+    const missing = await setup({ VOICE_PROVIDER: "gemini" }, request);
+    expect(missing.statusCode).toBe(503);
+    expect(missing.json().error).toContain("GEMINI_API_KEY");
+    expect(request).not.toHaveBeenCalled();
+
+    const failed = await setup(
+      { VOICE_PROVIDER: "gemini", GEMINI_API_KEY: "server-key" },
+      request,
+    );
+    expect(failed.statusCode).toBe(502);
+    expect(failed.body).not.toMatch(/private details|server-key/);
+  });
+
   it("returns an ElevenLabs token, tool mapping and demo profile without the key", async () => {
     const request = vi.fn<typeof fetch>().mockResolvedValue(
       Response.json({

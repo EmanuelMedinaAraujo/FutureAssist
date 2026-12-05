@@ -7,6 +7,8 @@ describe("parseConfig", () => {
       port: 8080,
       voiceProvider: "elevenlabs",
       elevenLabsRealtimeModel: "eleven_realtime_v1_mini",
+      geminiLiveModel: "gemini-4-live",
+      geminiVoice: "Sulafat",
     });
   });
 
@@ -24,6 +26,8 @@ describe("parseConfig", () => {
       port: 9000,
       voiceProvider: "openai",
       elevenLabsRealtimeModel: "eleven_realtime_v1_max",
+      geminiLiveModel: "gemini-4-live",
+      geminiVoice: "Sulafat",
       openAiApiKey: "sample-openai-key",
       telegramBotToken: "sample-bot-token",
     });

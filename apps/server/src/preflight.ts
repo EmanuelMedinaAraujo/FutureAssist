@@ -17,25 +17,32 @@ export function createPreflight(
     hint: "Mara has not been provisioned. Check server startup logs.",
   }),
 ) {
-  const provider =
-    config.voiceProvider === "elevenlabs"
-      ? {
-          name: "ElevenLabs",
-          variable: "ELEVENLABS_API_KEY",
-          permission: "Agents access",
-          url: "https://api.elevenlabs.io/v1/convai/agents?page_size=1",
-          key: config.elevenLabsApiKey,
-          headers: (key: string) => new Headers({ "xi-api-key": key }),
-        }
-      : {
-          name: "OpenAI",
-          variable: "OPENAI_API_KEY",
-          permission: "Models read access",
-          url: "https://api.openai.com/v1/models",
-          key: config.openAiApiKey,
-          headers: (key: string) =>
-            new Headers({ Authorization: `Bearer ${key}` }),
-        };
+  const provider = {
+    elevenlabs: {
+      name: "ElevenLabs",
+      variable: "ELEVENLABS_API_KEY",
+      permission: "Agents access",
+      url: "https://api.elevenlabs.io/v1/convai/agents?page_size=1",
+      key: config.elevenLabsApiKey,
+      headers: (key: string) => new Headers({ "xi-api-key": key }),
+    },
+    openai: {
+      name: "OpenAI",
+      variable: "OPENAI_API_KEY",
+      permission: "Models read access",
+      url: "https://api.openai.com/v1/models",
+      key: config.openAiApiKey,
+      headers: (key: string) => new Headers({ Authorization: `Bearer ${key}` }),
+    },
+    gemini: {
+      name: "Gemini",
+      variable: "GEMINI_API_KEY",
+      permission: "Gemini Developer API access",
+      url: `https://generativelanguage.googleapis.com/v1beta/models/${config.geminiLiveModel}`,
+      key: config.geminiApiKey,
+      headers: (key: string) => new Headers({ "x-goog-api-key": key }),
+    },
+  }[config.voiceProvider];
 
   let cached: { check: PreflightCheck; expiresAt: number } | undefined;
   let pending: Promise<PreflightCheck> | undefined;
@@ -68,10 +75,19 @@ export function createPreflight(
 
       if (response.ok)
         return voiceCheck("ok", `${provider.name} accepted the key.`);
-      if (response.status === 401) {
+      if (
+        response.status === 401 ||
+        (config.voiceProvider === "gemini" && response.status === 400)
+      ) {
         return voiceCheck(
           "error",
           `${provider.name} rejected the key. Replace ${provider.variable} in .env and restart.`,
+        );
+      }
+      if (config.voiceProvider === "gemini" && response.status === 404) {
+        return voiceCheck(
+          "error",
+          "Gemini could not find the model. Check GEMINI_LIVE_MODEL in .env and restart.",
         );
       }
       if (response.status === 403) {
@@ -110,16 +126,18 @@ export function createPreflight(
       checks: [
         { id: "server", status: "ok", hint: "Car services are online." },
         voice,
-        config.voiceProvider === "openai"
-          ? {
+        config.voiceProvider === "elevenlabs"
+          ? assistantCheck()
+          : {
               id: "assistant-agent",
               status: voice.status === "ok" ? "ok" : "error",
               hint:
                 voice.status === "ok"
-                  ? "Mara is configured for OpenAI Realtime."
+                  ? config.voiceProvider === "gemini"
+                    ? `Mara is configured for Gemini Live (${config.geminiLiveModel}).`
+                    : "Mara is configured for OpenAI Realtime."
                   : voice.hint,
-            }
-          : assistantCheck(),
+            },
       ],
     };
   };

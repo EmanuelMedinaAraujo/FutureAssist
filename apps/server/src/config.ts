@@ -14,7 +14,7 @@ const optionalSecret = z
 const environmentSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(8080),
   VOICE_PROVIDER: z
-    .enum(["elevenlabs", "openai"] satisfies VoiceProviderName[])
+    .enum(["elevenlabs", "openai", "gemini"] satisfies VoiceProviderName[])
     .default("elevenlabs"),
   ELEVENLABS_API_KEY: optionalSecret,
   ELEVENLABS_VOICE_ID: optionalSecret,
@@ -22,6 +22,11 @@ const environmentSchema = z.object({
     .enum(elevenLabsRealtimeModels)
     .default(elevenLabsRealtimeModels[0]),
   OPENAI_API_KEY: optionalSecret,
+  GEMINI_API_KEY: optionalSecret,
+  GEMINI_LIVE_MODEL: optionalSecret
+    .refine((value) => !value || /^[\w.-]+$/.test(value))
+    .transform((value) => value ?? "gemini-4-live"),
+  GEMINI_VOICE: optionalSecret.transform((value) => value ?? "Sulafat"),
   TELEGRAM_BOT_TOKEN: optionalSecret,
 });
 
@@ -46,6 +51,9 @@ export function parseConfig(environment: NodeJS.ProcessEnv): ServerConfig {
     elevenLabsVoiceId: env.ELEVENLABS_VOICE_ID,
     elevenLabsRealtimeModel: env.ELEVENLABS_REALTIME_MODEL,
     openAiApiKey: env.OPENAI_API_KEY,
+    geminiApiKey: env.GEMINI_API_KEY,
+    geminiLiveModel: env.GEMINI_LIVE_MODEL,
+    geminiVoice: env.GEMINI_VOICE,
     telegramBotToken: env.TELEGRAM_BOT_TOKEN,
   };
 }
