@@ -49,7 +49,10 @@ services:
 YAML
   compose=(podman compose -p "$project" -f compose.yaml -f verify-compose.yaml)
   "${compose[@]}" up -d --build
-  container=$("${compose[@]}" ps -q app)
+  # `compose ps -q app` is not portable: podman-compose rejects the service name.
+  container=$(podman ps -aq --filter "label=com.docker.compose.project=$project" \
+    --filter label=com.docker.compose.service=app | head -n 1)
+  [[ -n $container ]] || { printf 'Could not find the app container.\n' >&2; exit 1; }
   origin=http://127.0.0.1:8080
 else
   printf 'No Podman Compose provider found. Using podman build and podman run.\n'
