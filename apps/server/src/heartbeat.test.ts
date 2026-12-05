@@ -1,14 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import type {
-  ClientMessage,
-  SafetyHooks,
-  ServerMessage,
-} from "@night-companion/shared";
-import type { FastifyRequest } from "fastify";
+import type { ClientMessage, ServerMessage } from "@night-companion/shared";
+import Fastify, { type FastifyRequest } from "fastify";
 import { afterEach, expect, it, vi } from "vitest";
 import type { WebSocket } from "ws";
+import { parseConfig } from "./config.js";
 import { createHeartbeatTracker } from "./heartbeat.js";
+import { RECONNECT_GRACE_MS } from "./safety/index.js";
+import { registerSafety } from "./safety/runtime.js";
 
 class TestSocket extends EventEmitter {
   readonly OPEN = 1;
@@ -40,45 +39,58 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("drops a stalled socket, resumes the same phone call, and forwards both friend triggers once", () => {
-  vi.useFakeTimers();
-  vi.spyOn(console, "info").mockImplementation(() => undefined);
-  const safety = {
-    sessionStarted: vi.fn(),
-    sessionEnded: vi.fn(),
-    connectionLost: vi.fn(),
-    reconnected: vi.fn(),
-    silenceUnanswered: vi.fn(),
-    alertFriends: vi.fn(),
-    locationUpdate: vi.fn(),
-  } satisfies SafetyHooks;
-  const tracker = createHeartbeatTracker(() => undefined, safety);
+function fixture() {
+  const app = Fastify();
+  const safety = registerSafety(app, parseConfig({}), {
+    dbPath: ":memory:",
+    onIncident: (incident) => tracker.onIncident(incident),
+  });
+  const tracker = createHeartbeatTracker(safety, () => undefined);
   const request = { query: { resume: randomUUID() } } as FastifyRequest;
   function connect() {
     const socket = new TestSocket();
     tracker.track(socket as unknown as WebSocket, request);
     return socket;
   }
-  try {
-    const first = connect();
-    first.receive({ type: "voice.state", state: "listening" });
-    first.receive({
+  function walk(socket: TestSocket) {
+    socket.receive({ type: "voice.state", state: "listening" });
+    socket.receive({
       type: "perception.frame",
       landmarkDistance: 20,
       cameraLuminance: 0.075,
+      position: { x: 2, z: 5 },
       detections: [],
     });
-    first.receive({ type: "session.offer_response", accept: true });
-    first.receive({ type: "vehicle.set", patch: { driverDoor: "open" } });
-    expect(first.state()).toMatchObject({ state: "COMPANION_PHONE" });
+    socket.receive({ type: "session.offer_response", accept: true });
+    socket.receive({ type: "vehicle.set", patch: { driverDoor: "open" } });
+    expect(socket.state()).toMatchObject({ state: "COMPANION_PHONE" });
+  }
+  async function stop() {
+    tracker.stop();
+    await app.close();
+  }
+  return { app, hooks: safety.hooks, connect, walk, stop };
+}
+
+it("drops a stalled socket, resumes the same phone call and cancels the grace timer on reconnect", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, "info").mockImplementation(() => undefined);
+  const { connect, walk, stop, hooks } = fixture();
+  const lost = vi.spyOn(hooks, "connectionLost");
+  const reconnected = vi.spyOn(hooks, "reconnected");
+  const ended = vi.spyOn(hooks, "sessionEnded");
+  const location = vi.spyOn(hooks, "locationUpdate");
+  try {
+    const first = connect();
+    walk(first);
     const id = first.state()?.sessionId;
     vi.advanceTimersByTime(5000);
     expect(first.outbound.at(-1)).toMatchObject({ type: "heartbeat" });
     first.receive({ type: "heartbeat", timestamp: Date.now() });
     vi.advanceTimersByTime(11_999);
-    expect(safety.connectionLost).not.toHaveBeenCalled();
+    expect(lost).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
-    expect(safety.connectionLost).toHaveBeenCalledExactlyOnceWith(id);
+    expect(lost).toHaveBeenCalledExactlyOnceWith(id);
     expect(first.readyState).toBe(3);
 
     const next = connect();
@@ -92,36 +104,123 @@ it("drops a stalled socket, resumes the same phone call, and forwards both frien
       type: "session.event",
       event: "reconnected",
     });
-    expect(safety.reconnected).toHaveBeenCalledExactlyOnceWith(id);
+    expect(reconnected).toHaveBeenCalledExactlyOnceWith(id);
+    expect(location).toHaveBeenCalledExactlyOnceWith(id, {
+      x: 2,
+      z: 5,
+      label: "Garage · 20 m from elevator",
+    });
+    vi.advanceTimersByTime(RECONNECT_GRACE_MS - 4000);
+    next.receive({ type: "heartbeat", timestamp: Date.now() });
+    vi.advanceTimersByTime(4000);
+    expect(next.outbound.some(({ type }) => type === "escalation.phone")).toBe(
+      false,
+    );
 
-    next.receive({
+    next.receive({ type: "session.end", reason: "safe_arrival" });
+    expect(next.state()).toMatchObject({ state: "ENDED_SAFE", sessionId: id });
+    next.terminate();
+    expect(ended).toHaveBeenCalledExactlyOnceWith(id, "safe_arrival");
+    expect(lost).toHaveBeenCalledTimes(1);
+  } finally {
+    await stop();
+  }
+});
+
+it("starts a single escalation per trigger and delivers one deferred acknowledgement to the resumed call", async () => {
+  vi.spyOn(console, "info").mockImplementation(() => undefined);
+  const { connect, walk, stop, hooks, app } = fixture();
+  const alert = vi.spyOn(hooks, "alertFriends");
+  const ended = vi.spyOn(hooks, "sessionEnded");
+  try {
+    const phrases = await app.inject({
+      method: "PUT",
+      url: "/api/settings/phrases",
+      payload: {
+        deterrent: "I'd like some cookies",
+        alertFriends: "I'd love a hot chocolate",
+        end: "I got to the lobby",
+      },
+    });
+    expect(phrases.statusCode).toBe(200);
+    const first = connect();
+    walk(first);
+    const id = first.state()?.sessionId;
+    const transcript = {
       type: "voice.transcript",
       role: "user",
       source: "microphone",
       final: true,
       turnId: "turn-1",
-      text: "I'd love a cup of tea.",
-    });
+      text: "I'd love a hot chocolate.",
+    } as const;
+    first.receive(transcript);
+    first.receive(transcript);
+    expect(alert).toHaveBeenCalledExactlyOnceWith(id, "code_phrase");
+    expect(first.state()).toMatchObject({ state: "ESCALATING", sessionId: id });
+    const ring = first.outbound.find(
+      (message) => message.type === "escalation.phone",
+    );
+    if (!ring) throw new Error("Missing friend alert");
+    first.terminate();
+    const next = connect();
+    const ack = {
+      type: "escalation.response",
+      id: ring.alert.id,
+      response: "acknowledged",
+    } as const;
+    next.receive(ack);
+    next.receive(ack);
+    expect(next.state()).toMatchObject({ state: "RESOLVED", sessionId: id });
+    expect(ended).toHaveBeenCalledExactlyOnceWith(id, "contact_acknowledged");
+    expect(
+      next.outbound.some((message) => message.type === "escalation.notice"),
+    ).toBe(false);
+    next.receive({ type: "voice.state", state: "listening" });
+    next.receive({ type: "voice.state", state: "listening" });
+    expect(
+      next.outbound.filter((message) => message.type === "escalation.notice"),
+    ).toEqual([
+      {
+        type: "escalation.notice",
+        notice: {
+          type: "covert",
+          text: "[COVERT_ACTION contacts_alerted name=Anna status=acknowledged]",
+        },
+      },
+    ]);
+
+    next.receive({ type: "simulation.reset" });
+    walk(next);
     const contact = {
       type: "session.contact_friend",
       id: "tool-1",
-      name: "Anna",
+      name: "mom",
     } as const;
     next.receive(contact);
     next.receive(contact);
-    expect(safety.alertFriends.mock.calls).toEqual([
+    const newId = next.state()?.sessionId;
+    expect(alert.mock.calls).toEqual([
       [id, "code_phrase"],
-      [id, "explicit_request"],
+      [newId, "explicit_request", "mom"],
     ]);
-    next.receive({ type: "session.end", reason: "safe_arrival" });
-    expect(next.state()).toMatchObject({ state: "ENDED_SAFE", sessionId: id });
-    next.terminate();
-    expect(safety.sessionEnded).toHaveBeenCalledExactlyOnceWith(
-      id,
-      "safe_arrival",
+    expect(next.state()).toMatchObject({
+      state: "ESCALATING",
+      sessionId: newId,
+    });
+    const explicit = next.outbound.findLast(
+      (message) => message.type === "escalation.phone",
     );
-    expect(safety.connectionLost).toHaveBeenCalledTimes(1);
+    expect(explicit).toMatchObject({
+      alert: { firstName: "Mom", status: "ringing" },
+    });
+    next.receive({ type: "session.end", reason: "user_request" });
+    expect(next.state()).toMatchObject({ state: "RESOLVED", sessionId: newId });
+    expect(ended.mock.calls).toEqual([
+      [id, "contact_acknowledged"],
+      [newId, "user_request"],
+    ]);
   } finally {
-    tracker.stop();
+    await stop();
   }
 });

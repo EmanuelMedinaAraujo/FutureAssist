@@ -1,24 +1,22 @@
 import { z } from "zod";
 import { endReasons } from "./agent-config.js";
+import type { WalkLocation } from "./escalation.js";
 import type { SessionEvent } from "./voice.js";
+
+export type SessionOutcome = EndReason | "contact_acknowledged" | "unanswered";
 
 export interface SafetyHooks {
   sessionStarted(s: { sessionId: string; userName: string }): void;
-  sessionEnded(
-    sessionId: string,
-    reason: "safe_arrival" | "user_request",
-  ): void;
+  sessionEnded(sessionId: string, reason: SessionOutcome): void;
   connectionLost(sessionId: string): void; // the safety service runs the 15 s reconnect grace
   reconnected(sessionId: string): void;
   silenceUnanswered(sessionId: string): void; // after 2 unanswered check-ins
   alertFriends(
     sessionId: string,
     trigger: "code_phrase" | "explicit_request",
+    firstName?: string,
   ): void;
-  locationUpdate(
-    sessionId: string,
-    loc: { x: number; z: number; label: string },
-  ): void;
+  locationUpdate(sessionId: string, loc: WalkLocation): void;
 }
 
 export type SessionState =

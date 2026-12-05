@@ -12,7 +12,9 @@
     "test": "vitest run",
     "lint": "biome check package.json tsconfig.base.json biome.json vitest.config.mts apps packages e2e",
     "e2e:voice": "pnpm build && node e2e/voice.mjs",
-    "e2e:companion": "pnpm build && node e2e/companion.mjs"
+    "e2e:companion": "pnpm build && node e2e/companion.mjs",
+    "e2e:escalation": "pnpm build && node e2e/companion.mjs --mode escalation",
+    "e2e:drop": "pnpm build && node e2e/companion.mjs --mode drop"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",

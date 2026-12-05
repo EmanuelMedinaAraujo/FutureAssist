@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
-  type SafetyHooks,
+  type EscalationIncident,
+  type EscalationServerMessage,
   type ServerMessage,
   sessionInput,
   simulationInput,
@@ -10,18 +11,14 @@ import {
 import type { FastifyRequest } from "fastify";
 import type { WebSocket } from "ws";
 import { z } from "zod";
-import { createCompanionSession, loggingSafety } from "./companion-session.js";
-import profile from "./demo-profile.json" with { type: "json" };
+import { createCompanionSession } from "./companion-session.js";
 import { createGarage } from "./garage.js";
+import { escalationInput, type SafetyRuntime } from "./safety/runtime.js";
 import { createVoiceActions } from "./voice-actions.js";
 
 const HEARTBEAT_INTERVAL_MS = 5_000;
 const HEARTBEAT_TIMEOUT_MS = 2 * HEARTBEAT_INTERVAL_MS + 2_000;
 const DISCONNECTED_RETENTION_MS = 5 * 60_000;
-const contacts = profile.contacts
-  .split(",")
-  .map((name) => name.trim().toLowerCase());
-
 const transcriptFields = {
   type: z.literal("voice.transcript"),
   turnId: z.string().min(1).max(128),
@@ -31,6 +28,7 @@ const transcriptFields = {
 const clientMessage = z.union([
   simulationInput,
   sessionInput,
+  escalationInput,
   z.object({ type: z.literal("heartbeat"), timestamp: z.number() }),
   z.object({
     ...transcriptFields,
@@ -61,10 +59,21 @@ const clientMessage = z.union([
 ]);
 
 export function createHeartbeatTracker(
+  safety: Pick<
+    SafetyRuntime,
+    | "hooks"
+    | "profile"
+    | "endPhrase"
+    | "matchTranscript"
+    | "hasContact"
+    | "transcript"
+    | "bind"
+    | "forget"
+    | "respond"
+  >,
   onTranscript = (clientId: string, transcript: VoiceTranscriptMessage) => {
     console.info("voice.transcript", { clientId, ...transcript });
   },
-  safety: SafetyHooks = loggingSafety,
 ) {
   function createClient() {
     const client = {
@@ -78,8 +87,13 @@ export function createHeartbeatTracker(
       if (socket && socket.readyState === socket.OPEN)
         socket.send(JSON.stringify(message));
     };
+    let unbind: (() => void) | undefined;
+    let pendingNotice: EscalationServerMessage | undefined;
     const companion = createCompanionSession({
-      safety,
+      safety: safety.hooks,
+      userName: () => safety.profile().name,
+      endPhrase: safety.endPhrase,
+      onStarted: bindSafety,
       send,
       onTransition: () => garage.publishContext(),
     });
@@ -87,8 +101,32 @@ export function createHeartbeatTracker(
       observe: companion.observe,
       state: () => companion.snapshot().state,
     });
-    const actions = createVoiceActions(send, garage.apply, () => {
-      companion.alertFriends("code_phrase");
+    function bindSafety(id: string) {
+      unbind?.();
+      unbind = safety.bind(id, (message) => {
+        if (message.type === "escalation.notice" && !companion.voiceConnected())
+          pendingNotice = message;
+        else send(message);
+      });
+    }
+    function unbindSafety() {
+      unbind?.();
+      unbind = undefined;
+    }
+    function forgetSafety(id = companion.snapshot().sessionId) {
+      unbindSafety();
+      safety.forget(id);
+      pendingNotice = undefined;
+    }
+    function flushNotice() {
+      if (pendingNotice && companion.voiceConnected()) {
+        send(pendingNotice);
+        pendingNotice = undefined;
+      }
+    }
+    const actions = createVoiceActions(send, garage.apply, {
+      match: safety.matchTranscript,
+      alertFriends: () => companion.alertFriends("code_phrase"),
     });
     const toolResults = new Map<string, Promise<"requested" | "denied">>();
     function finishTool(id: string, perform: () => boolean | Promise<boolean>) {
@@ -116,6 +154,10 @@ export function createHeartbeatTracker(
       actions,
       finishTool,
       clearVoice,
+      bindSafety,
+      unbindSafety,
+      forgetSafety,
+      flushNotice,
     });
   }
 
@@ -125,6 +167,7 @@ export function createHeartbeatTracker(
     if (client.socket !== socket) return;
     client.socket = undefined;
     client.disconnectedAt = Date.now();
+    client.unbindSafety();
     client.companion.socket(false);
     client.clearVoice();
   }
@@ -143,9 +186,11 @@ export function createHeartbeatTracker(
       client.companion.tick(now);
       if (
         client.disconnectedAt &&
-        now - client.disconnectedAt >= DISCONNECTED_RETENTION_MS
+        now - client.disconnectedAt >= DISCONNECTED_RETENTION_MS &&
+        client.companion.snapshot().state !== "ESCALATING"
       ) {
         client.garage.dispose();
+        client.forgetSafety();
         clients.delete(clientId);
       }
     }
@@ -192,6 +237,7 @@ export function createHeartbeatTracker(
           break;
         case "voice.transcript":
           onTranscript(clientId, parsed);
+          safety.transcript(companion.snapshot().sessionId, parsed);
           if (parsed.role === "user")
             companion.transcript(parsed.turnId, parsed.text);
           break;
@@ -200,6 +246,7 @@ export function createHeartbeatTracker(
           if (parsed.state === "connecting" || parsed.state === "ended")
             client.clearVoice();
           companion.voice(parsed);
+          client.flushNotice();
           break;
         case "session.offer_response":
           companion.respond(parsed.accept);
@@ -211,20 +258,35 @@ export function createHeartbeatTracker(
           break;
         case "session.contact_friend":
           finishTool(parsed.id, () => {
-            if (!contacts.includes(parsed.name.trim().toLowerCase()))
-              return false;
-            companion.alertFriends("explicit_request");
-            return true;
+            const firstName = parsed.name.trim();
+            return (
+              safety.hasContact(firstName) &&
+              companion.alertFriends("explicit_request", firstName)
+            );
           });
           break;
-        case "simulation.reset":
+        case "escalation.response":
+          safety.respond(
+            companion.snapshot().sessionId,
+            parsed.id,
+            parsed.response,
+          );
+          break;
+        case "simulation.reset": {
+          const id = companion.snapshot().sessionId;
           garage.handle(parsed);
           companion.reset();
+          client.forgetSafety(id);
+          client.clearVoice();
           break;
+        }
         case "perception.frame":
         case "vehicle.set":
         case "simulation.deterrent":
+          garage.handle(parsed);
+          break;
         case "simulation.drop":
+          companion.drop();
           garage.handle(parsed);
           break;
       }
@@ -243,6 +305,8 @@ export function createHeartbeatTracker(
     });
     companion.publish();
     if (resumed) {
+      const session = companion.snapshot();
+      if (session.startedAt !== undefined) client.bindSafety(session.sessionId);
       garage.publish();
       garage.publishContext(true);
     }
@@ -251,17 +315,22 @@ export function createHeartbeatTracker(
   return {
     track,
     lastSeen: (clientId: string) => clients.get(clientId)?.lastSeen,
-    resolveSession(sessionId: string) {
-      for (const { companion } of clients.values())
-        if (companion.snapshot().sessionId === sessionId)
-          return companion.resolve();
-      return false;
+    onIncident(incident: EscalationIncident) {
+      const companion = [...clients.values()].find(
+        (client) =>
+          client.companion.snapshot().sessionId === incident.sessionId,
+      )?.companion;
+      const event = incident.timeline.at(-1)?.event;
+      if (event === "started") companion?.escalate();
+      if (event === "acknowledged") companion?.resolve("contact_acknowledged");
+      if (event === "unanswered") companion?.resolve("unanswered");
     },
     stop() {
       clearInterval(timer);
       for (const client of clients.values()) {
         client.garage.dispose();
         client.clearVoice();
+        client.forgetSafety();
       }
     },
   };

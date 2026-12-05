@@ -1,0 +1,152 @@
+import type {
+  EscalationIncident,
+  EscalationServerMessage,
+  SafetyHooks,
+  ServerConfig,
+  VoiceTranscriptMessage,
+} from "@night-companion/shared";
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { registerSettings } from "../memory/settings.js";
+import { createMemoryStore } from "../memory/store.js";
+import {
+  createGeminiSummarizer,
+  createSessionMemories,
+} from "../memory/summary.js";
+import { createTranscriptMatcher } from "../transcript-matcher.js";
+import { createGeminiBriefing } from "./briefing.js";
+import { createSafetyService } from "./index.js";
+import { createSimulatedChannel } from "./simulated.js";
+import { createTelegramChannel } from "./telegram.js";
+
+export function registerSafety(
+  app: FastifyInstance,
+  config: ServerConfig,
+  {
+    dbPath,
+    onIncident,
+  }: {
+    dbPath?: string;
+    onIncident?: (incident: EscalationIncident) => void;
+  } = {},
+) {
+  const store = createMemoryStore(dbPath);
+  const summaries = createSessionMemories(
+    store,
+    config.geminiApiKey
+      ? createGeminiSummarizer(config.geminiApiKey)
+      : undefined,
+  );
+  const clients = new Map<string, (message: EscalationServerMessage) => void>();
+  const pending = new Map<string, Map<string, EscalationServerMessage>>();
+
+  function publish(id: string, key: string, message: EscalationServerMessage) {
+    const client = clients.get(id);
+    if (client) {
+      client(message);
+      return;
+    }
+    let queue = pending.get(id);
+    if (!queue) {
+      queue = new Map();
+      pending.set(id, queue);
+    }
+    queue.set(key, message);
+  }
+
+  const simulated = createSimulatedChannel((id, alert) => {
+    publish(id, alert.contactId, { type: "escalation.phone", alert });
+  });
+  const telegram = config.telegramBotToken
+    ? createTelegramChannel({
+        token: config.telegramBotToken,
+        linkContact: store.linkTelegram,
+        makeBriefing: config.geminiApiKey
+          ? createGeminiBriefing(config.geminiApiKey)
+          : undefined,
+      })
+    : undefined;
+
+  const service = createSafetyService({
+    contacts: store.getContacts,
+    channels: telegram
+      ? [simulated.channel, telegram.channel]
+      : [simulated.channel],
+    notify(id, notice) {
+      publish(id, "notice", { type: "escalation.notice", notice });
+    },
+    record(incident) {
+      store.recordIncident(incident);
+      onIncident?.(incident);
+    },
+  });
+  const hooks: SafetyHooks = {
+    ...service,
+    sessionStarted(session) {
+      service.sessionStarted(session);
+      store.startSession(session.sessionId);
+      summaries.start(session.sessionId);
+    },
+    sessionEnded(id, reason) {
+      service.sessionEnded(id, reason);
+      store.finishSession(id, reason);
+      summaries.finish(id);
+    },
+  };
+
+  let revision = -1;
+  let match = createTranscriptMatcher([]);
+  registerSettings(app, store, Boolean(telegram));
+  app.addHook("onListen", () => telegram?.start());
+  app.addHook("onClose", async () => {
+    service.stop();
+    await Promise.all([summaries.stop(), telegram?.stop()]);
+    store.close();
+  });
+
+  return {
+    hooks,
+    profile: store.getProfile,
+    endPhrase: () => store.getPhrases().end,
+    dynamicVariables: store.dynamicVariables,
+    hasContact: (firstName: string) =>
+      store
+        .getContacts()
+        .some(
+          (c) =>
+            c.enabled && c.firstName.toLowerCase() === firstName.toLowerCase(),
+        ),
+    matchTranscript(text: string) {
+      if (revision !== store.getRuleRevision()) {
+        revision = store.getRuleRevision();
+        match = createTranscriptMatcher(store.getRules());
+      }
+      return match(text);
+    },
+    transcript: (id: string, message: VoiceTranscriptMessage) =>
+      summaries.transcript(id, message),
+    respond: simulated.respond,
+    forget(id: string) {
+      service.forget(id);
+      clients.delete(id);
+      pending.delete(id);
+    },
+    bind(id: string, send: (message: EscalationServerMessage) => void) {
+      clients.set(id, send);
+      for (const message of pending.get(id)?.values() ?? []) send(message);
+      pending.delete(id);
+      return () => {
+        if (clients.get(id) !== send) return;
+        clients.delete(id);
+      };
+    },
+  };
+}
+
+export type SafetyRuntime = ReturnType<typeof registerSafety>;
+
+export const escalationInput = z.object({
+  type: z.literal("escalation.response"),
+  id: z.uuid(),
+  response: z.enum(["acknowledged", "declined"]),
+});

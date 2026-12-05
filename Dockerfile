@@ -13,7 +13,9 @@ RUN pnpm build && pnpm --filter @night-companion/server deploy --prod --legacy /
 FROM docker.io/library/node:24-bookworm-slim AS runtime
 ENV NODE_ENV=production PORT=8080
 WORKDIR /app
-RUN mkdir /app/data && chown node:node /app/data
+RUN apt-get update && apt-get install -y --no-install-recommends opus-tools \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir /app/data && chown node:node /app/data
 COPY --from=build /opt/server ./apps/server
 COPY --from=build /app/apps/web/dist ./apps/web/dist
 USER node
