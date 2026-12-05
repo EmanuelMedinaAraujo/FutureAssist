@@ -1,0 +1,482 @@
+import type {
+  CompanionSettings,
+  SessionSnapshot,
+} from "@night-companion/shared";
+import { isCompanionActive } from "@night-companion/shared";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { FriendPhones, useFriendPhones } from "../safety/FriendPhones";
+import { Settings } from "../safety/Settings";
+import { useConnection } from "../useConnection";
+import { DemoEvents } from "../voice/DemoEvents";
+import { useVoice } from "../voice/useVoice";
+import { GameAudio } from "./audio";
+import { Game } from "./game";
+import { KeyPrompt, Notifications, Phone, Radar, Subtitles } from "./Hud";
+import "./game.css";
+
+const GameScene = lazy(() =>
+  import("./GameScene").then((m) => ({ default: m.GameScene })),
+);
+
+type Overlay = "none" | "pause" | "settings" | "friends" | "dev";
+
+const MOVE_KEYS = new Set([
+  "w",
+  "a",
+  "s",
+  "d",
+  "arrowup",
+  "arrowdown",
+  "arrowleft",
+  "arrowright",
+  "shift",
+]);
+
+declare global {
+  interface Window {
+    __nightCompanion?: { game: Game };
+  }
+}
+
+export function GameApp({
+  audio,
+  onQuit,
+}: {
+  audio: AudioContext | null;
+  onQuit: () => void;
+}) {
+  const connection = useConnection();
+  const [game] = useState(() => new Game(connection.send));
+  const voice = useVoice(connection, () =>
+    connection.connected ? game.surroundings() : { status: "unavailable" },
+  );
+  const alerts = useFriendPhones(connection);
+  const [session, setSession] = useState<SessionSnapshot>();
+  const [overlay, setOverlay] = useState<Overlay>("none");
+  const [settings, setSettings] = useState<CompanionSettings>();
+  const [, setFrame] = useState(0);
+  const sound = useRef(new GameAudio(audio));
+  const startedOffer = useRef<string>(null);
+  const seen = useRef(-1);
+  const voiceApi = useRef(voice);
+  voiceApi.current = voice;
+  const viewport = useRef<HTMLDivElement>(null);
+  window.__nightCompanion = { game };
+
+  // Mission start and server events.
+  const { subscribe, disconnect } = connection;
+  useEffect(
+    () =>
+      subscribe((message) => {
+        if (message.type === "hello" && !message.resumed) {
+          game.start();
+          sound.current.startAmbience();
+          sound.current.engineOn();
+        }
+        if (message.type === "session.state") {
+          game.sessionState = message.state;
+          setSession(message);
+        }
+        if (message.type === "session.drop") {
+          disconnect();
+          void voiceApi.current.drop();
+        }
+        if (message.type === "vehicle.signals") {
+          if (message.signals.horn && !game.signals.horn) sound.current.horn();
+          if (!message.signals.ignition && game.signals.ignition)
+            sound.current.engineOff();
+          game.receive(message);
+        }
+      }),
+    [subscribe, disconnect, game],
+  );
+
+  // Mara offers company as soon as the car decides it is dark and empty.
+  const sessionId = session?.sessionId;
+  const stage = session?.state;
+  useEffect(() => {
+    if (
+      stage !== "GUARD_MODE" ||
+      !sessionId ||
+      startedOffer.current === sessionId
+    )
+      return;
+    startedOffer.current = sessionId;
+    void voiceApi.current.start();
+  }, [sessionId, stage]);
+
+  useEffect(() => {
+    if (stage === "ENDED_SAFE") sound.current.chime();
+  }, [stage]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refetch phrases after the settings overlay closes
+  useEffect(() => {
+    fetch("/api/settings", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : undefined))
+      .then((s: CompanionSettings | undefined) => s && setSettings(s))
+      .catch(() => undefined);
+  }, [overlay]);
+
+  // Game loop; the HUD re-renders only when the game reports a change.
+  useEffect(() => {
+    let prev = performance.now();
+    let id = 0;
+    const frame = (now: number) => {
+      game.tick((now - prev) / 1000);
+      prev = now;
+      if (game.phase === "intro") sound.current.engineSpeed(game.carSpeed);
+      const lena = game.world.lena as typeof game.world.lena & {
+        running?: boolean;
+      };
+      if (game.phase === "walking")
+        sound.current.footsteps(lena.moving, Boolean(lena.running), now / 1000);
+      if (game.version !== seen.current) {
+        seen.current = game.version;
+        setFrame((n) => n + 1);
+      }
+      id = requestAnimationFrame(frame);
+    };
+    id = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(id);
+      sound.current.stopAll();
+    };
+  }, [game]);
+
+  const paused = overlay !== "none";
+  useEffect(() => {
+    game.paused = paused;
+    if (paused) {
+      game.keys.clear();
+      if (document.pointerLockElement) document.exitPointerLock();
+    }
+  }, [paused, game]);
+
+  const callActive = session ? isCompanionActive(session.state) : false;
+  const respond = useCallback(
+    (accept: boolean) =>
+      connection.send({ type: "session.offer_response", accept }),
+    [connection],
+  );
+
+  // Keyboard: always live, no focus needed. Esc opens the menu.
+  useEffect(() => {
+    function down(event: KeyboardEvent) {
+      if (
+        event.target instanceof HTMLElement &&
+        (event.target.isContentEditable ||
+          event.target.matches("input, textarea, select"))
+      )
+        return;
+      const key = event.key.toLowerCase();
+      if (key === "escape") {
+        setOverlay((o) => (o === "none" ? "pause" : "none"));
+        return;
+      }
+      if (paused || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (MOVE_KEYS.has(key)) {
+        game.keys.add(key);
+        event.preventDefault();
+        return;
+      }
+      if (event.repeat) return;
+      if (key === "e" && game.exitCar()) sound.current.door();
+      if (key === "v") game.toggleView();
+      if (key === " " && game.phase === "intro") game.skipIntro();
+      if (session?.state === "OFFERED" && (key === "y" || key === "n"))
+        respond(key === "y");
+      if (key === "enter" && game.arrived && callActive)
+        void voiceApi.current.close("safe_arrival");
+    }
+    function up(event: KeyboardEvent) {
+      game.keys.delete(event.key.toLowerCase());
+    }
+    const clear = () => game.keys.clear();
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", clear);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", clear);
+    };
+  }, [game, paused, session?.state, callActive, respond]);
+
+  // Mouse look: click to capture the mouse; Esc releases it and pauses.
+  useEffect(() => {
+    let dragging = false;
+    function move(event: MouseEvent) {
+      if (game.paused) return;
+      if (document.pointerLockElement === viewport.current || dragging)
+        game.look(event.movementX, event.movementY);
+    }
+    function lockChange() {
+      const locked = document.pointerLockElement === viewport.current;
+      if (game.pointerLocked && !locked)
+        setOverlay((o) => (o === "none" ? "pause" : o));
+      game.pointerLocked = locked;
+    }
+    const downMouse = (e: MouseEvent) => {
+      if (e.button === 2) dragging = true;
+    };
+    const upMouse = () => {
+      dragging = false;
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mousedown", downMouse);
+    window.addEventListener("mouseup", upMouse);
+    document.addEventListener("pointerlockchange", lockChange);
+    return () => {
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mousedown", downMouse);
+      window.removeEventListener("mouseup", upMouse);
+      document.removeEventListener("pointerlockchange", lockChange);
+    };
+  }, [game]);
+
+  const restart = () => {
+    startedOffer.current = null;
+    setOverlay("none");
+    void voiceApi.current.close();
+    game.start();
+    sound.current.engineOn();
+  };
+
+  const state = session?.state;
+  const onFoot = game.phase === "walking" || game.phase === "exiting";
+  const passed =
+    state === "ENDED_SAFE" ||
+    state === "RESOLVED" ||
+    (game.arrived &&
+      onFoot &&
+      !callActive &&
+      state !== "DROPPED" &&
+      state !== "ESCALATING");
+  const showPhone =
+    Boolean(session?.startedAt) &&
+    state !== "OFFERED" &&
+    state !== "GUARD_MODE";
+
+  let objective: React.ReactNode = null;
+  let prompt: React.ReactNode = null;
+  if (game.phase === "intro") {
+    prompt = <KeyPrompt keys={["Space"]}>Skip</KeyPrompt>;
+  } else if (!onFoot) {
+    if (state === "OFFERED") {
+      objective = <>Mara is offering to stay on the line while you walk.</>;
+      prompt = (
+        <>
+          <KeyPrompt keys={["🎙"]}>
+            Say <q>Yes, please</q> or <q>No, thanks</q>
+          </KeyPrompt>
+          <KeyPrompt keys={["Y", "N"]}>Answer with the keyboard</KeyPrompt>
+        </>
+      );
+    } else if (
+      state === "COMPANION_CAR" ||
+      state === "ENDED_BY_USER" ||
+      state === "ESCALATING"
+    ) {
+      objective = <>Get out of the car.</>;
+      prompt = <KeyPrompt keys={["E"]}>Get out</KeyPrompt>;
+    } else if (game.canExit) {
+      objective = <>The car is checking the surroundings…</>;
+      prompt = <KeyPrompt keys={["E"]}>Get out</KeyPrompt>;
+    } else {
+      objective = <>Parking…</>;
+    }
+  } else if (!passed) {
+    if (state === "DROPPED") {
+      objective = (
+        <>
+          The call dropped. Mara will alert your contacts if it doesn't come
+          back.
+        </>
+      );
+    } else if (game.arrived && callActive) {
+      objective = (
+        <>
+          You made it. Tell Mara, e.g. <q>I'm at the lift, thanks</q>.
+        </>
+      );
+      prompt = <KeyPrompt keys={["Enter"]}>I'm safe – end call</KeyPrompt>;
+    } else {
+      objective = (
+        <>
+          Walk to the <em>lift</em>. <small>{game.elevatorDistance} m</small>
+        </>
+      );
+    }
+  }
+
+  return (
+    <div className="game" data-phase={game.phase} data-view={game.view}>
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: clicking the 3D view captures the mouse; the keyboard works without it */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: keyboard controls are global, see the keydown handler */}
+      <div
+        ref={viewport}
+        className="game-viewport"
+        onClick={() => {
+          if (onFoot && !paused) void viewport.current?.requestPointerLock?.();
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <Suspense
+          fallback={<div className="game-loading">Loading garage…</div>}
+        >
+          <GameScene game={game} />
+        </Suspense>
+      </div>
+
+      {game.phase === "intro" && (
+        <div className="hud-location">
+          <p>Altstadt Garage</p>
+          <span>Level B2 · 23:47</span>
+        </div>
+      )}
+
+      <div className="hud-top">
+        {objective && <p className="hud-objective">{objective}</p>}
+      </div>
+      <Notifications voice={voice} alerts={alerts} />
+      <Radar game={game} />
+      <div className="hud-bottom">
+        <Subtitles voice={voice} />
+        <div className="hud-prompts">{prompt}</div>
+      </div>
+      {showPhone && (
+        <Phone session={session} voice={voice} settings={settings} />
+      )}
+      {onFoot && !passed && (
+        <p className="hud-help">
+          <kbd>W</kbd>
+          <kbd>A</kbd>
+          <kbd>S</kbd>
+          <kbd>D</kbd> walk · <kbd>Shift</kbd> run · click for mouse look ·{" "}
+          <kbd>V</kbd> camera · <kbd>Esc</kbd> menu
+        </p>
+      )}
+      {voice.error && (
+        <p className="hud-error" role="alert">
+          {voice.error}
+        </p>
+      )}
+      {!connection.connected && (
+        <p className="hud-error">Reconnecting to car services…</p>
+      )}
+
+      {passed && overlay === "none" && (
+        <div
+          className="mission-passed"
+          role="dialog"
+          aria-label="Mission complete"
+        >
+          <h2>Arrived safely</h2>
+          <p>
+            {session?.startedAt
+              ? "Mara stayed with you all the way to the lift."
+              : "You reached the lift."}
+          </p>
+          <div className="menu-buttons">
+            <button type="button" onClick={restart}>
+              Play again
+            </button>
+            <button type="button" onClick={onQuit}>
+              Title screen
+            </button>
+          </div>
+        </div>
+      )}
+
+      {overlay === "pause" && (
+        <div className="pause-menu" role="dialog" aria-label="Paused">
+          <h2>Paused</h2>
+          <div className="menu-buttons">
+            <button type="button" onClick={() => setOverlay("none")}>
+              Resume
+            </button>
+            <button type="button" onClick={restart}>
+              Restart
+            </button>
+            <button type="button" onClick={() => game.toggleView()}>
+              Camera: {game.view === "third" ? "third person" : "first person"}
+            </button>
+            <button type="button" onClick={() => setOverlay("settings")}>
+              Settings
+            </button>
+            <button type="button" onClick={() => setOverlay("friends")}>
+              Friends’ phones
+            </button>
+            <button type="button" onClick={() => setOverlay("dev")}>
+              Developer tools
+            </button>
+            <button type="button" onClick={onQuit}>
+              Quit to title
+            </button>
+          </div>
+          <p className="pause-hint">
+            Secret phrases work any time during the call: say them naturally.
+          </p>
+        </div>
+      )}
+      {overlay === "settings" && <Settings close={() => setOverlay("pause")} />}
+      {overlay === "friends" && (
+        <FriendPhones
+          alerts={alerts}
+          connection={connection}
+          close={() => setOverlay("pause")}
+        />
+      )}
+      {overlay === "dev" && (
+        <aside className="dev-panel" aria-label="Developer tools">
+          <div className="dev-header">
+            <h2>Developer tools</h2>
+            <button
+              type="button"
+              onClick={() => setOverlay("pause")}
+              aria-label="Close developer tools"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="menu-buttons">
+            <button
+              type="button"
+              onClick={() => connection.send({ type: "simulation.deterrent" })}
+            >
+              Preview lights &amp; horn
+            </button>
+            <button
+              type="button"
+              disabled={!callActive}
+              onClick={() => {
+                connection.send({ type: "simulation.drop" });
+                setOverlay("none");
+              }}
+            >
+              Simulate phone dying
+            </button>
+            <button
+              type="button"
+              disabled={!onFoot}
+              onClick={() => {
+                game.teleport(0, -15.6, 0);
+                setOverlay("none");
+              }}
+            >
+              Teleport to the lift
+            </button>
+          </div>
+          <DemoEvents voice={voice} />
+        </aside>
+      )}
+    </div>
+  );
+}

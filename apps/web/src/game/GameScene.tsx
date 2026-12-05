@@ -1,0 +1,410 @@
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import {
+  Bloom,
+  EffectComposer,
+  Noise,
+  ToneMapping,
+  Vignette,
+} from "@react-three/postprocessing";
+import { ToneMappingMode } from "postprocessing";
+import {
+  Component,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import * as THREE from "three";
+import { Garage3D } from "./Garage3D";
+import type { Game } from "./game";
+import { parkedCars } from "./game";
+import { elevator, GARAGE } from "./layout";
+import {
+  BlobShadow,
+  CarBody,
+  type CarRig,
+  Human,
+  type Pose,
+  paints,
+} from "./Models";
+
+const tmp = new THREE.Vector3();
+const look = new THREE.Vector3();
+
+function CameraRig({ game }: { game: Game }) {
+  const { camera } = useThree();
+  const pos = useRef(new THREE.Vector3(1.7, 3, 44));
+  const target = useRef(new THREE.Vector3(1.7, 1, 30));
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 0.1);
+    const onFoot = game.phase === "walking" || game.phase === "exiting";
+    const first = game.view === "first";
+    const { car, lena } = game.world;
+    let desired: THREE.Vector3;
+    let aim: THREE.Vector3;
+    if (!onFoot) {
+      const h = game.carHeading + game.lookYaw;
+      const fx = Math.sin(h);
+      const fz = -Math.cos(h);
+      if (first) {
+        // Driver's eye: left seat, just behind the windscreen.
+        const left = game.carHeading - Math.PI / 2;
+        desired = tmp.set(
+          car.x + Math.sin(left) * 0.45 - Math.sin(game.carHeading) * 0.25,
+          1.22,
+          car.z - Math.cos(left) * 0.45 + Math.cos(game.carHeading) * 0.25,
+        );
+        aim = look.set(
+          desired.x + fx * 5,
+          1.1 + game.lookPitch * 4,
+          desired.z + fz * 5,
+        );
+      } else {
+        const back = game.phase === "intro" ? 7.2 : 6.2;
+        desired = tmp.set(
+          car.x - fx * back,
+          2.45 - game.lookPitch * 2,
+          car.z - fz * back,
+        );
+        aim = look.set(car.x + fx * 2.5, 0.9, car.z + fz * 2.5);
+      }
+    } else {
+      const h = lena.heading + game.lookYaw;
+      const fx = Math.sin(h);
+      const fz = -Math.cos(h);
+      const rx = Math.cos(h);
+      const rz = Math.sin(h);
+      if (first) {
+        desired = tmp.set(lena.x + fx * 0.12, 1.6, lena.z + fz * 0.12);
+        const p = game.lookPitch;
+        aim = look.set(
+          desired.x + fx * 4,
+          1.6 + Math.tan(p) * 4,
+          desired.z + fz * 4,
+        );
+      } else {
+        // Over the right shoulder, GTA style; pull in if a car or pillar is in the way.
+        let dist = 3.1;
+        while (
+          dist > 0.7 &&
+          game.isBlocked(
+            lena.x - fx * dist + rx * 0.55,
+            lena.z - fz * dist + rz * 0.55,
+          )
+        )
+          dist -= 0.2;
+        const height = 1.75 - game.lookPitch * 1.6;
+        desired = tmp.set(
+          lena.x - fx * dist + rx * 0.55,
+          height,
+          lena.z - fz * dist + rz * 0.55,
+        );
+        aim = look.set(
+          lena.x + fx * 2 + rx * 0.4,
+          1.35 + game.lookPitch * 0.8,
+          lena.z + fz * 2 + rz * 0.4,
+        );
+      }
+    }
+    desired.x = THREE.MathUtils.clamp(
+      desired.x,
+      GARAGE.minX + 0.25,
+      GARAGE.maxX - 0.25,
+    );
+    desired.y = THREE.MathUtils.clamp(desired.y, 0.4, GARAGE.ceiling - 0.25);
+    desired.z = Math.max(desired.z, GARAGE.minZ + 0.25);
+    const snap = first ? 18 : 5;
+    pos.current.x = THREE.MathUtils.damp(pos.current.x, desired.x, snap, dt);
+    pos.current.y = THREE.MathUtils.damp(pos.current.y, desired.y, snap, dt);
+    pos.current.z = THREE.MathUtils.damp(pos.current.z, desired.z, snap, dt);
+    target.current.x = THREE.MathUtils.damp(
+      target.current.x,
+      aim.x,
+      snap * 1.4,
+      dt,
+    );
+    target.current.y = THREE.MathUtils.damp(
+      target.current.y,
+      aim.y,
+      snap * 1.4,
+      dt,
+    );
+    target.current.z = THREE.MathUtils.damp(
+      target.current.z,
+      aim.z,
+      snap * 1.4,
+      dt,
+    );
+    camera.position.copy(pos.current);
+    camera.lookAt(target.current);
+  });
+  return null;
+}
+
+/** Lena's BMW, with a working driver door, head/tail lamps and hazard flashes. */
+function PlayerCar({ game }: { game: Game }) {
+  const root = useRef<THREE.Group>(null);
+  const heads = useRef<THREE.SpotLight[]>([]);
+  const rig = useRef<CarRig>(null);
+  const hazard = useRef<THREE.PointLight>(null);
+  const dome = useRef<THREE.PointLight>(null);
+  const targets = useMemo(
+    () =>
+      [-0.7, 0.7].map((x) => {
+        const o = new THREE.Object3D();
+        o.position.set(x, 0, 14);
+        return o;
+      }),
+    [],
+  );
+  const onRig = useCallback((r: CarRig) => {
+    rig.current = r;
+  }, []);
+  useFrame(({ clock }, dt) => {
+    const s = game.signals;
+    const { car } = game.world;
+    root.current?.position.set(car.x, 0, car.z);
+    if (root.current) root.current.rotation.y = Math.PI - game.carHeading;
+    const blink = s.flashing && clock.elapsedTime % 0.5 < 0.27;
+    const beams = s.headlights || blink;
+    for (const light of heads.current) light.intensity = beams ? 60 : 0;
+    const braking = game.phase === "intro" && game.introTime > 6.5;
+    const r = rig.current;
+    if (r) {
+      for (const m of r.headLamps) m.emissiveIntensity = beams ? 6 : 0.15;
+      for (const m of r.tailLamps)
+        m.emissiveIntensity = braking ? 8 : s.ignition || blink ? 3.5 : 0.2;
+      // See-through glass from the driver's seat, tinted from outside.
+      const inside =
+        game.view === "first" &&
+        game.phase !== "walking" &&
+        game.phase !== "exiting";
+      for (const m of r.glass) m.opacity = inside ? 0.12 : 0.62;
+      if (r.door)
+        r.door.rotation.y = THREE.MathUtils.damp(
+          r.door.rotation.y,
+          s.driverDoor === "open" ? -1.05 : 0,
+          6,
+          dt,
+        );
+    }
+    if (hazard.current) hazard.current.intensity = blink ? 6 : 0;
+    if (dome.current)
+      dome.current.intensity =
+        s.driverDoor === "open" || (game.phase === "parked" && !s.ignition)
+          ? 2.2
+          : game.view === "first" && game.phase !== "walking"
+            ? 0.8
+            : 0;
+  });
+  return (
+    <group ref={root}>
+      <BlobShadow w={2.5} d={5.4} opacity={0.85} />
+      <CarBody paint="#eceeee" detailed rig={onRig} />
+      {targets.map((t) => (
+        <primitive key={t.uuid} object={t} />
+      ))}
+      {[-0.7, 0.7].map((x, i) => (
+        <spotLight
+          key={x}
+          ref={(l) => {
+            if (l) heads.current[i] = l;
+          }}
+          position={[x, 0.72, 2.35]}
+          target={targets[i]}
+          angle={0.5}
+          penumbra={0.55}
+          distance={26}
+          decay={1.4}
+          color="#eef5ff"
+          castShadow={i === 0}
+          shadow-mapSize={[1024, 1024]}
+        />
+      ))}
+      <pointLight
+        ref={hazard}
+        position={[0, 1.3, 0]}
+        color="#ffb347"
+        distance={9}
+        intensity={0}
+      />
+      <pointLight
+        ref={dome}
+        position={[0.25, 1.3, 0.1]}
+        color="#ffd8a8"
+        distance={3.5}
+        intensity={0}
+      />
+    </group>
+  );
+}
+
+function ParkedCars() {
+  return (
+    <group>
+      {parkedCars.map((car) => (
+        <group
+          key={car.id}
+          position={[car.x, 0, car.z]}
+          rotation-y={Math.PI - car.heading}
+        >
+          <BlobShadow w={2.4} d={5.2} opacity={0.8} />
+          <CarBody paint={paints[car.variant % paints.length] ?? "#333"} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** A soft pulsing marker over the lift, like a GTA objective blip. */
+function ObjectiveMarker({ game }: { game: Game }) {
+  const ref = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    if (!ref.current) return;
+    ref.current.visible = game.phase === "walking" && !game.arrived;
+    ref.current.position.y = 1.9 + Math.sin(clock.elapsedTime * 2.4) * 0.08;
+    ref.current.rotation.y = clock.elapsedTime * 1.2;
+  });
+  return (
+    <group ref={ref} position={[elevator.x, 1.9, elevator.z]}>
+      <mesh rotation-x={Math.PI}>
+        <coneGeometry args={[0.18, 0.34, 4]} />
+        <meshBasicMaterial color="#ffcf3f" toneMapped={false} />
+      </mesh>
+      <mesh position-y={-1.88} rotation-x={-Math.PI / 2}>
+        <ringGeometry args={[0.7, 0.85, 40]} />
+        <meshBasicMaterial
+          color="#ffcf3f"
+          transparent
+          opacity={0.5}
+          toneMapped={false}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+function poseOf(game: Game): Pose {
+  const lena = game.world.lena as typeof game.world.lena & {
+    running?: boolean;
+  };
+  if (lena.moving) return lena.running ? "run" : "walk";
+  return "idle";
+}
+
+class SceneBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? (
+      <p className="scene-error">
+        3D rendering is unavailable. Enable WebGL to play.
+      </p>
+    ) : (
+      this.props.children
+    );
+  }
+}
+
+export type Quality = "high" | "low";
+
+function initialQuality(): Quality {
+  const forced = new URLSearchParams(location.search).get("quality");
+  return forced === "low" || forced === "high" ? forced : "high";
+}
+
+/** Drops to the low preset if the first seconds run below ~24 fps. */
+function QualityGovernor({
+  quality,
+  setQuality,
+}: {
+  quality: Quality;
+  setQuality: (q: Quality) => void;
+}) {
+  const { gl } = useThree();
+  const stats = useRef({ time: 0, frames: 0, skip: 30 });
+  useEffect(() => {
+    gl.shadowMap.enabled = quality === "high";
+  }, [gl, quality]);
+  useFrame((_, dt) => {
+    if (
+      quality === "low" ||
+      new URLSearchParams(location.search).has("quality")
+    )
+      return;
+    const s = stats.current;
+    if (s.skip > 0) {
+      s.skip--;
+      return;
+    }
+    s.time += dt;
+    s.frames++;
+    if (s.time > 3) {
+      if (s.frames / s.time < 24) setQuality("low");
+      s.time = s.frames = 0;
+      s.skip = 1e9;
+    }
+  });
+  return null;
+}
+
+export function GameScene({ game }: { game: Game }) {
+  const [quality, setQuality] = useState<Quality>(initialQuality);
+  return (
+    <SceneBoundary>
+      <Canvas
+        shadows={quality === "high"}
+        camera={{ fov: 58, near: 0.05, far: 120, position: [1.7, 3, 44] }}
+        dpr={[1, 1.5]}
+        gl={{ antialias: false, powerPreference: "high-performance" }}
+      >
+        <color attach="background" args={["#040607"]} />
+        <fogExp2 attach="fog" args={["#0a0f12", 0.032]} />
+        <hemisphereLight args={["#a9bccb", "#24272a", 0.85]} />
+        <Garage3D quality={quality} />
+        <QualityGovernor quality={quality} setQuality={setQuality} />
+        <ParkedCars />
+        <PlayerCar game={game} />
+        <Human
+          who="lena"
+          walker={() =>
+            game.phase === "walking" || game.phase === "exiting"
+              ? game.world.lena
+              : undefined
+          }
+          pose={() => poseOf(game)}
+          visible={() => game.view === "third"}
+        />
+        <Human
+          who="stranger"
+          walker={() =>
+            game.world.people.find((p) => p.id === game.stranger.id)
+          }
+          pose={() => (game.stranger.moving ? "walk" : "idle")}
+        />
+        <ObjectiveMarker game={game} />
+        <CameraRig game={game} />
+        {quality === "high" && (
+          <EffectComposer multisampling={4}>
+            <Bloom
+              mipmapBlur
+              luminanceThreshold={0.85}
+              luminanceSmoothing={0.2}
+              intensity={0.9}
+            />
+            <Noise opacity={0.035} />
+            <Vignette eskil={false} offset={0.25} darkness={0.75} />
+            <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+          </EffectComposer>
+        )}
+      </Canvas>
+    </SceneBoundary>
+  );
+}

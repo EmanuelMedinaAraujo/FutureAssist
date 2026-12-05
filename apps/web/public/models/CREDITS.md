@@ -34,15 +34,16 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-## Car Concept
+## BMW Vision Neue Klasse
 
-Model and textures by Eric Chadwick. Copyright © 2024 Darmstadt Graphics Group
-GmbH. Source from [Car Concept in Khronos glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea/Models/CarConcept).
-Licensed under [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/legalcode).
-See the [original license notice](https://github.com/KhronosGroup/glTF-Sample-Assets/blob/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea/Models/CarConcept/LICENSE.md).
+`bmw-neue-klasse.glb` and `bmw-neue-klasse-lod.glb` are built from
+["BMW Vision Neue Klasse"](https://sketchfab.com/3d-models/bmw-vision-neue-klasse-1c95afb9d4544d70a75b764f965c1b5f)
+by [koelkastasbers](https://sketchfab.com/koelkastasbers) on Sketchfab, published under the
+[Sketchfab Free Standard licence](https://sketchfab.com/licenses). The uploader notes that the
+model comes from a GTA San Andreas community mod. It is used here only for this non-commercial
+prototype. BMW and Neue Klasse are trademarks of BMW AG.
 
-The model was centered and grounded, the textures were resized and encoded
-as WebP, and the mesh was quantized and compressed with meshoptimizer. Plain
-materials replace the branded license plate and tire sidewall artwork. The
-Khronos and 3D Commerce marks are excluded from this adaptation. The original
-material variants are retained.
+Changes by `scripts/assets/build-bmw.mjs`: rotated so the front faces +Z, scaled to 4.9 m,
+far-distance `_vlo` meshes removed, textures resized and encoded as WebP, meshes compressed
+with meshopt. The parked-car version is simplified to about a quarter of the triangles and has
+no interior.

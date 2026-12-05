@@ -29,8 +29,6 @@ const converter = join(tools, "FBX2glTF");
 
 const rocketbox =
   "microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9";
-const khronos =
-  "KhronosGroup/glTF-Sample-Assets/e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea";
 const assets = [
   {
     name: "lena",
@@ -138,15 +136,9 @@ const { NodeIO } = requireTool("@gltf-transform/core");
 const { ALL_EXTENSIONS, EXTTextureWebP } = requireTool(
   "@gltf-transform/extensions",
 );
-const {
-  dedup,
-  getBounds,
-  listTextureSlots,
-  meshopt,
-  prune,
-  resample,
-  textureCompress,
-} = requireTool("@gltf-transform/functions");
+const { dedup, getBounds, prune, resample } = requireTool(
+  "@gltf-transform/functions",
+);
 const { MeshoptEncoder } = requireTool("meshoptimizer");
 const sharp = requireTool("sharp");
 await MeshoptEncoder.ready;
@@ -405,53 +397,6 @@ async function buildAvatar({ name, avatar, atlas, height, clips }) {
   return io.writeBinary(doc);
 }
 
-async function buildCar() {
-  const doc = await io.read(
-    await source(
-      "khronos",
-      khronos,
-      "Models/CarConcept/glTF-Binary/CarConcept.glb",
-    ),
-  );
-  const root = doc.getRoot();
-  const materials = root.listMaterials();
-  const plate = materials.find((material) => material.getName() === "License");
-  const tire = materials.find((material) => material.getName() === "Tireside");
-  const logo = plate.getBaseColorTexture();
-  const tireLogo = tire.getBaseColorTexture();
-  assert(logo && tireLogo, "Missing Car Concept logo textures");
-  plate.setBaseColorTexture(null).setBaseColorFactor([0.025, 0.025, 0.025, 1]);
-  tire.setBaseColorTexture(null).setBaseColorFactor([0.012, 0.012, 0.012, 1]);
-  for (const material of materials) {
-    if (material.getEmissiveTexture() === logo) {
-      material.setEmissiveTexture(null).setEmissiveFactor([0, 0, 0]);
-    }
-  }
-
-  const scene = root.getDefaultScene().setName("car");
-  const { min, max } = getBounds(scene);
-  const pivot = doc
-    .createNode("Car")
-    .setTranslation([-(min[0] + max[0]) / 2, -min[1], -(min[2] + max[2]) / 2]);
-  for (const node of scene.listChildren()) pivot.addChild(node);
-  scene.addChild(pivot);
-
-  await doc.transform(prune({ keepSolidTextures: true }));
-  root.listTextures().forEach((texture, i) => {
-    texture.setName(`${listTextureSlots(texture).join("+")}-${i + 1}`);
-  });
-  await doc.transform(
-    textureCompress({
-      encoder: sharp,
-      targetFormat: "webp",
-      resize: [1024, 1024],
-      quality: 90,
-    }),
-    meshopt({ encoder: MeshoptEncoder, level: "medium" }),
-  );
-  return io.writeBinary(doc);
-}
-
 try {
   const builds = await Promise.all([
     ...assets.map(async (asset) => [
@@ -459,7 +404,6 @@ try {
       await buildAvatar(asset),
       5_000_000,
     ]),
-    buildCar().then((bytes) => ["car", bytes, 4_000_000]),
   ]);
   assert(
     builds.reduce((sum, [, bytes]) => sum + bytes.length, 0) <= 14_000_000,

@@ -1,0 +1,445 @@
+import { useGLTF } from "@react-three/drei";
+import { useFrame } from "@react-three/fiber";
+import {
+  Component,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
+import * as THREE from "three";
+import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
+import type { Walker } from "../garage/perception";
+import { blobShadow } from "./textures";
+
+export const MODELS = {
+  lena: "/models/lena.glb",
+  stranger: "/models/stranger.glb",
+  car: "/models/bmw-neue-klasse.glb",
+  carLod: "/models/bmw-neue-klasse-lod.glb",
+};
+
+/** Falls back to the procedural model when a .glb is missing or broken. */
+class ModelBoundary extends Component<
+  { fallback: ReactNode; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+export function WithFallback({
+  fallback,
+  children,
+}: {
+  fallback: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <ModelBoundary fallback={fallback}>
+      <Suspense fallback={fallback}>{children}</Suspense>
+    </ModelBoundary>
+  );
+}
+
+export function BlobShadow({
+  w,
+  d,
+  opacity = 0.7,
+}: {
+  w: number;
+  d: number;
+  opacity?: number;
+}) {
+  return (
+    <mesh rotation-x={-Math.PI / 2} position-y={0.01} renderOrder={1}>
+      <planeGeometry args={[w, d]} />
+      <meshBasicMaterial
+        map={blobShadow()}
+        transparent
+        opacity={opacity}
+        depthWrite={false}
+      />
+    </mesh>
+  );
+}
+
+export type Pose = "idle" | "walk" | "run" | "phone" | "sit";
+
+/* ------------------------------------------------------------------ humans */
+
+function GltfHuman({
+  url,
+  pose,
+  visible,
+}: {
+  url: string;
+  pose: () => Pose;
+  visible: () => boolean;
+}) {
+  const gltf = useGLTF(url);
+  const scene = useMemo(() => {
+    const copy = cloneSkinned(gltf.scene);
+    copy.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        o.castShadow = true;
+        o.frustumCulled = false;
+      }
+    });
+    return copy;
+  }, [gltf.scene]);
+  const mixer = useMemo(() => new THREE.AnimationMixer(scene), [scene]);
+  const actions = useMemo(
+    () =>
+      new Map(
+        gltf.animations.map((clip) => [clip.name, mixer.clipAction(clip)]),
+      ),
+    [gltf.animations, mixer],
+  );
+  const current = useRef<string>("");
+  useEffect(() => () => void mixer.stopAllAction(), [mixer]);
+  useFrame((_, dt) => {
+    scene.visible = visible();
+    const wanted = pose();
+    const name = actions.has(wanted)
+      ? wanted
+      : wanted === "run" && actions.has("walk")
+        ? "walk"
+        : "idle";
+    if (name !== current.current) {
+      const next = actions.get(name);
+      const prev = actions.get(current.current);
+      if (next) {
+        next.reset().setEffectiveWeight(1).fadeIn(0.25).play();
+        prev?.fadeOut(0.25);
+      }
+      current.current = name;
+    }
+    mixer.update(dt);
+  });
+  return <primitive object={scene} />;
+}
+
+/** Simple procedural figure used until (or if) the rigged model loads. */
+function ProceduralHuman({
+  coat,
+  hair,
+  pose,
+  visible,
+}: {
+  coat: string;
+  hair: string;
+  pose: () => Pose;
+  visible: () => boolean;
+}) {
+  const root = useRef<THREE.Group>(null);
+  const legs = useRef<(THREE.Mesh | null)[]>([]);
+  const arms = useRef<(THREE.Mesh | null)[]>([]);
+  useFrame(({ clock }) => {
+    if (!root.current) return;
+    root.current.visible = visible();
+    const p = pose();
+    const speed = p === "run" ? 11 : 7;
+    const swing =
+      p === "walk" || p === "run"
+        ? Math.sin(clock.elapsedTime * speed) * (p === "run" ? 0.7 : 0.45)
+        : 0;
+    legs.current.forEach((leg, i) => {
+      if (leg) leg.rotation.x = i ? swing : -swing;
+    });
+    arms.current.forEach((arm, i) => {
+      if (arm) arm.rotation.x = i ? -swing * 0.8 : swing * 0.8;
+    });
+    root.current.position.y =
+      p === "walk" || p === "run"
+        ? Math.abs(Math.sin(clock.elapsedTime * speed)) * 0.04
+        : 0;
+  });
+  return (
+    <group ref={root}>
+      {[-0.1, 0.1].map((x, i) => (
+        <group key={x} position={[x, 0.86, 0]}>
+          <mesh
+            ref={(m) => {
+              legs.current[i] = m;
+            }}
+            position-y={0}
+            castShadow
+          >
+            <capsuleGeometry args={[0.075, 0.72, 4, 8]} />
+            <meshStandardMaterial color="#22262b" roughness={0.8} />
+          </mesh>
+        </group>
+      ))}
+      <mesh position-y={1.2} castShadow>
+        <capsuleGeometry args={[0.19, 0.42, 4, 12]} />
+        <meshStandardMaterial color={coat} roughness={0.75} />
+      </mesh>
+      {[-0.25, 0.25].map((x, i) => (
+        <mesh
+          key={x}
+          ref={(m) => {
+            arms.current[i] = m;
+          }}
+          position={[x, 1.2, 0]}
+          castShadow
+        >
+          <capsuleGeometry args={[0.055, 0.52, 4, 8]} />
+          <meshStandardMaterial color={coat} roughness={0.75} />
+        </mesh>
+      ))}
+      <mesh position-y={1.6} castShadow>
+        <sphereGeometry args={[0.12, 16, 12]} />
+        <meshStandardMaterial color="#c9a189" roughness={0.6} />
+      </mesh>
+      <mesh position={[0, 1.65, -0.02]}>
+        <sphereGeometry args={[0.13, 16, 12, 0, Math.PI * 2, 0, 1.9]} />
+        <meshStandardMaterial color={hair} roughness={0.7} />
+      </mesh>
+    </group>
+  );
+}
+
+export function Human({
+  who,
+  walker,
+  pose,
+  visible = () => true,
+}: {
+  who: "lena" | "stranger";
+  walker: () => Walker | undefined;
+  pose: () => Pose;
+  visible?: () => boolean;
+}) {
+  const root = useRef<THREE.Group>(null);
+  useFrame(() => {
+    const w = walker();
+    if (!root.current) return;
+    root.current.visible = Boolean(w);
+    if (!w) return;
+    root.current.position.set(w.x, 0, w.z);
+    // Models face +Z; heading 0 faces north (-Z).
+    root.current.rotation.y = Math.PI - w.heading;
+  });
+  const fallback =
+    who === "lena" ? (
+      <ProceduralHuman
+        coat="#7a5c8f"
+        hair="#3a2a22"
+        pose={pose}
+        visible={visible}
+      />
+    ) : (
+      <ProceduralHuman
+        coat="#2b2f35"
+        hair="#1d1d1d"
+        pose={pose}
+        visible={visible}
+      />
+    );
+  return (
+    <group ref={root}>
+      <BlobShadow w={0.9} d={0.9} opacity={0.6} />
+      <WithFallback fallback={fallback}>
+        <GltfHuman url={MODELS[who]} pose={pose} visible={visible} />
+      </WithFallback>
+    </group>
+  );
+}
+
+/* -------------------------------------------------------------------- cars */
+
+export const paints = [
+  "#1d2a3a",
+  "#8c9196",
+  "#e7e7e2",
+  "#5a1b1f",
+  "#2a2d30",
+  "#3d4f3a",
+  "#b6b9bb",
+];
+
+export type CarRig = {
+  /** Rotate to open; negative swings the driver door outwards. */
+  door?: THREE.Object3D;
+  headLamps: THREE.MeshStandardMaterial[];
+  tailLamps: THREE.MeshStandardMaterial[];
+  glass: THREE.MeshStandardMaterial[];
+};
+
+/** BMW Vision Neue Klasse, front +Z, centred, wheels on y = 0 (see scripts/assets/build-bmw.mjs). */
+function GltfCar({
+  paint,
+  detailed,
+  rig,
+}: {
+  paint: string;
+  detailed: boolean;
+  rig?: (rig: CarRig) => void;
+}) {
+  const gltf = useGLTF(detailed ? MODELS.car : MODELS.carLod);
+  const { object, carRig } = useMemo(() => {
+    const copy = gltf.scene.clone(true);
+    const carRig: CarRig = { headLamps: [], tailLamps: [], glass: [] };
+    const cloned = new Map<THREE.Material, THREE.Material>();
+    copy.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = detailed;
+      const swap = (m: THREE.Material) => {
+        const existing = cloned.get(m);
+        if (existing) return existing;
+        const mat = (m as THREE.MeshStandardMaterial).clone();
+        if (mat.name === "primary") {
+          mat.color.set(paint);
+          mat.metalness = 0.55;
+          mat.roughness = 0.28;
+        }
+        if (mat.name === "glass") {
+          mat.color.set("#2a3338");
+          mat.opacity = 0.62;
+          carRig.glass.push(mat);
+        }
+        if (/front_light/.test(mat.name)) carRig.headLamps.push(mat);
+        if (/rear_light/.test(mat.name)) carRig.tailLamps.push(mat);
+        cloned.set(m, mat);
+        return mat;
+      };
+      mesh.material = Array.isArray(mesh.material)
+        ? mesh.material.map(swap)
+        : swap(mesh.material);
+    });
+    // Hinge the driver door (left front, +X) at its front edge.
+    const door = copy.getObjectByName("door_lf_ok");
+    if (door?.parent) {
+      copy.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(door);
+      const hinge = new THREE.Object3D();
+      hinge.name = "door_hinge";
+      copy.add(hinge);
+      hinge.position.set(box.max.x - 0.05, 0, box.max.z - 0.05);
+      hinge.updateMatrixWorld(true);
+      hinge.attach(door);
+      carRig.door = hinge;
+    }
+    return { object: copy, carRig };
+  }, [gltf.scene, paint, detailed]);
+  useEffect(() => rig?.(carRig), [rig, carRig]);
+  return <primitive object={object} />;
+}
+
+const hullBody = [
+  [-2.3, 0.8, 0.84, 0.35, 0.72],
+  [-2.05, 0.95, 0.95, 0.3, 0.9],
+  [-0.65, 0.98, 0.96, 0.28, 1.0],
+  [1.4, 0.97, 0.94, 0.3, 1.0],
+  [2.2, 0.86, 0.9, 0.38, 0.86],
+];
+const hullGlass = [
+  [-1.05, 0.92, 0.85, 0.95, 1.0],
+  [-0.4, 0.94, 0.74, 0.99, 1.45],
+  [0.9, 0.93, 0.74, 0.99, 1.44],
+  [1.6, 0.86, 0.8, 0.97, 1.02],
+];
+
+function Hull({
+  sections,
+  color,
+  metal = 0.6,
+}: {
+  sections: number[][];
+  color: string;
+  metal?: number;
+}) {
+  const geometry = useMemo(() => {
+    const points: number[] = [];
+    const indices: number[] = [];
+    for (const [i, section] of sections.entries()) {
+      const [z = 0, w = 1, t = 1, b = 0, h = 1] = section;
+      points.push(-w, b, z, -t, h, z, t, h, z, w, b, z);
+      if (i === 0) continue;
+      for (let k = 0; k < 4; k++) {
+        const a = (i - 1) * 4 + k;
+        const n = (i - 1) * 4 + ((k + 1) % 4);
+        indices.push(a, n + 4, n, a, a + 4, n + 4);
+      }
+    }
+    const last = points.length / 3 - 4;
+    indices.push(
+      0,
+      1,
+      2,
+      0,
+      2,
+      3,
+      last,
+      last + 2,
+      last + 1,
+      last,
+      last + 3,
+      last + 2,
+    );
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+    geo.setIndex(indices);
+    const flat = geo.toNonIndexed();
+    geo.dispose();
+    flat.computeVertexNormals();
+    return flat;
+  }, [sections]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    <mesh geometry={geometry} castShadow>
+      <meshStandardMaterial
+        color={color}
+        metalness={metal}
+        roughness={0.3}
+        side={THREE.DoubleSide}
+      />
+    </mesh>
+  );
+}
+
+/** Front is +Z. */
+function ProceduralCar({ paint }: { paint: string }) {
+  return (
+    <group>
+      <Hull sections={hullBody} color={paint} />
+      <Hull sections={hullGlass} color="#0d1418" metal={0.9} />
+      {[-1, 1].flatMap((side) =>
+        [-1.38, 1.42].map((z) => (
+          <mesh
+            key={`${side}${z}`}
+            position={[side * 0.9, 0.36, z]}
+            rotation-z={Math.PI / 2}
+          >
+            <cylinderGeometry args={[0.36, 0.36, 0.26, 20]} />
+            <meshStandardMaterial color="#121416" roughness={0.9} />
+          </mesh>
+        )),
+      )}
+    </group>
+  );
+}
+
+export function CarBody({
+  paint,
+  detailed = false,
+  rig,
+}: {
+  paint: string;
+  detailed?: boolean;
+  rig?: (rig: CarRig) => void;
+}) {
+  return (
+    <WithFallback fallback={<ProceduralCar paint={paint} />}>
+      <GltfCar paint={paint} detailed={detailed} rig={rig} />
+    </WithFallback>
+  );
+}

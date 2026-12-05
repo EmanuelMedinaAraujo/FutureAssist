@@ -19,7 +19,9 @@
     "e2e:drop": "pnpm build && node e2e/companion.mjs --mode drop",
     "eval": "pnpm --filter @night-companion/shared build && node evals/run.mjs",
     "eval:matcher": "pnpm --filter @night-companion/shared build && node evals/matcher.mjs",
-    "bench:latency": "pnpm build && node evals/latency.mjs"
+    "bench:latency": "pnpm build && node evals/latency.mjs",
+    "assets:bmw": "node scripts/assets/build-bmw.mjs",
+    "assets:check": "node scripts/assets/check-models.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",

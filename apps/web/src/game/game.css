@@ -1,0 +1,613 @@
+@import "@fontsource/anton/400.css";
+
+.game {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #030405;
+  color: #f4f4f0;
+  font-family: "Manrope Variable", system-ui, sans-serif;
+  user-select: none;
+}
+.game-viewport {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+}
+.game[data-phase="intro"] .game-viewport,
+.game[data-phase="parked"] .game-viewport {
+  cursor: default;
+}
+.game-loading,
+.scene-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: Anton, Impact, sans-serif;
+  letter-spacing: 0.08em;
+  font-size: 1.6rem;
+  color: #c9d2d6;
+}
+
+/* Cinematic bars during the drive-in. */
+.game[data-phase="intro"]::before,
+.game[data-phase="intro"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 9vh;
+  background: #000;
+  z-index: 2;
+  pointer-events: none;
+}
+.game[data-phase="intro"]::before {
+  top: 0;
+}
+.game[data-phase="intro"]::after {
+  bottom: 0;
+}
+
+.hud-location {
+  position: absolute;
+  right: 4vw;
+  bottom: 13vh;
+  text-align: right;
+  z-index: 3;
+  animation: fade-in 1.2s ease 0.6s both;
+}
+.hud-location p {
+  font-family: Anton, Impact, sans-serif;
+  font-size: clamp(2rem, 4.2vw, 3.6rem);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-shadow:
+    0 3px 0 #000,
+    0 0 24px rgba(0, 0, 0, 0.8);
+}
+.hud-location span {
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: #ffcf3f;
+  text-shadow: 0 2px 0 #000;
+}
+
+.hud-top {
+  position: absolute;
+  top: 3.5vh;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(760px, 92vw);
+  text-align: center;
+  z-index: 4;
+  pointer-events: none;
+}
+.hud-objective {
+  display: inline-block;
+  font-size: clamp(1.05rem, 1.7vw, 1.4rem);
+  font-weight: 700;
+  text-shadow:
+    0 2px 2px #000,
+    0 0 14px rgba(0, 0, 0, 0.9);
+  animation: fade-in 0.4s ease both;
+}
+.hud-objective em {
+  font-style: normal;
+  color: #ffcf3f;
+}
+.hud-objective small {
+  margin-left: 0.4em;
+  font-size: 0.85em;
+  color: #cfd8dc;
+}
+.hud-objective q {
+  color: #8fd3ff;
+}
+
+.hud-bottom {
+  position: absolute;
+  left: 50%;
+  bottom: 4.5vh;
+  transform: translateX(-50%);
+  width: min(900px, 70vw);
+  text-align: center;
+  z-index: 4;
+  pointer-events: none;
+}
+.game[data-phase="intro"] .hud-bottom {
+  bottom: 11vh;
+}
+.hud-subtitles p {
+  margin: 0.25rem 0;
+  font-size: clamp(1rem, 1.45vw, 1.25rem);
+  font-weight: 600;
+  line-height: 1.4;
+  text-shadow:
+    0 2px 2px #000,
+    0 0 10px rgba(0, 0, 0, 0.95);
+}
+.hud-sub-agent b {
+  color: #c9a6ff;
+}
+.hud-subtitles .hud-sub-user {
+  opacity: 0.75;
+  font-size: clamp(0.92rem, 1.3vw, 1.1rem);
+}
+.hud-sub-user b {
+  color: #8fd3ff;
+}
+.hud-prompts {
+  margin-top: 0.8rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.2rem;
+  justify-content: center;
+}
+.hud-prompt {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.85rem;
+  background: rgba(0, 0, 0, 0.62);
+  border-radius: 6px;
+  font-weight: 700;
+  animation: pulse-in 0.5s ease both;
+}
+.hud-prompt q {
+  color: #ffcf3f;
+}
+.game kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.75em;
+  height: 1.75em;
+  padding: 0 0.35em;
+  border-radius: 5px;
+  background: #f4f4f0;
+  color: #111;
+  font:
+    800 0.82rem / 1 "Manrope Variable",
+    system-ui,
+    sans-serif;
+  box-shadow: 0 2px 0 #8c8c86;
+}
+
+.hud-help {
+  position: absolute;
+  left: 50%;
+  bottom: 1.2vh;
+  transform: translateX(-50%);
+  z-index: 4;
+  font-size: 0.78rem;
+  color: #c8ced1;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px #000;
+  opacity: 0.85;
+}
+.hud-help kbd {
+  font-size: 0.66rem;
+  min-width: 1.45em;
+  height: 1.45em;
+  margin-right: 0.1em;
+}
+
+.hud-radar {
+  position: absolute;
+  left: 2.2vw;
+  bottom: 3vh;
+  width: clamp(140px, 15vw, 200px);
+  aspect-ratio: 1;
+  z-index: 4;
+}
+.hud-radar canvas {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.6));
+}
+.hud-radar span {
+  position: absolute;
+  left: 50%;
+  bottom: -1.3rem;
+  transform: translateX(-50%);
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #9fc9ff;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px #000;
+}
+
+.hud-notes {
+  position: absolute;
+  top: 3vh;
+  left: 2vw;
+  z-index: 5;
+  display: grid;
+  gap: 0.45rem;
+  max-width: 330px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.hud-notes li {
+  padding: 0.7rem 0.9rem;
+  background: rgba(0, 0, 0, 0.78);
+  border-left: 4px solid #8fd3ff;
+  font-size: 0.92rem;
+  font-weight: 600;
+  animation: slide-in 0.35s ease both;
+}
+.hud-notes li[data-tone="car"] {
+  border-color: #ffcf3f;
+}
+.hud-notes li[data-tone="friend"] {
+  border-color: #6fe0a0;
+}
+
+.hud-error {
+  position: absolute;
+  top: 9vh;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 0.5rem 0.9rem;
+  border-radius: 6px;
+  background: rgba(150, 20, 20, 0.85);
+  font-weight: 700;
+}
+
+/* ---------------------------------------------------------- phone */
+.hud-phone {
+  position: absolute;
+  right: 2.4vw;
+  bottom: 3vh;
+  z-index: 5;
+  width: clamp(210px, 17vw, 250px);
+  aspect-ratio: 9 / 18.5;
+  padding: 9px;
+  border-radius: 34px;
+  background: linear-gradient(145deg, #2a2d31, #0d0e10);
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.7),
+    inset 0 0 0 2px #3c4046;
+  animation: phone-up 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.hud-phone-screen {
+  position: relative;
+  height: 100%;
+  border-radius: 26px;
+  overflow: hidden;
+  padding: 2.2rem 0.9rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  background: radial-gradient(
+    circle at 50% 18%,
+    #3b2f5c 0%,
+    #15131f 55%,
+    #0b0b10 100%
+  );
+}
+.hud-phone-notch {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 34%;
+  height: 18px;
+  transform: translateX(-50%);
+  border-radius: 12px;
+  background: #000;
+}
+.hud-phone-time {
+  position: absolute;
+  top: 9px;
+  left: 16px;
+  margin: 0;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+.hud-phone-avatar {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-top: 0.4rem;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #b48cff, #6a4bd6);
+  font:
+    400 2rem Anton,
+    Impact,
+    sans-serif;
+  box-shadow: 0 0 0 0 rgba(180, 140, 255, 0.6);
+}
+.hud-phone-avatar[data-speaking="true"] {
+  animation: ring 1.2s ease-out infinite;
+}
+.hud-phone h2 {
+  margin: 0.55rem 0 0;
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+.hud-phone-status {
+  margin: 0.1rem 0 0;
+  font-size: 0.78rem;
+  color: #6fe0a0;
+  font-weight: 700;
+}
+.hud-phone-clock {
+  margin: 0.1rem 0 0;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+  color: #b9bcc8;
+}
+.hud-phone-wave {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  height: 30px;
+  margin: 0.5rem 0;
+}
+.hud-phone-wave span {
+  width: 4px;
+  height: 6px;
+  border-radius: 2px;
+  background: #b48cff;
+  opacity: 0.6;
+}
+.hud-phone-wave[data-state="speaking"] span {
+  animation: wave 0.7s ease-in-out infinite;
+  opacity: 1;
+}
+.hud-phone-wave[data-state="listening"] span {
+  background: #6fe0a0;
+}
+.hud-phone-codes {
+  width: 100%;
+  margin-top: auto;
+  padding: 0.55rem 0.6rem;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  text-align: left;
+}
+.hud-phone-codes p {
+  margin: 0 0 0.3rem;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #9a9cad;
+}
+.hud-phone-codes ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.35rem;
+}
+.hud-phone-codes li {
+  display: grid;
+  font-size: 0.72rem;
+  line-height: 1.25;
+}
+.hud-phone-codes q {
+  font-weight: 700;
+  color: #ffcf3f;
+}
+.hud-phone-codes li span {
+  color: #b9bcc8;
+}
+.hud-phone-buttons {
+  display: flex;
+  gap: 0.4rem;
+  width: 100%;
+  margin-top: 0.6rem;
+}
+.hud-phone-buttons button {
+  flex: 1;
+  padding: 0.5rem 0.2rem;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font:
+    700 0.78rem "Manrope Variable",
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+.hud-phone-buttons button.end {
+  background: #e0453a;
+}
+
+/* ---------------------------------------------------------- menus */
+.pause-menu,
+.mission-passed {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 8vw;
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.88) 0%,
+    rgba(0, 0, 0, 0.55) 55%,
+    rgba(0, 0, 0, 0.2) 100%
+  );
+  animation: fade-in 0.25s ease both;
+}
+.pause-menu h2,
+.mission-passed h2 {
+  margin: 0 0 1.4rem;
+  font:
+    400 clamp(3rem, 7vw, 5.5rem) / 0.95 Anton,
+    Impact,
+    sans-serif;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+.mission-passed {
+  align-items: center;
+  text-align: center;
+  padding: 0;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(0, 0, 0, 0.55) 0%,
+    rgba(0, 0, 0, 0.85) 75%
+  );
+}
+.mission-passed h2 {
+  color: #ffcf3f;
+  text-shadow:
+    0 4px 0 #000,
+    0 0 40px rgba(255, 207, 63, 0.35);
+  animation: stamp 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.mission-passed p {
+  margin: -0.4rem 0 2rem;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.menu-buttons {
+  display: grid;
+  gap: 0.35rem;
+  width: min(340px, 80vw);
+}
+.mission-passed .menu-buttons {
+  grid-template-columns: 1fr 1fr;
+  width: min(420px, 86vw);
+}
+.menu-buttons button {
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f4f4f0;
+  text-align: left;
+  font:
+    700 1.05rem "Manrope Variable",
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    padding 0.12s;
+}
+.mission-passed .menu-buttons button {
+  text-align: center;
+}
+.menu-buttons button:hover,
+.menu-buttons button:focus-visible {
+  background: #f4f4f0;
+  color: #111;
+  padding-left: 1.3rem;
+  outline: none;
+}
+.menu-buttons button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.pause-hint {
+  margin-top: 1.4rem;
+  color: #aab3b8;
+  font-size: 0.9rem;
+}
+.dev-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  width: min(420px, 100vw);
+  padding: 1.2rem;
+  overflow-y: auto;
+  background: rgba(8, 10, 12, 0.96);
+  border-left: 1px solid #2a2f33;
+}
+.dev-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+.dev-header h2 {
+  margin: 0;
+  font:
+    400 1.8rem Anton,
+    Impact,
+    sans-serif;
+}
+.dev-header > button {
+  border: 0;
+  background: none;
+  color: #fff;
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+.dev-panel .menu-buttons {
+  width: 100%;
+  margin-bottom: 1.2rem;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+@keyframes pulse-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+@keyframes phone-up {
+  from {
+    opacity: 0;
+    transform: translateY(70%) rotate(4deg);
+  }
+}
+@keyframes ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(180, 140, 255, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 18px rgba(180, 140, 255, 0);
+  }
+}
+@keyframes wave {
+  0%,
+  100% {
+    height: 6px;
+  }
+  50% {
+    height: 26px;
+  }
+}
+@keyframes stamp {
+  0% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+@media (max-width: 760px) {
+  .hud-help {
+    display: none;
+  }
+  .hud-phone {
+    width: 160px;
+  }
+  .hud-bottom {
+    width: 92vw;
+    bottom: 26vh;
+  }
+}

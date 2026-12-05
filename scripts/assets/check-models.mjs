@@ -26,7 +26,20 @@ const specs = [
     height: [1.78, 1.85],
     clips: ["idle", "walk", "run"],
   },
-  { name: "car", budget: 4_000_000, height: [1, 1.5], clips: [] },
+  {
+    name: "bmw-neue-klasse",
+    car: true,
+    budget: 2_000_000,
+    height: [1.3, 1.6],
+    clips: [],
+  },
+  {
+    name: "bmw-neue-klasse-lod",
+    car: true,
+    budget: 600_000,
+    height: [1.3, 1.6],
+    clips: [],
+  },
 ];
 const html = `<!doctype html>
 <meta charset="utf-8">
@@ -143,49 +156,30 @@ const inspection = async (spec) => {
   const clipStats = [];
   let renderFloor = bindBounds.min.y;
 
-  if (name === "car") {
+  if (name.startsWith("bmw")) {
     expect(
-      size.z >= 4.3 && size.z <= 4.8 && size.z > size.x,
+      size.z >= 4.8 && size.z <= 5.0 && size.z > size.x,
       `invalid car size ${size.toArray()}`,
     );
-    const front = boundsOf(model.getObjectByName("BodyHeadlights")).getCenter(
-      new THREE.Vector3(),
+    const lamp = (pattern) => {
+      const box = new THREE.Box3();
+      model.traverse((o) => {
+        const materials = [o.material ?? []].flat();
+        if (o.isMesh && materials.some((m) => pattern.test(m.name)))
+          box.union(boundsOf(o));
+      });
+      return box.getCenter(new THREE.Vector3());
+    };
+    expect(
+      lamp(/front_light/).z > 0 && lamp(/rear_light/).z < 0,
+      "headlights must face +Z",
     );
-    const rear = boundsOf(
-      model.getObjectByName("BodyTurnsignalsRear"),
-    ).getCenter(new THREE.Vector3());
-    expect(front.z > rear.z && front.z > 0, "headlights must face +Z");
-    for (const wheel of [
-      "WheelFrontL",
-      "WheelFrontR",
-      "WheelRearL",
-      "WheelRearR",
-    ]) {
+    expect(Math.abs(bindBounds.min.y) < 0.02, "wheels must touch y = 0");
+    if (name === "bmw-neue-klasse")
       expect(
-        Math.abs(boundsOf(model.getObjectByName(wheel)).min.y) < 0.01,
-        `${wheel} is off the floor`,
+        model.getObjectByName("door_lf_ok") && model.getObjectByName("int1"),
+        "the detailed car needs its driver door and interior",
       );
-    }
-    expect(
-      variants.join(", ") === "Carmine Candy, Pearly Swirly, Torched Graphite",
-      "car variant names differ",
-    );
-    const mapped = new Set();
-    for (const mesh of json.meshes) {
-      for (const primitive of mesh.primitives) {
-        for (const mapping of primitive.extensions?.KHR_materials_variants
-          ?.mappings ?? []) {
-          for (const variant of mapping.variants) mapped.add(variant);
-          variantMaterials.add(
-            await parser.getDependency("material", mapping.material),
-          );
-        }
-      }
-    }
-    expect(
-      variants.every((_, index) => mapped.has(index)),
-      "missing variant material mappings",
-    );
   } else {
     expect(
       skinned.length > 0 &&
@@ -360,8 +354,12 @@ const inspection = async (spec) => {
   room.dispose();
   pmrem.dispose();
 
-  const target = new THREE.Vector3(0, name === "car" ? 0.52 : size.y * 0.48, 0);
-  const frame = name === "car" ? 3.75 : 2.03;
+  const target = new THREE.Vector3(
+    0,
+    name.startsWith("bmw") ? 0.6 : size.y * 0.48,
+    0,
+  );
+  const frame = name.startsWith("bmw") ? 4.2 : 2.03;
   const aspect = 900 / 760;
   const camera = new THREE.OrthographicCamera(
     (-frame * aspect) / 2,
@@ -371,7 +369,7 @@ const inspection = async (spec) => {
     0.05,
     40,
   );
-  if (name === "car") camera.position.set(6, 3.25, 7.3);
+  if (name.startsWith("bmw")) camera.position.set(6, 3.25, 7.3);
   else camera.position.set(1.65, 1.36, 4.2);
   camera.lookAt(target);
 
