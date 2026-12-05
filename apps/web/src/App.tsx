@@ -4,6 +4,9 @@ import { DemoGarage } from "./garage/DemoGarage";
 import { GarageDisplay } from "./garage/GarageDisplay";
 import { useGarage } from "./garage/useGarage";
 import "./garage/garage.css";
+import { FriendPhones, useFriendPhones } from "./safety/FriendPhones";
+import { Settings } from "./safety/Settings";
+import "./safety/safety.css";
 import { useConnection } from "./useConnection";
 import { DemoEvents } from "./voice/DemoEvents";
 import { useVoice } from "./voice/useVoice";
@@ -19,10 +22,14 @@ function Dashboard({ audio }: { audio: AudioContext | null }) {
       ? garage.player.surroundings()
       : { status: "unavailable" };
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [phonesOpen, setPhonesOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const friendAlerts = useFriendPhones(connection);
 
   useEffect(() => {
     function handleKey(event: KeyboardEvent) {
       if (event.key === "Escape") setDrawerOpen(false);
+      if (settingsOpen) return;
       if (
         event.repeat ||
         event.altKey ||
@@ -42,7 +49,7 @@ function Dashboard({ audio }: { audio: AudioContext | null }) {
 
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, []);
+  }, [settingsOpen]);
 
   return (
     <div className="dashboard">
@@ -71,6 +78,14 @@ function Dashboard({ audio }: { audio: AudioContext | null }) {
           >
             Demo controls <kbd>D</kbd>
           </button>
+          <button
+            type="button"
+            className="button secondary-button safety-icon-button"
+            aria-label="Settings"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <span aria-hidden="true">⚙︎</span>
+          </button>
         </div>
       </header>
       <main className="display-grid">
@@ -96,6 +111,13 @@ function Dashboard({ audio }: { audio: AudioContext | null }) {
             <div className="phone-home" aria-hidden="true" />
           </div>
         </section>
+        {phonesOpen && (
+          <FriendPhones
+            alerts={friendAlerts}
+            connection={connection}
+            close={() => setPhonesOpen(false)}
+          />
+        )}
       </main>
       <aside
         className="demo-drawer"
@@ -114,9 +136,24 @@ function Dashboard({ audio }: { audio: AudioContext | null }) {
             ✕
           </button>
         </div>
+        <section className="demo-friends" aria-labelledby="demo-friends-title">
+          <h3 id="demo-friends-title">Friends’ phones</h3>
+          <button
+            type="button"
+            className="button secondary-button"
+            aria-expanded={phonesOpen}
+            onClick={() => {
+              setPhonesOpen(true);
+              setDrawerOpen(false);
+            }}
+          >
+            Show friends’ phones
+          </button>
+        </section>
         <DemoGarage garage={garage} />
         <DemoEvents voice={voice} />
       </aside>
+      {settingsOpen && <Settings close={() => setSettingsOpen(false)} />}
     </div>
   );
 }

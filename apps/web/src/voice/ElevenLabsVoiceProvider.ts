@@ -193,6 +193,12 @@ export class ElevenLabsVoiceProvider implements VoiceProvider {
     return this.enqueue(text);
   }
 
+  deliverSafetyNotice(text: string) {
+    if (!this.conversation)
+      return Promise.reject(new Error("Start a call first."));
+    return this.enqueue(text);
+  }
+
   confirmVehicleAction(action: VehicleAction, status: ActionStatus) {
     if (!this.conversation)
       return Promise.reject(

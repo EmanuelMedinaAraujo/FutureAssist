@@ -114,6 +114,18 @@ export function useVoice(
               );
             }
             break;
+          case "escalation.notice":
+            if (call && !call.controller.signal.aborted) {
+              const { notice } = message;
+              const text =
+                notice.type === "covert"
+                  ? notice.text
+                  : `[CONTACT_ACKNOWLEDGED] ${notice.text}`;
+              void call.provider
+                ?.deliverSafetyNotice(text)
+                .catch(() => undefined);
+            }
+            break;
           case "escalation.requested":
             if (call && !call.controller.signal.aborted) {
               setToast("Demo escalation requested");
@@ -248,11 +260,11 @@ export function useVoice(
                   value.toLowerCase() === requested.trim().toLowerCase(),
               )
           : undefined;
-      if (!contact) return JSON.stringify({ status: "denied" });
-      setToast(`Contact requested for ${contact}`);
-      clearTimeout(toastTimer.current);
-      toastTimer.current = setTimeout(() => setToast(undefined), 4500);
-      return JSON.stringify({ status: "requested" });
+      const requestedContact =
+        contact && send({ type: "escalation.request", firstName: contact });
+      return JSON.stringify({
+        status: requestedContact ? "requested" : "denied",
+      });
     }
     if (Object.keys(args).length) return JSON.stringify({ status: "denied" });
     if (getSurroundings) return JSON.stringify(getSurroundings());

@@ -1,5 +1,6 @@
 import {
   agentConfig,
+  type DynamicVariables,
   type GeminiLiveConfig,
   makeGeminiLiveSetup,
   type PreflightCheck,
@@ -8,7 +9,7 @@ import {
   type VoiceSessionResponse,
 } from "@night-companion/shared";
 import type { FastifyInstance } from "fastify";
-import profile from "./demo-profile.json" with { type: "json" };
+import demoProfile from "./demo-profile.json" with { type: "json" };
 import { elevenLabsRequest, type ProvisionedAgent } from "./elevenlabs.js";
 
 export function registerVoiceSession(
@@ -16,9 +17,11 @@ export function registerVoiceSession(
   config: ServerConfig,
   readiness: { agent?: ProvisionedAgent; check: PreflightCheck },
   request: typeof fetch = fetch,
+  dynamicVariables: () => DynamicVariables = () => demoProfile,
 ) {
   app.post("/api/voice/session", async (_request, reply) => {
     reply.header("Cache-Control", "no-store");
+    const profile = dynamicVariables();
     if (config.voiceProvider === "elevenlabs") {
       const agent = readiness.agent;
       if (!agent || !config.elevenLabsApiKey) {
