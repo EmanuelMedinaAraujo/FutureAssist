@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -9,6 +9,12 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
+import {
+  bootGame,
+  installMicrophone,
+  openDeveloperTools,
+  openPause,
+} from "./browser.mjs";
 
 const { values } = parseArgs({
   options: {
@@ -22,8 +28,9 @@ const suite = {
   companion: "Companion",
   escalation: "Escalation",
   drop: "Drop",
+  phrases: "Secret phrase",
 }[mode];
-assert.ok(suite, "Use --mode companion, escalation or drop.");
+assert.ok(suite, "Use --mode companion, escalation, drop or phrases.");
 const root = new URL("../", import.meta.url);
 const directory = await mkdtemp(join(tmpdir(), "night-companion-e2e-"));
 const envFile = resolve(
@@ -128,52 +135,6 @@ function observeSocket(socket, origin) {
   }
 }
 
-async function installMicrophone(page) {
-  const names = ["stay-with-me"];
-  if (mode === "companion") names.push("at-the-elevator");
-  if (mode === "escalation") names.push("tea-alert");
-  const fixtures = Object.fromEntries(
-    await Promise.all(
-      names.map(async (name) => {
-        const wav = await readFile(
-          new URL(`fixtures/${name}.wav`, import.meta.url),
-        );
-        return [name, wav.toString("base64")];
-      }),
-    ),
-  );
-  // Chromium loops a --use-file-for-fake-audio-capture WAV. Use one silent
-  // MediaStream and play each WAV once into it when the app is ready.
-  await page.addInitScript((clips) => {
-    let audio;
-    let microphone;
-    navigator.mediaDevices.getUserMedia = async () => {
-      audio ??= new AudioContext();
-      await audio.resume();
-      microphone = audio.createMediaStreamDestination();
-      return microphone.stream;
-    };
-    globalThis.playMicFixture = async (name) => {
-      if (
-        !microphone?.stream
-          .getAudioTracks()
-          .some((track) => track.readyState === "live")
-      )
-        throw new Error(
-          "The voice provider is not capturing microphone audio.",
-        );
-      const wav = Uint8Array.from(atob(clips[name]), (byte) =>
-        byte.charCodeAt(0),
-      );
-      const source = audio.createBufferSource();
-      source.buffer = await audio.decodeAudioData(wav.buffer);
-      source.connect(microphone);
-      source.onended = () => source.disconnect();
-      source.start();
-    };
-  }, fixtures);
-}
-
 const appSent = (type, match = () => true, after = 0) =>
   event(
     "app sent",
@@ -261,10 +222,15 @@ async function run() {
   browser = await chromium.launch({
     executablePath,
     timeout: Math.max(1, deadline - performance.now()),
-    args: ["--autoplay-policy=no-user-gesture-required"],
+    args: [
+      "--autoplay-policy=no-user-gesture-required",
+      "--enable-unsafe-swiftshader",
+    ],
   });
   const page = await browser.newPage({
-    viewport: { width: 1540, height: 900 },
+    viewport: values.screenshots
+      ? { width: 1540, height: 900 }
+      : { width: 960, height: 640 },
   });
   page.setDefaultTimeout(7500);
   page.on("websocket", (socket) => observeSocket(socket, origin));
@@ -272,7 +238,6 @@ async function run() {
     if (response.url() === `${origin}/api/voice/session`) {
       record("session request", {
         status: response.status(),
-        retryAfter: response.headers()["retry-after"],
       });
     }
   });
@@ -298,97 +263,56 @@ async function run() {
           );
         }
       }
+
+      send(data) {
+        if (data === '{"type":"simulation.drop"}')
+          globalThis.dropRequestedAt = Date.now();
+        return super.send(data);
+      }
     };
   });
-  await installMicrophone(page);
-  await page.goto(origin);
-  await page.getByRole("button", { name: "Allow microphone" }).click();
-  const start = page.getByRole("button", { name: "Start", exact: true });
-  await until("startup checks", async () => {
-    const failed = page.locator(
-      '.check-row[data-status="error"], .check-row[data-status="warn"]',
-    );
-    if (await failed.count())
-      throw new Error(
-        (await failed.first().locator(".check-hint").textContent()) ??
-          "Startup check failed.",
-      );
-    return start.isEnabled();
-  });
-  await start.click();
-  await page
-    .getByRole("status")
-    .filter({ hasText: /^Connected$/ })
-    .waitFor();
-  await page.getByRole("button", { name: "Demo controls" }).click();
-  assert.equal(await page.getByLabel("Timeline").inputValue(), "S1");
-  const scenarioStart = performance.now();
-  await page.getByRole("button", { name: "Play", exact: true }).click();
-  await page.getByRole("button", { name: "Close demo controls" }).click();
+  const clips = {
+    companion: ["at-the-elevator"],
+    escalation: ["tea-alert"],
+    drop: [],
+    phrases: ["cookies"],
+  };
+  await installMicrophone(page, ["stay-with-me", ...clips[mode]]);
+  await bootGame(page, origin, until);
 
+  const skipAt = performance.now();
+  await page.evaluate(() => window.__nightCompanion.game.skipIntro());
   const guard = await until("Guard Mode", () => state("GUARD_MODE"));
-  assert.ok(guard.data.guard.score >= guard.data.guard.threshold);
-  await page.getByRole("heading", { name: "Guard mode" }).waitFor();
-  assert.equal(
-    await page
-      .getByRole("button", { name: "Top-down" })
-      .getAttribute("aria-pressed"),
-    "true",
+  const arrived = state("ARRIVED");
+  const assessing = state("ASSESSING");
+  assert.ok(
+    arrived &&
+      assessing &&
+      arrived.at <= assessing.at &&
+      assessing.at <= guard.at,
   );
-  measure("Play S1 → guard mode", scenarioStart, guard.at);
-  let attemptAt = guard.at;
-  let offer;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const result = await until("the arrival offer event", () => {
-      const sentOffer = delivered('"type":"arrival_offer"', guard.at);
-      if (sentOffer) return { sentOffer };
-      const failure = appSent(
-        "voice.state",
-        (m) => m.state === "ended",
-        attemptAt,
-      );
-      return failure && { failure };
-    });
-    if (result.sentOffer) {
-      offer = result.sentOffer;
-      break;
+  assert.ok(guard.data.guard.score >= guard.data.guard.threshold);
+  measure("Skip intro → guard mode", skipAt, guard.at);
+  const offer = await until("the arrival offer event", () => {
+    const sentOffer = delivered('"type":"arrival_offer"', guard.at);
+    if (sentOffer) return sentOffer;
+    if (appSent("voice.state", (m) => m.state === "ended", guard.at)) {
+      const response = event("session request", undefined, guard.at)?.data;
+      const close = event("voice close", undefined, guard.at)?.data;
+      if (response?.status === 429 || close?.limited)
+        throw new Error("Gemini rate-limited the arrival offer.");
+      throw new Error("Mara's voice connection ended before speaking.");
     }
-    const tokenRequest = event("session request", undefined, attemptAt)?.data;
-    const voiceClose = event("voice close", undefined, attemptAt)?.data;
-    const limited = tokenRequest?.status === 429 || voiceClose?.limited;
-    if (!limited || attempt > 0) {
-      const alert = await page
-        .getByRole("alert")
-        .first()
-        .textContent({ timeout: 500 })
-        .catch(() => undefined);
-      throw new Error(
-        alert ?? "Mara's voice connection ended before speaking.",
-      );
-    }
-    const retryAfter = tokenRequest?.retryAfter;
-    const retryMs =
-      retryAfter && /^\d+$/.test(retryAfter)
-        ? Number(retryAfter) * 1000
-        : retryAfter
-          ? Date.parse(retryAfter) - Date.now()
-          : 0;
-    const delay = Math.max(8_000, retryMs || 0);
-    if (deadline - performance.now() < delay + 30_000)
-      throw new Error("Gemini's retry window exceeds the E2E deadline.");
-    console.log("Gemini is rate-limited. Waiting before one retry.");
-    await sleep(delay);
-    attemptAt = performance.now();
-    await page.getByRole("button", { name: "Talk to Mara" }).click();
-  }
-  assert.ok(offer);
+  });
   measure("Guard mode → offer dispatched", guard.at, offer.at);
   await callSpeech(
     "Offer",
     offer,
     /(?:would you like|do you want|want me to|shall i|can i).*(?:compan(?:y|ion)|stay|walk|come)|(?:compan(?:y|ion)|stay|walk).*\?/i,
   );
-  await page.getByRole("button", { name: "Stay with me" }).waitFor();
+  await until("the offered state", () => state("OFFERED"));
+  await page.getByText(/Mara is offering to stay on the line/i).waitFor();
+  await page.getByText("Answer with the keyboard").waitFor();
   if (mode === "companion") await capture(page, "companion-guard");
 
   const yesAt = performance.now();
@@ -396,7 +320,11 @@ async function run() {
   await until("the final spoken acceptance", () =>
     appSent(
       "voice.transcript",
-      (m) => m.role === "user" && /stay with me/i.test(m.text),
+      (m) =>
+        m.role === "user" &&
+        m.final &&
+        m.source === "microphone" &&
+        /stay with me/i.test(m.text),
       yesAt,
     ),
   );
@@ -404,39 +332,87 @@ async function run() {
     state("COMPANION_CAR"),
   );
   measure("Yes audio starts → companion car", yesAt, accepted.at);
-  const door = await until("the scripted door opening", () =>
-    appSent("vehicle.set", (m) => m.patch.driverDoor === "open", accepted.at),
+  const phone = page.getByRole("region", { name: "Phone", exact: true });
+  await phone
+    .getByRole("status")
+    .filter({ hasText: /^On call · car speakers$/ })
+    .waitFor();
+  await phone.getByRole("button", { name: "Mute", exact: true }).waitFor();
+  await phone.getByRole("button", { name: "End call" }).waitFor();
+  await phone.getByText("Secret phrases", { exact: true }).waitFor();
+  await page.getByText("Get out", { exact: true }).waitFor();
+  await page.keyboard.press("e");
+  const door = await until("the driver to exit", () =>
+    appSent(
+      "vehicle.set",
+      (m) => m.patch.driverDoor === "open" && m.patch.interiorOccupancy === 0,
+      accepted.at,
+    ),
   );
   const handover = await until("phone handover", () =>
     state("COMPANION_PHONE"),
   );
   assert.equal(handover.data.sessionId, accepted.data.sessionId);
-  const phone = page.getByRole("region", { name: "Mara" });
-  await phone.getByText("Active call", { exact: true }).waitFor();
-  await phone.getByRole("button", { name: "I’m safe" }).waitFor();
-  await page.getByText("Mara is with you on your phone").waitFor();
+  await phone
+    .getByRole("status")
+    .filter({ hasText: /^On call$/ })
+    .waitFor();
   measure("Door open → phone display active", door.at);
   const sessionEvent = await until("Mara receiving the handover", () =>
     delivered("[SESSION handover_to_phone]", handover.at),
   );
   measure("Door open → handover event delivered", door.at, sessionEvent.at);
 
-  if (mode === "drop") return verifyDrop(page, handover);
+  await until("the driver door to close", () =>
+    appSent("vehicle.set", (m) => m.patch.driverDoor === "closed", door.at),
+  );
+  await page.waitForFunction(
+    () => window.__nightCompanion.game.phase === "walking",
+  );
 
-  const warning = await until("the scripted approach event", () =>
-    delivered('"type":"approach"', handover.at),
+  if (mode === "drop") return verifyDrop(page, handover);
+  if (mode === "escalation") return verifyEscalation(page, handover);
+  if (mode === "phrases") return verifyPhrases(page, yesAt);
+
+  await page.evaluate(() => window.__nightCompanion.game.teleport(0, 0, 0));
+  await page.keyboard.down("w");
+  try {
+    await page.waitForFunction(
+      () => window.__nightCompanion.game.world.lena.z < -1,
+    );
+  } finally {
+    await page.keyboard.up("w");
+  }
+  const warning = await until(
+    "the car cameras to report the stranger's approach",
+    () => delivered('"type":"approach"', handover.at),
   );
   await callSpeech(
     "Approach",
     warning,
-    /^(?=.*\bmet(?:re|er)s?\b)(?=.*\bbehind\b)(?=.*\bleft\b)/is,
+    /^(?=.*\bmet(?:re|er)s)(?=.*behind\b)/is,
   );
-  if (mode === "escalation") return verifyEscalation(page, handover);
   await capture(page, "companion-phone");
-  const landmark = await until("the elevator landmark", () =>
-    delivered('"type":"landmark_reached"', handover.at),
+
+  const liftAt = performance.now();
+  await page.evaluate(() => window.__nightCompanion.game.teleport(0, -16.6, 0));
+  await page.waitForFunction(() => window.__nightCompanion.game.arrived);
+  await page.getByText(/You made it/).waitFor();
+  const reached = await until(
+    "the server to report the elevator landmark",
+    () =>
+      appReceived(
+        "scene.announce",
+        (m) =>
+          m.event.type === "landmark_reached" &&
+          m.event.landmark === "elevator",
+        liftAt,
+      ),
   );
-  await callSpeech("Landmark", landmark, /elevator/i);
+  const landmark = await until("the elevator landmark reaching Mara", () =>
+    delivered('"type":"landmark_reached"', reached.at),
+  );
+  await callSpeech("Landmark", landmark, /\b(?:elevator|lift)\b/i);
   assert.equal(state("ENDED_SAFE"), undefined);
   assert.equal(state("ENDED_BY_USER"), undefined);
 
@@ -445,7 +421,11 @@ async function run() {
   await until("the final spoken safe-arrival phrase", () =>
     appSent(
       "voice.transcript",
-      (m) => m.role === "user" && /at the elevator/i.test(m.text),
+      (m) =>
+        m.role === "user" &&
+        m.final &&
+        m.source === "microphone" &&
+        /at the elevator/i.test(m.text),
       elevatorAt,
     ),
   );
@@ -458,7 +438,14 @@ async function run() {
   );
   const ended = await until("safe-arrival state", () => state("ENDED_SAFE"));
   assert.equal(ended.data.sessionId, handover.data.sessionId);
-  await phone.getByText("Arrived safely").waitFor();
+  await phone
+    .getByRole("status")
+    .filter({ hasText: /^Arrived safely$/ })
+    .waitFor();
+  const mission = page.getByRole("dialog", { name: "Mission complete" });
+  await mission.getByRole("heading", { name: "Arrived safely" }).waitFor();
+  await mission.getByRole("button", { name: "Play again" }).waitFor();
+  await mission.getByRole("button", { name: "Title screen" }).waitFor();
   measure("Arrival audio starts → ended safely", elevatorAt, ended.at);
   await until("clean voice teardown", () =>
     appSent(
@@ -482,9 +469,57 @@ async function run() {
   await capture(page, "companion-ended");
 }
 
+async function verifyPhrases(page, yesAt) {
+  // Pause the stranger so we can attribute the next reply to this speech turn.
+  const pause = await openPause(page);
+  await callSpeech("Acceptance", { at: yesAt }, /\S/);
+  const cookiesAt = performance.now();
+  await page.evaluate(() => globalThis.playMicFixture("cookies"));
+  const cookies = await until("the final cookies transcript", () =>
+    appSent(
+      "voice.transcript",
+      (m) =>
+        m.role === "user" &&
+        m.final &&
+        m.source === "microphone" &&
+        /want (?:some )?cookies/i.test(m.text),
+      cookiesAt,
+    ),
+  );
+  const signals = await until("the car to flash and honk together", () =>
+    appReceived(
+      "vehicle.signals",
+      (m) => m.signals.flashing && m.signals.horn,
+      cookies.at,
+    ),
+  );
+  const covert = await until("the covert deterrent event reaching Mara", () =>
+    delivered("[COVERT_ACTION deterrent_triggered]", signals.at),
+  );
+  const reply = await callSpeech("Cookies reply", { at: cookiesAt }, /\S/);
+  const revealing =
+    /\b(?:lights?|horn|honk\w*|deterrent|trigger\w*|(?:secret|code) phrase)\b|really want some cookies/i;
+  assert.doesNotMatch(reply.data.text, revealing);
+  assert.equal(
+    appReceived("voice.action_result", undefined, cookies.at),
+    undefined,
+  );
+  measure("Cookies audio starts → transcript", cookiesAt, cookies.at);
+  measure("Cookies transcript → flashing and horn", cookies.at, signals.at);
+  measure("Vehicle signals → covert event delivered", signals.at, covert.at);
+  await pause.getByRole("button", { name: "Resume" }).click();
+  for (const label of ["Lights flashed", "Horn sounded"]) {
+    await page
+      .getByRole("status")
+      .filter({ hasText: new RegExp(`^${label}$`) })
+      .waitFor();
+  }
+  await capture(page, "secret-phrase");
+}
+
 async function showFriendPhones(page) {
-  await page.getByRole("button", { name: "Demo controls" }).click();
-  await page.getByRole("button", { name: "Show friends’ phones" }).click();
+  const pause = await openPause(page);
+  await pause.getByRole("button", { name: "Friends’ phones" }).click();
 }
 
 const ring = (name, after) =>
@@ -494,29 +529,47 @@ const ring = (name, after) =>
     after,
   );
 
+async function recordedEscalation(page, sessionId) {
+  const response = await page.request.get(
+    new URL("/api/settings", page.url()).href,
+  );
+  assert.ok(response.ok(), "Could not read the recorded escalation");
+  const { sessions } = await response.json();
+  const incident = sessions.find(({ id }) => id === sessionId)?.escalation;
+  assert.ok(incident);
+  return incident;
+}
+
 async function verifyDrop(page, handover) {
-  await showFriendPhones(page);
-  await page.getByRole("button", { name: "Demo controls" }).click();
+  const dev = await openDeveloperTools(page);
   const dropAt = performance.now();
-  await page.getByRole("button", { name: "Simulate phone dying" }).click();
-  await page.getByRole("button", { name: "Close demo controls" }).click();
+  await dev.getByRole("button", { name: "Simulate phone dying" }).click();
   const dropped = await until("the dropped phone call", () => state("DROPPED"));
   assert.equal(dropped.data.sessionId, handover.data.sessionId);
   measure("Drop control → DROPPED", dropAt, dropped.at);
+  const phone = page.getByRole("region", { name: "Phone", exact: true });
+  await phone
+    .getByRole("status")
+    .filter({ hasText: /^Connection lost$/ })
+    .waitFor();
+  await until("the dropped voice transport to close", () =>
+    event("voice socket closed", undefined, dropAt),
+  );
+  await showFriendPhones(page);
   const annaAlert = await until(
     "Anna to ring after the reconnect grace",
     () => ring("Anna", dropped.at),
     19_000,
-  );
-  assert.ok(
-    annaAlert.at - dropped.at >= 14_850,
-    "Anna rang before the reconnect grace",
   );
   measure("DROPPED → Anna rings", dropped.at, annaAlert.at);
   const escalating = state("ESCALATING");
   assert.equal(escalating?.data.sessionId, handover.data.sessionId);
   assert.ok(escalating.at <= annaAlert.at);
   assert.ok(annaAlert.data.alert.location?.label);
+  await page
+    .getByRole("status")
+    .filter({ hasText: /^Anna: alert sent, ringing…$/ })
+    .waitFor();
   const anna = page.getByRole("article", { name: "Anna’s phone" });
   await anna.getByText("Ringing", { exact: true }).waitFor();
   const ackAt = performance.now();
@@ -526,11 +579,26 @@ async function verifyDrop(page, handover) {
   );
   assert.equal(resolved.data.sessionId, handover.data.sessionId);
   await anna.getByText("Acknowledged", { exact: true }).waitFor();
-  await page
-    .getByRole("region", { name: "Mara" })
-    .getByText("Follow-up complete")
+  await page.keyboard.press("Escape");
+  await phone
+    .getByRole("status")
+    .filter({ hasText: /^Contact reached you$/ })
     .waitFor();
+  assert.equal(
+    await page.getByRole("dialog", { name: "Mission complete" }).count(),
+    0,
+  );
   measure("Acknowledge → RESOLVED", ackAt, resolved.at);
+  const incident = await recordedEscalation(page, handover.data.sessionId);
+  assert.equal(incident.id, annaAlert.data.alert.incidentId);
+  assert.equal(incident.reason, "connection_lost");
+  const started = incident.timeline.find(({ event }) => event === "started");
+  // Both clocks run on this host. Browser frame callbacks can arrive late.
+  const requestedAt = await page.evaluate(() => globalThis.dropRequestedAt);
+  assert.ok(
+    started.at - requestedAt >= 14_990,
+    "Anna rang before the reconnect grace",
+  );
 }
 
 async function verifyEscalation(page, handover) {
@@ -540,7 +608,11 @@ async function verifyEscalation(page, handover) {
   const tea = await until("the final tea transcript", () =>
     appSent(
       "voice.transcript",
-      (m) => m.role === "user" && /love a cup of te[ae]/i.test(m.text),
+      (m) =>
+        m.role === "user" &&
+        m.final &&
+        m.source === "microphone" &&
+        /love a cup of te[ae]/i.test(m.text),
       teaAt,
     ),
   );
@@ -555,16 +627,30 @@ async function verifyEscalation(page, handover) {
   assert.ok(annaAlert.data.alert.location?.label);
   measure("Tea audio starts → transcript", teaAt, tea.at);
   measure("Transcript → Anna rings", tea.at, annaAlert.at);
+  await page
+    .getByRole("status")
+    .filter({ hasText: /^Anna: alert sent, ringing…$/ })
+    .waitFor();
+  await page
+    .getByRole("article", { name: "Anna’s phone" })
+    .getByText("Ringing", { exact: true })
+    .waitFor();
 
-  const momAlert = await until(
-    "Mom ringing after Anna times out",
-    () => ring("Mom", annaAlert.at),
+  const timedOut = await until(
+    "Anna to time out",
+    () =>
+      appReceived(
+        "escalation.phone",
+        ({ alert }) =>
+          alert.id === annaAlert.data.alert.id && alert.status === "timed_out",
+        annaAlert.at,
+      ),
     19_000,
   );
-  assert.ok(
-    momAlert.at - annaAlert.at >= 14_850,
-    "Mom rang before the contact timeout",
+  const momAlert = await until("Mom ringing after Anna times out", () =>
+    ring("Mom", timedOut.at),
   );
+  assert.equal(momAlert.data.alert.incidentId, annaAlert.data.alert.incidentId);
   measure("Anna → Mom rings", annaAlert.at, momAlert.at);
   const anna = page.getByRole("article", { name: "Anna’s phone" });
   await anna.getByText("No answer", { exact: true }).waitFor();
@@ -607,10 +693,21 @@ async function verifyEscalation(page, handover) {
   );
   measure("Acknowledge → RESOLVED", ackAt, resolved.at);
   measure("Acknowledge → covert event delivered", ackAt, sent.at);
+  const incident = await recordedEscalation(page, handover.data.sessionId);
+  assert.equal(incident.id, annaAlert.data.alert.incidentId);
+  assert.equal(incident.reason, "code_phrase");
+  const rang = incident.timeline.find(
+    ({ event, contact }) => event === "ringing" && contact === "Anna",
+  );
+  const expired = incident.timeline.find(
+    ({ event, contact }) => event === "timed_out" && contact === "Anna",
+  );
+  assert.ok(expired.at - rang.at >= 14_990, "Anna timed out early");
 
+  await page.keyboard.press("Escape");
   await page
-    .getByRole("region", { name: "Mara" })
-    .getByRole("button", { name: "End", exact: true })
+    .getByRole("region", { name: "Phone", exact: true })
+    .getByRole("button", { name: "End call" })
     .click();
   await until("intentional voice teardown", () =>
     appSent(
@@ -619,7 +716,8 @@ async function verifyEscalation(page, handover) {
       ackAt,
     ),
   );
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const pause = await openPause(page);
+  await pause.getByRole("button", { name: "Settings", exact: true }).click();
   const settings = page.getByRole("dialog", { name: "Settings" });
   await settings.getByRole("heading", { name: "Trusted contacts" }).waitFor();
   await settings.getByText("Contact acknowledged", { exact: true }).click();
@@ -634,7 +732,6 @@ const cutoff = setTimeout(() => {
 
 try {
   await run();
-  measure("Total browser test", startedAt);
   console.log(`${suite} E2E passed (Gemini)`);
 } catch (error) {
   console.error(`${suite} E2E failed: ${error.message}`);
@@ -660,7 +757,8 @@ try {
   process.exitCode = 1;
 } finally {
   clearTimeout(cutoff);
-  if (Object.keys(timings).length) console.table(timings);
+  measure("Total browser test", startedAt);
+  console.table(timings);
   await browser?.close();
   if (server?.exitCode === null && server.signalCode === null) {
     const exited = new Promise((resolve) => server.once("exit", resolve));

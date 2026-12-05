@@ -37,6 +37,8 @@ type History = {
 export class SimulatedPerception implements PerceptionSource {
   private history = new Map<string, History>();
 
+  constructor(private readonly landmark = elevator) {}
+
   sample(
     world: World,
     seconds: number,
@@ -99,7 +101,7 @@ export class SimulatedPerception implements PerceptionSource {
     return {
       type: "perception.frame",
       detections,
-      landmarkDistance: distance(world.lena, elevator),
+      landmarkDistance: distance(world.lena, this.landmark),
       position: { x: world.lena.x, z: world.lena.z },
       // Approximate the cameras' exposure to ambient light, lamps and headlights.
       cameraLuminance: signals

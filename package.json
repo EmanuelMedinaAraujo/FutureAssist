@@ -17,6 +17,7 @@
     "e2e:companion": "pnpm build && node e2e/companion.mjs",
     "e2e:escalation": "pnpm build && node e2e/companion.mjs --mode escalation",
     "e2e:drop": "pnpm build && node e2e/companion.mjs --mode drop",
+    "e2e:phrases": "pnpm build && node e2e/companion.mjs --mode phrases",
     "eval": "pnpm --filter @night-companion/shared build && node evals/run.mjs",
     "eval:matcher": "pnpm --filter @night-companion/shared build && node evals/matcher.mjs",
     "bench:latency": "pnpm build && node evals/latency.mjs",

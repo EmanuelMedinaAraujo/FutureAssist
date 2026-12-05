@@ -514,7 +514,8 @@
   color: #aab3b8;
   font-size: 0.9rem;
 }
-.dev-panel {
+.dev-panel,
+.game > .friend-phones {
   position: absolute;
   top: 0;
   right: 0;
@@ -525,6 +526,9 @@
   overflow-y: auto;
   background: rgba(8, 10, 12, 0.96);
   border-left: 1px solid #2a2f33;
+}
+.game > .friend-phones {
+  align-content: start;
 }
 .dev-header {
   display: flex;

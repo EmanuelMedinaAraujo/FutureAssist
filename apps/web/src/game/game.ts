@@ -139,7 +139,7 @@ export class Game {
   stranger: Stranger = this.freshStranger();
   /** Monotonic counter so React can re-render the HUD only on visible changes. */
   version = 0;
-  private source: PerceptionSource = new SimulatedPerception();
+  private source: PerceptionSource = new SimulatedPerception(elevator);
   private nextSample = 0;
   private lastFrame = "";
   private parkCueSent = 0;
@@ -177,7 +177,7 @@ export class Game {
     this.carHeading = 0;
     this.carSpeed = 0;
     this.stranger = this.freshStranger();
-    this.source = new SimulatedPerception();
+    this.source = new SimulatedPerception(elevator);
     this.introTime = this.walkTime = this.clock = this.nextSample = 0;
     this.doorOpenUntil = 0;
     this.parkCueSent = 0;

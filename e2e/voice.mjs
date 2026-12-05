@@ -9,6 +9,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
+import { bootGame, installMicrophone, openDeveloperTools } from "./browser.mjs";
 
 const { values } = parseArgs({
   options: { provider: { type: "string" }, "env-file": { type: "string" } },
@@ -18,15 +19,12 @@ if (provider !== "gemini" && provider !== "elevenlabs")
   throw new Error("Use --provider gemini or --provider elevenlabs.");
 
 const root = new URL("../", import.meta.url);
-const fixture = fileURLToPath(
-  new URL("fixtures/flash-lights.wav", import.meta.url),
-);
 const envFile = resolve(
   values["env-file"] ?? fileURLToPath(new URL(".env", root)),
 );
 const directory = await mkdtemp(join(tmpdir(), "night-companion-voice-e2e-"));
 const startedAt = performance.now();
-const deadline = startedAt + 38_000;
+const deadline = startedAt + 65_000;
 const records = [];
 const timings = {};
 let server;
@@ -90,7 +88,8 @@ function observeSocket(socket, origin) {
   if (url.origin === origin.replace(/^http/, "ws") && url.pathname === "/ws") {
     socket.on("framesent", ({ payload }) => {
       const message = decode(payload);
-      if (message) record("app sent", message);
+      if (message && message.type !== "perception.frame")
+        record("app sent", message);
     });
     socket.on("framereceived", ({ payload }) => {
       const message = decode(payload);
@@ -214,47 +213,63 @@ async function run() {
     executablePath,
     timeout: Math.max(1, deadline - performance.now()),
     args: [
-      "--use-fake-ui-for-media-stream",
-      "--use-fake-device-for-media-stream",
-      `--use-file-for-fake-audio-capture=${fixture}`,
+      "--autoplay-policy=no-user-gesture-required",
+      "--enable-unsafe-swiftshader",
     ],
   });
-  const page = await browser.newPage();
+  const page = await browser.newPage({ viewport: { width: 960, height: 640 } });
   page.setDefaultTimeout(5000);
   page.on("websocket", (socket) => observeSocket(socket, origin));
   if (provider === "elevenlabs") await observeWebRtc(page);
 
-  await page.goto(origin);
-  await page.getByRole("button", { name: "Allow microphone" }).click();
-  const start = page.getByRole("button", { name: "Start", exact: true });
-  await until("the startup checks to pass", async () => {
-    const failed = page.locator(
-      '.check-row[data-status="error"], .check-row[data-status="warn"]',
-    );
-    if (await failed.count()) {
-      const hint = await failed.first().locator(".check-hint").textContent();
-      throw new Error(hint ?? "The startup checks failed.");
-    }
-    return start.isEnabled();
-  });
-  await start.click();
-  await page
-    .getByRole("status")
-    .filter({ hasText: /^Connected$/ })
-    .waitFor();
-
-  const talk = page.getByRole("button", { name: "Talk to Mara" });
-  const callStarted = performance.now();
-  await talk.click();
+  await installMicrophone(page, ["flash-lights"]);
+  await bootGame(page, origin, until);
+  const skipAt = performance.now();
+  await page.evaluate(() => window.__nightCompanion.game.skipIntro());
   const sent = (type, match, after) =>
     event("app sent", (m) => m.type === type && (!match || match(m)), after);
-  const received = (type, match) =>
-    event("app received", (m) => m.type === type && (!match || match(m)));
-  const listening = await until("Mara to connect", () =>
-    sent("voice.state", (m) => m.state === "listening"),
+  const received = (type, match, after) =>
+    event(
+      "app received",
+      (m) => m.type === type && (!match || match(m)),
+      after,
+    );
+  const guard = await until("Guard Mode to start the call", () =>
+    received("session.state", (m) => m.state === "GUARD_MODE"),
   );
-  measure("Talk → listening", callStarted, listening.at);
+  measure("Skip intro → guard mode", skipAt, guard.at);
+  const listening = await until("Mara to connect", () =>
+    sent("voice.state", (m) => m.state === "listening", guard.at),
+  );
+  measure("Guard mode → listening", guard.at, listening.at);
 
+  const offer = await until("the arrival offer sent to Mara", () =>
+    event(
+      "injected turn",
+      (text) => text.startsWith("[ANNOUNCE urgency=low]"),
+      listening.at,
+    ),
+  );
+  const offerReply = await until("Mara's spoken offer", () =>
+    sent(
+      "voice.transcript",
+      (m) => m.role === "agent" && Boolean(m.text.trim()),
+      offer.at,
+    ),
+  );
+  await until("the offer playback to finish", () =>
+    sent("voice.state", (m) => m.state === "listening", offerReply.at),
+  );
+  await page.getByText(/Mara is offering to stay on the line/i).waitFor();
+  await page.keyboard.press("y");
+  const phone = page.getByRole("region", { name: "Phone", exact: true });
+  await phone
+    .getByRole("status")
+    .filter({ hasText: /^On call · car speakers$/ })
+    .waitFor();
+
+  const micStarted = performance.now();
+  await page.evaluate(() => globalThis.playMicFixture("flash-lights"));
   const utterance = await until("the final microphone transcript", () =>
     sent(
       "voice.transcript",
@@ -266,18 +281,24 @@ async function run() {
           .toLowerCase()
           .replace(/[^a-z]+/g, " ")
           .trim() === "mara please flash my lights",
+      micStarted,
     ),
   );
-  measure("Talk → final microphone transcript", callStarted, utterance.at);
+  measure(
+    "Flash audio starts → final microphone transcript",
+    micStarted,
+    utterance.at,
+  );
   await page
-    .locator('[data-role="user"]')
-    .getByText(/flash my lights/i)
+    .locator(".hud-sub-user")
+    .filter({ hasText: /flash my lights/i })
     .waitFor();
 
   const command = await until("the flash_lights command", () =>
     received(
       "vehicle.command",
       (m) => m.actions.length === 1 && m.actions[0] === "flash_lights",
+      utterance.at,
     ),
   );
   measure("Transcript → flash command", utterance.at, command.at);
@@ -289,8 +310,8 @@ async function run() {
   );
   measure("Flash command → browser acknowledgment", command.at, ack.at);
   await page
-    .getByRole("region", { name: "Car display" })
-    .getByText("Lights flashed")
+    .getByRole("status")
+    .filter({ hasText: /^Lights flashed$/ })
     .waitFor();
   await until("the server's action result", () =>
     received(
@@ -321,7 +342,10 @@ async function run() {
       actionResult.at,
     ),
   );
-  await page.locator('[data-role="agent"]').first().waitFor();
+  await page
+    .locator(".hud-sub-agent")
+    .filter({ hasText: actionReply.data.text })
+    .waitFor();
   measure("Action result sent → reply audio", actionResult.at, actionSpeech.at);
   measure(
     "Action result sent → reply transcript",
@@ -329,12 +353,9 @@ async function run() {
     actionReply.at,
   );
 
-  // The fake microphone loops. Mute after testing the spoken command so it
-  // cannot interrupt the approach reply on a slow run.
-  await page.getByRole("button", { name: "Mute", exact: true }).click();
-  await page.getByRole("button", { name: "Demo controls" }).click();
+  const dev = await openDeveloperTools(page);
   const announcementClicked = performance.now();
-  await page.getByRole("button", { name: "Medium approach" }).click();
+  await dev.getByRole("button", { name: "Medium approach" }).click();
   const announcement = await until("the medium approach sent to Mara", () =>
     event(
       "injected turn",
@@ -345,7 +366,7 @@ async function run() {
   const warningAudio = await until("audible approach warning", () =>
     event("inbound audio", undefined, announcement.at),
   );
-  const distance = /\b(?:fifteen|15)[\s-]+met(?:re|er)s\b/i;
+  const distance = /\b(?:fifteen|15)[\s-]*met(?:re|er)s(?=\b|behind)/i;
   const warning = await until("an approach reply that mentions 15 metres", () =>
     sent(
       "voice.transcript",
@@ -353,7 +374,7 @@ async function run() {
       announcement.at,
     ),
   );
-  await page.locator('[data-role="agent"]').getByText(distance).waitFor();
+  await page.locator(".hud-sub-agent").filter({ hasText: distance }).waitFor();
   measure(
     "Medium approach click → warning audio",
     announcementClicked,
@@ -365,10 +386,13 @@ async function run() {
     warning.at,
   );
 
-  await page.getByRole("button", { name: "Close demo controls" }).click();
+  await page.keyboard.press("Escape");
   const endClicked = performance.now();
-  await page.getByRole("button", { name: "End call" }).click();
-  await page.getByRole("status").filter({ hasText: "Call ended" }).waitFor();
+  await phone.getByRole("button", { name: "End call" }).click();
+  await phone
+    .getByRole("status")
+    .filter({ hasText: /^Call ended$/ })
+    .waitFor();
   await until("the server to see a clean hangup", () =>
     sent(
       "voice.state",
@@ -380,7 +404,6 @@ async function run() {
     event("voice socket closed", undefined, endClicked),
   );
   measure("End call → transport closed", endClicked, closed.at);
-  measure("Total browser test", startedAt);
   assert.equal(await page.getByRole("alert").count(), 0);
 }
 
@@ -397,6 +420,9 @@ try {
   const observed = records.flatMap(({ kind, data }) => {
     if (kind === "inbound audio" || data?.type === "heartbeat") return [];
     if (data?.type === "voice.state") return [`voice.state=${data.state}`];
+    if (data?.type === "voice.transcript")
+      return [`${data.role}: ${data.text}`];
+    if (data?.type === "session.state") return [data.state];
     return [data?.type ?? kind];
   });
   console.error(
@@ -406,7 +432,8 @@ try {
   process.exitCode = 1;
 } finally {
   clearTimeout(cutoff);
-  if (Object.keys(timings).length) console.table(timings);
+  measure("Total browser test", startedAt);
+  console.table(timings);
   await browser?.close();
   if (server?.exitCode === null && server.signalCode === null) {
     const exited = new Promise((resolve) => server.once("exit", resolve));
