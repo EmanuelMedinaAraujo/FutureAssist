@@ -98,7 +98,6 @@ fi
 
 npx -y pnpm@10.34.9 install --frozen-lockfile
 node --input-type=module - "$origin" "$screenshots" <<'JS'
-import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
@@ -124,7 +123,7 @@ try {
     console.log(path);
   }
 
-  await page.goto(origin);
+  await page.goto(new URL("/?quality=low", origin).href);
   const allowMic = page.getByRole("button", { name: "Allow microphone" });
   await allowMic.click();
   const start = page.getByRole("button", { name: "Start", exact: true });
@@ -134,19 +133,25 @@ try {
   });
   await capture("boot");
   await start.click();
-  await page.getByRole("status").filter({ hasText: /^Connected$/ }).waitFor();
-  await page.locator("canvas").first().waitFor();
+  await page.waitForFunction(
+    () => window.__nightCompanion?.game.signals.gear === "D",
+  );
+  await page.locator(".game-viewport canvas").waitFor();
   await capture("main");
 
   await page.reload();
   await page.getByRole("button", { name: "Enter garage demo" }).click();
-  await page.getByRole("status").filter({ hasText: /^Connected$/ }).waitFor();
-  await page.locator("canvas").first().waitFor();
-  await page.keyboard.press("d");
-  await page.getByLabel("Timeline").selectOption("S3");
-  await page.getByRole("button", { name: "Play", exact: true }).click();
-  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
-  assert.equal(await page.getByLabel("Timeline").inputValue(), "S3");
+  await page.waitForFunction(
+    () => window.__nightCompanion?.game.signals.gear === "D",
+  );
+  await page.locator(".game-viewport canvas").waitFor();
+  await page.keyboard.press("Space");
+  await page.waitForFunction(() => window.__nightCompanion.game.canExit);
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("dialog", { name: "Paused" })
+    .getByRole("button", { name: "Resume" })
+    .click();
   await capture("garage-demo");
 } finally {
   await browser.close();

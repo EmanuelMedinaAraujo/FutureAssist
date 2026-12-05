@@ -253,7 +253,6 @@ export function GameApp({
   const onFoot = game.phase === "walking" || game.phase === "exiting";
   const passed =
     state === "ENDED_SAFE" ||
-    state === "RESOLVED" ||
     (game.arrived &&
       onFoot &&
       !callActive &&

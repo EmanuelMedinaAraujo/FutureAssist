@@ -1,0 +1,79 @@
+import { readFile } from "node:fs/promises";
+
+export async function installMicrophone(page, names) {
+  const fixtures = Object.fromEntries(
+    await Promise.all(
+      names.map(async (name) => {
+        const wav = await readFile(
+          new URL(`fixtures/${name}.wav`, import.meta.url),
+        );
+        return [name, wav.toString("base64")];
+      }),
+    ),
+  );
+  // Chromium loops a --use-file-for-fake-audio-capture WAV. Use one silent
+  // MediaStream and play each WAV once into it when the app is ready.
+  await page.addInitScript((clips) => {
+    let audio;
+    let microphone;
+    navigator.mediaDevices.getUserMedia = async () => {
+      audio ??= new AudioContext();
+      await audio.resume();
+      microphone = audio.createMediaStreamDestination();
+      return microphone.stream;
+    };
+    globalThis.playMicFixture = async (name) => {
+      if (
+        !microphone?.stream
+          .getAudioTracks()
+          .some((track) => track.readyState === "live")
+      )
+        throw new Error(
+          "The voice provider is not capturing microphone audio.",
+        );
+      const wav = Uint8Array.from(atob(clips[name]), (byte) =>
+        byte.charCodeAt(0),
+      );
+      const source = audio.createBufferSource();
+      source.buffer = await audio.decodeAudioData(wav.buffer);
+      source.connect(microphone);
+      source.onended = () => source.disconnect();
+      source.start();
+    };
+  }, fixtures);
+}
+
+export async function bootGame(page, origin, until) {
+  await page.goto(new URL("/?quality=low", origin).href);
+  await page.getByRole("button", { name: "Allow microphone" }).click();
+  const start = page.getByRole("button", { name: "Start", exact: true });
+  await until("startup checks", async () => {
+    const failed = page.locator(
+      '.check-row[data-status="error"], .check-row[data-status="warn"]',
+    );
+    if (await failed.count())
+      throw new Error(
+        (await failed.first().locator(".check-hint").textContent()) ??
+          "Startup check failed.",
+      );
+    return start.isEnabled();
+  });
+  await start.click();
+  // Wait for the server to acknowledge the drive-in setup before skipping it.
+  await page.waitForFunction(
+    () => window.__nightCompanion?.game.signals.gear === "D",
+  );
+}
+
+export async function openPause(page) {
+  await page.keyboard.press("Escape");
+  const pause = page.getByRole("dialog", { name: "Paused" });
+  await pause.waitFor();
+  return pause;
+}
+
+export async function openDeveloperTools(page) {
+  const pause = await openPause(page);
+  await pause.getByRole("button", { name: "Developer tools" }).click();
+  return page.getByRole("complementary", { name: "Developer tools" });
+}
