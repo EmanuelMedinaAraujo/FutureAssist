@@ -26,7 +26,12 @@ function setup(
 ) {
   const app = Fastify();
   apps.push(app);
-  registerVoiceSession(app, parseConfig(env), readiness, request);
+  registerVoiceSession(
+    app,
+    parseConfig({ VOICE_PROVIDER: "elevenlabs", ...env }),
+    readiness,
+    request,
+  );
   return app.inject({ method: "POST", url: "/api/voice/session" });
 }
 

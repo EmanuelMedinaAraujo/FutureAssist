@@ -15,7 +15,7 @@ const environmentSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(8080),
   VOICE_PROVIDER: z
     .enum(["elevenlabs", "openai", "gemini"] satisfies VoiceProviderName[])
-    .default("elevenlabs"),
+    .default("gemini"),
   ELEVENLABS_API_KEY: optionalSecret,
   ELEVENLABS_VOICE_ID: optionalSecret,
   ELEVENLABS_REALTIME_MODEL: z

@@ -3,6 +3,7 @@ import { parseConfig } from "./config.js";
 import { createPreflight } from "./preflight.js";
 
 const elevenLabsConfig = parseConfig({
+  VOICE_PROVIDER: "elevenlabs",
   ELEVENLABS_API_KEY: "sample-elevenlabs-key",
 });
 
@@ -11,7 +12,10 @@ afterEach(() => vi.useRealTimers());
 describe("preflight", () => {
   it("shows setup instructions without making requests when the key is missing", async () => {
     const request = vi.fn<typeof fetch>();
-    const result = await createPreflight(parseConfig({}), request)();
+    const result = await createPreflight(
+      parseConfig({ VOICE_PROVIDER: "elevenlabs" }),
+      request,
+    )();
     expect(result.checks).toMatchObject([
       { id: "server", status: "ok" },
       {

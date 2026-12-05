@@ -8,7 +8,7 @@ Run `docker compose up` or `podman compose up` from the project directory and op
 
 To pass the voice check, copy `.env.example` to `.env`, set `ELEVENLABS_API_KEY` to a key with Agents access and restart with `docker compose up --force-recreate` (or its Podman equivalent). Select **Allow microphone** and then **Start**. Press **D** to toggle demo controls.
 
-ElevenLabs is the default. To use Gemini Live, set `VOICE_PROVIDER=gemini` and `GEMINI_API_KEY` in the server's environment. `GEMINI_LIVE_MODEL` defaults to `gemini-4-live`, and `GEMINI_VOICE` defaults to Sulafat, a warm female voice. The browser connects to Google using a single-use Live token bound to Mara's model and configuration. It has one minute to start the call, and the token expires ten minutes after minting. Gemini receives microphone audio, session instructions and simulated observations. See the [Gemini spike](docs/gemini-live-spike.md) for regional billing and data terms.
+Gemini Live is the default provider (`VOICE_PROVIDER=gemini`, needs `GEMINI_API_KEY`; a free key from Google AI Studio works for your own development, but Google's terms require Cloud Billing on the project once other people use it). To use ElevenLabs instead, set `VOICE_PROVIDER=elevenlabs` and `ELEVENLABS_API_KEY`. `GEMINI_LIVE_MODEL` defaults to `gemini-4-live`, and `GEMINI_VOICE` defaults to Sulafat, a warm female voice. The browser connects to Google using a single-use Live token bound to Mara's model and configuration. It has one minute to start the call, and the token expires ten minutes after minting. Gemini receives microphone audio, session instructions and simulated observations. See the [Gemini spike](docs/gemini-live-spike.md) for regional billing and data terms.
 
 ## Develop locally
 

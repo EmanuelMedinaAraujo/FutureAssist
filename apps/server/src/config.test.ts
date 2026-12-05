@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { ConfigError, parseConfig } from "./config.js";
 
 describe("parseConfig", () => {
-  it("defaults to port 8080 and ElevenLabs with no credentials", () => {
+  it("defaults to port 8080 and Gemini with no credentials", () => {
     expect(parseConfig({})).toEqual({
       port: 8080,
-      voiceProvider: "elevenlabs",
+      voiceProvider: "gemini",
       elevenLabsRealtimeModel: "eleven_realtime_v1_mini",
       geminiLiveModel: "gemini-4-live",
       geminiVoice: "Sulafat",
