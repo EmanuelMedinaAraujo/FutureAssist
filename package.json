@@ -10,8 +10,11 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
-    "lint": "biome check package.json tsconfig.base.json biome.json vitest.config.mts apps packages e2e",
-    "e2e:voice": "pnpm build && node e2e/voice.mjs"
+    "lint": "biome check package.json tsconfig.base.json biome.json vitest.config.mts apps packages e2e evals/*.mjs",
+    "e2e:voice": "pnpm build && node e2e/voice.mjs",
+    "eval": "pnpm --filter @night-companion/shared build && node evals/run.mjs",
+    "eval:matcher": "pnpm --filter @night-companion/shared build && node evals/matcher.mjs",
+    "bench:latency": "pnpm build && node evals/latency.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
