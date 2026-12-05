@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Requires Podman, Node.js 24+, npm, curl, unzip, and Chromium or Playwright Chromium.
+set -euo pipefail
+
+if [[ $# != 3 || ! -f $1 || ! -f $2 ]]; then
+  printf 'Usage: %s <submission.zip> <env-file> <screenshot-directory>\n' "${0##*/}" >&2
+  exit 2
+fi
+archive=$(realpath -- "$1")
+env_file=$(realpath -- "$2")
+mkdir -p -- "$3"
+screenshots=$(realpath -- "$3")
+
+umask 077
+scratch=$(mktemp -d /tmp/night-companion-verify.XXXXXXXX)
+project=night-companion-verify-${scratch##*.}
+project=${project,,}
+image=localhost/$project
+compose=()
+container=
+cleanup() {
+  local result=$?
+  if (("${#compose[@]}")); then
+    "${compose[@]}" down -v --rmi local || result=1
+  else
+    podman rm -f --ignore "$project" >/dev/null || result=1
+    podman image rm --ignore "$image" >/dev/null || result=1
+  fi
+  cd /
+  rm -rf -- "$scratch"
+  exit "$result"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# The scratch directory is private. Preserve readable file modes for the image's node user.
+(umask 022; unzip -q "$archive" -d "$scratch")
+cd -- "$scratch"
+install -m 600 -- "$env_file" .env
+
+if podman compose version >/dev/null 2>&1; then
+  cat > verify-compose.yaml <<'YAML'
+services:
+  app:
+    environment:
+      VOICE_PROVIDER: gemini
+      TELEGRAM_BOT_TOKEN: ""
+YAML
+  compose=(podman compose -p "$project" -f compose.yaml -f verify-compose.yaml)
+  "${compose[@]}" up -d --build
+  container=$("${compose[@]}" ps -q app)
+  origin=http://127.0.0.1:8080
+else
+  printf 'No Podman Compose provider found. Using podman build and podman run.\n'
+  podman build -t "$image" .
+  container=$(podman run -d --name "$project" --env-file .env \
+    -e VOICE_PROVIDER=gemini -e TELEGRAM_BOT_TOKEN= -p 127.0.0.1::8080 "$image")
+  origin=http://$(podman port "$container" 8080/tcp)
+fi
+
+for ((attempt=1; attempt<=45; attempt++)); do
+  if curl --silent --fail --max-time 2 "$origin/api/health"; then
+    printf '\nHealthy at %s\n' "$origin"
+    break
+  fi
+  if [[ $(podman inspect --format '{{.State.Running}}' "$container") != true ]]; then
+    printf 'The submission container exited before it became healthy.\n' >&2
+    exit 1
+  fi
+  if ((attempt == 45)); then
+    printf 'The submission container did not become healthy.\n' >&2
+    exit 1
+  fi
+  sleep 1
+done
+
+curl --silent --show-error --fail --max-time 15 "$origin/api/preflight" |
+  node --input-type=module -e '
+    import { readFileSync } from "node:fs";
+    const { checks } = JSON.parse(readFileSync(0, "utf8"));
+    console.log(JSON.stringify(checks.map(({ id, status }) => ({ id, status }))));
+    const expected = ["server", "voice-key", "assistant-agent"];
+    if (!expected.every((id) => checks.some((check) => check.id === id && check.status === "ok"))) {
+      console.error(checks.filter(({ status }) => status !== "ok").map(({ hint }) => hint).join("\n"));
+      process.exitCode = 1;
+    }
+  '
+
+image_id=$(podman inspect --format '{{.Image}}' "$container")
+printf 'Image size: %s bytes\n' "$(podman image inspect --format '{{.Size}}' "$image_id")"
+excluded=$(podman exec "$container" find /app \( -name '.env' -o -name '.env.*' \
+  -o -path '/app/docs' -o -path '/app/evals' -o -path '/app/spikes' \) -print)
+if [[ -n $excluded ]]; then
+  printf 'Unexpected files in the runtime image:\n%s\n' "$excluded" >&2
+  exit 1
+fi
+
+npx -y pnpm@10.34.9 install --frozen-lockfile
+node --input-type=module - "$origin" "$screenshots" <<'JS'
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { chromium } from "playwright";
+
+const [origin, screenshots] = process.argv.slice(2);
+const system = "/usr/bin/chromium";
+const executablePath =
+  !existsSync(chromium.executablePath()) && existsSync(system) ? system : undefined;
+const browser = await chromium.launch({
+  executablePath,
+  args: [
+    "--use-fake-ui-for-media-stream",
+    "--use-fake-device-for-media-stream",
+    "--enable-unsafe-swiftshader",
+  ],
+});
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(15_000);
+  async function capture(name) {
+    const path = join(screenshots, name + ".png");
+    await page.screenshot({ path, fullPage: true });
+    console.log(path);
+  }
+
+  await page.goto(origin);
+  const allowMic = page.getByRole("button", { name: "Allow microphone" });
+  await allowMic.click();
+  const start = page.getByRole("button", { name: "Start", exact: true });
+  await page.waitForFunction(() => {
+    const checks = [...document.querySelectorAll(".check-row")];
+    return checks.length === 4 && checks.every((check) => check.dataset.status === "ok");
+  });
+  await capture("boot");
+  await start.click();
+  await page.getByRole("status").filter({ hasText: /^Connected$/ }).waitFor();
+  await page.locator("canvas").first().waitFor();
+  await capture("main");
+
+  await page.reload();
+  await page.getByRole("button", { name: "Enter garage demo" }).click();
+  await page.getByRole("status").filter({ hasText: /^Connected$/ }).waitFor();
+  await page.locator("canvas").first().waitFor();
+  await page.keyboard.press("d");
+  await page.getByLabel("Timeline").selectOption("S3");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  assert.equal(await page.getByLabel("Timeline").inputValue(), "S3");
+  await capture("garage-demo");
+} finally {
+  await browser.close();
+}
+JS
+
+npx -y pnpm@10.34.9 e2e:voice --provider gemini --env-file "$scratch/.env"

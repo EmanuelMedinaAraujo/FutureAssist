@@ -1,9 +1,12 @@
 .git
 **/node_modules
 **/dist
+dist-submission
 **/.env
 **/.env.*
 **/*.log
 data
 spikes
 docs
+e2e
+evals

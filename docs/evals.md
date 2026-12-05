@@ -1,6 +1,6 @@
 # Evaluating Night Companion
 
-Run these commands from the repository root with Node 24+ and the project dependencies installed. The two networked commands read the Gemini credential from the primary checkout’s dotenv file. Set `EVAL_ENV_FILE` to select another file. The matcher runs offline.
+Run these commands from the project root with Node 24+ and the project dependencies installed. The two networked commands read the Gemini credential from the local `.env` file, falling back to the primary checkout’s `.env` in a Git worktree. Set `EVAL_ENV_FILE` to select another file. The matcher runs offline.
 
 ```sh
 npx -y pnpm@10.34.9 install --frozen-lockfile

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   readFileSync,
   renameSync,
@@ -8,17 +9,28 @@ import {
 } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 
-const primaryCheckout = execFileSync(
-  "git",
-  ["worktree", "list", "--porcelain"],
-  { encoding: "utf8" },
-)
-  .split("\n", 1)[0]
-  .slice("worktree ".length);
-export const envFile =
-  process.env.EVAL_ENV_FILE || resolve(primaryCheckout, ".env");
+function defaultEnvFile() {
+  const project = fileURLToPath(new URL("../", import.meta.url));
+  const localEnvFile = resolve(project, ".env");
+  if (existsSync(localEnvFile)) return localEnvFile;
+  try {
+    const [main] = execFileSync("git", ["worktree", "list", "--porcelain"], {
+      cwd: project,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).split("\n", 1);
+    if (main.startsWith("worktree "))
+      return resolve(main.slice("worktree ".length), ".env");
+  } catch {
+    // A submission ZIP has no Git metadata.
+  }
+  return localEnvFile;
+}
+
+export const envFile = process.env.EVAL_ENV_FILE || defaultEnvFile();
 export function geminiKey() {
   const key = parseEnv(readFileSync(envFile, "utf8")).GEMINI_API_KEY?.trim();
   if (!key) throw Error("GEMINI_API_KEY missing from EVAL_ENV_FILE");
