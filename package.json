@@ -1,0 +1,20 @@
+{
+  "name": "night-companion",
+  "private": true,
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @night-companion/shared build && pnpm --parallel --filter './apps/*' dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "lint": "biome check package.json tsconfig.base.json biome.json vitest.config.mts apps packages"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

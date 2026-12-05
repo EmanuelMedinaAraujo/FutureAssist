@@ -1,0 +1,103 @@
+import {
+  agentConfig,
+  type PreflightCheck,
+  renderSystemPrompt,
+  type ServerConfig,
+  type VoiceSessionResponse,
+} from "@night-companion/shared";
+import type { FastifyInstance } from "fastify";
+import profile from "./demo-profile.json" with { type: "json" };
+import { elevenLabsRequest, type ProvisionedAgent } from "./elevenlabs.js";
+
+export function registerVoiceSession(
+  app: FastifyInstance,
+  config: ServerConfig,
+  readiness: { agent?: ProvisionedAgent; check: PreflightCheck },
+  request: typeof fetch = fetch,
+) {
+  app.post("/api/voice/session", async (_request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    if (config.voiceProvider === "elevenlabs") {
+      const agent = readiness.agent;
+      if (!agent || !config.elevenLabsApiKey) {
+        return reply.code(503).send({ error: readiness.check.hint });
+      }
+
+      try {
+        const api = elevenLabsRequest(config.elevenLabsApiKey, request);
+        const query = new URLSearchParams({ agent_id: agent.agentId });
+        const { token } = await api<{ token?: string }>(
+          `convai/conversation/token?${query}`,
+        );
+        if (!token) throw new Error("Missing token");
+        return {
+          provider: "elevenlabs",
+          conversationToken: token,
+          agentId: agent.agentId,
+          dynamicVariables: profile,
+          ...(Object.keys(agent.toolNames).length
+            ? { toolNames: agent.toolNames }
+            : {}),
+        } satisfies VoiceSessionResponse;
+      } catch {
+        return reply.code(502).send({
+          error: "Could not start Mara’s ElevenLabs session. Try again.",
+        });
+      }
+    }
+
+    if (!config.openAiApiKey) {
+      return reply.code(503).send({
+        error: "Add OPENAI_API_KEY to .env to use VOICE_PROVIDER=openai.",
+      });
+    }
+
+    try {
+      const response = await request(
+        "https://api.openai.com/v1/realtime/client_secrets",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${config.openAiApiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            session: {
+              type: "realtime",
+              model: "gpt-realtime-2.1",
+              instructions: renderSystemPrompt(
+                agentConfig.systemPrompt,
+                profile,
+              ),
+              audio: { input: { transcription: { model: "gpt-transcribe" } } },
+              tools: agentConfig.tools.map((tool) => ({
+                ...tool,
+                type: "function",
+              })),
+            },
+          }),
+          redirect: "error",
+          signal: AbortSignal.timeout(8000),
+        },
+      );
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => undefined);
+        throw new Error("Secret request failed");
+      }
+      const { value, expires_at } = await response.json();
+      if (typeof value !== "string" || typeof expires_at !== "number") {
+        throw new Error("Invalid client secret");
+      }
+      return {
+        provider: "openai",
+        value,
+        expires_at,
+        dynamicVariables: profile,
+      } satisfies VoiceSessionResponse;
+    } catch {
+      return reply.code(502).send({
+        error: "Could not start Mara’s OpenAI Realtime session. Try again.",
+      });
+    }
+  });
+}
