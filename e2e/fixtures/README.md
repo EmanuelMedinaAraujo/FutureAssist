@@ -23,7 +23,7 @@ npx -y pnpm@10.34.9 e2e:drop --env-file /path/to/.env
 
 ## Secret phrase
 
-`cookies.wav` says “I really want some cookies.” Gemini `gemini-3.8-flash-tts` synthesized the line in Kore's voice. The fixture is mono 16 kHz PCM16 with trailing near-silence trimmed and one second of silence before the clip and 18 seconds after it. The test plays it after handover and checks for both car signals and HUD notifications, then checks that Mara's reply keeps the action private.
+`cookies.wav` says “I really want some cookies.” Gemini `gemini-3.8-flash-tts` synthesized the line in Kore's voice. The fixture is mono 16 kHz PCM16 with trailing near-silence trimmed. A spoken prefix (“Say naturally”) that the model read aloud from the prompt was cut out. One second of silence before the clip and 18 seconds after it. The test plays it after handover and checks for both car signals and HUD notifications, then checks that Mara's reply keeps the action private.
 
 ```sh
 npx -y pnpm@10.34.9 e2e:phrases --env-file /path/to/.env

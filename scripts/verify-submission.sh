@@ -140,7 +140,7 @@ try {
   await capture("main");
 
   await page.reload();
-  await page.getByRole("button", { name: "Enter garage demo" }).click();
+  await page.getByRole("button", { name: "Play without voice" }).click();
   await page.waitForFunction(
     () => window.__nightCompanion?.game.signals.gear === "D",
   );
