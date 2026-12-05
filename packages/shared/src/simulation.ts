@@ -84,5 +84,10 @@ export type PerceptionFrame = Extract<
 export type SimulationOutput =
   | { type: "vehicle.signals"; signals: VehicleSignals }
   | { type: "scene.context"; context: SceneContext }
-  | { type: "scene.announce"; event: AnnounceEvent; urgency: Urgency }
+  | {
+      type: "scene.announce";
+      event: AnnounceEvent;
+      urgency: Urgency;
+      trackId?: string;
+    }
   | { type: "session.drop" };

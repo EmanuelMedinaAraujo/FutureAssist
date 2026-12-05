@@ -288,28 +288,75 @@ describe("companion session", () => {
     expect(safety.sessionEnded).toHaveBeenCalledTimes(1);
   });
 
-  it("matches simple acceptance and decline without acting on qualified or unrelated replies", () => {
-    for (const text of [
-      "Yeah, please",
-      "Mara, please stay with me",
-      "Yes please, stay with me",
-    ]) {
-      expect(offerResponse(text)).toBe(true);
-    }
-    for (const text of [
-      "No thanks",
-      "I'm fine, thank you",
-      "Please don't stay",
-    ]) {
-      expect(offerResponse(text)).toBe(false);
-    }
-    for (const text of [
-      "Yes, if you're free",
-      "Yes but don't stay",
-      "No, I mean what time is it?",
-      "She said yes",
-    ]) {
-      expect(offerResponse(text)).toBeUndefined();
-    }
+  it("closes a declined voice offer after the reply and resends closure on reconnect", () => {
+    const { session, state, voice, park, messages, safety } = setup();
+    park();
+    voice("listening");
+    expect(state()).toBe("OFFERED");
+    session.transcript("unsure", "I don't know.");
+    expect(state()).toBe("OFFERED");
+    session.transcript("decline", "No thanks, Mara.");
+    expect(state()).toBe("ENDED_BY_USER");
+    expect(messages.slice(-2)).toEqual([
+      expect.objectContaining({
+        type: "session.state",
+        state: "ENDED_BY_USER",
+      }),
+      { type: "session.close_voice", afterReply: true },
+    ]);
+    const closes = () =>
+      messages.filter(({ type }) => type === "session.close_voice");
+    voice("listening");
+    expect(closes()).toHaveLength(1);
+    session.socket(false);
+    session.socket(true);
+    voice("listening");
+    expect(closes()).toHaveLength(2);
+    voice("ended");
+    expect(state()).toBe("ENDED_BY_USER");
+    expect(safety.sessionStarted).not.toHaveBeenCalled();
+    expect(safety.connectionLost).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["No thanks", false],
+    ["no thx", false],
+    ["No thanks, Mara", false],
+    ["No, I'm fine, thanks", false],
+    ["Nope", false],
+    ["Nah, I'm good", false],
+    ["Not now", false],
+    ["Not tonight", false],
+    ["No need", false],
+    ["I'll be fine", false],
+    ["That's okay, thanks", false],
+    ["No thank you, I'm okay", false],
+    ["I'm fine, thank you", false],
+    ["Please don't stay", false],
+    ["I don't want company", false],
+    ["No, I don’t want any company, really", false],
+    ["Yes but don't stay", false],
+    ["No, wait, please stay with me", true],
+    ["No thanks. Actually, stay with me, Mara", true],
+    ["Yes please", true],
+    ["Sure, thanks Mara", true],
+    ["Yeah, that would be nice", true],
+    ["Please do", true],
+    ["Okay", true],
+    ["Why not", true],
+    ["That would be great", true],
+    ["I'd like that", true],
+    ["Mara, please stay with me", true],
+    ["Yes please, stay with me", true],
+    ["I don't know", undefined],
+    ["What?", undefined],
+    ["Hmm", undefined],
+    ["Yes, if you're free", undefined],
+    ["No, I mean what time is it?", undefined],
+    ["She said yes", undefined],
+    ["No thanks, I might want you to stay", undefined],
+    ["I don't think I want company", undefined],
+  ])("interprets %j as %s", (text, expected) => {
+    expect(offerResponse(text)).toBe(expected);
   });
 });

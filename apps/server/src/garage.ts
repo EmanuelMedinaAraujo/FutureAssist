@@ -68,6 +68,7 @@ export function createGarage(
       send({
         type: "scene.announce",
         urgency: "low",
+        trackId: person.trackId,
         event: {
           type: "person_moved_away",
           direction: person.direction,
@@ -86,6 +87,7 @@ export function createGarage(
     send({
       type: "scene.announce",
       urgency,
+      trackId: person.trackId,
       event: {
         type: "approach",
         direction: person.direction,

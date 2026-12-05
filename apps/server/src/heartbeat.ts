@@ -3,6 +3,7 @@ import {
   type EscalationIncident,
   type EscalationServerMessage,
   type ServerMessage,
+  type SessionSnapshot,
   sessionInput,
   simulationInput,
   type VoiceTranscriptMessage,
@@ -13,6 +14,7 @@ import type { WebSocket } from "ws";
 import { z } from "zod";
 import { createCompanionSession } from "./companion-session.js";
 import { createGarage } from "./garage.js";
+import { type PlaytestFields, playtestLog } from "./playtest-log.js";
 import { escalationInput, type SafetyRuntime } from "./safety/runtime.js";
 import { createVoiceActions } from "./voice-actions.js";
 
@@ -71,9 +73,7 @@ export function createHeartbeatTracker(
     | "forget"
     | "respond"
   >,
-  onTranscript = (clientId: string, transcript: VoiceTranscriptMessage) => {
-    console.info("voice.transcript", { clientId, ...transcript });
-  },
+  onTranscript?: (clientId: string, transcript: VoiceTranscriptMessage) => void,
 ) {
   function createClient() {
     const client = {
@@ -81,11 +81,54 @@ export function createHeartbeatTracker(
       lastSeen: Date.now(),
       heartbeatAt: Date.now() + HEARTBEAT_INTERVAL_MS,
       disconnectedAt: undefined as number | undefined,
+      voicePhase: undefined as "connecting" | "connected" | "ended" | undefined,
     };
+    let lastSession: Pick<SessionSnapshot, "state" | "sessionId"> | undefined;
+    const log = (event: string, fields?: PlaytestFields) =>
+      playtestLog(companion.snapshot().sessionId, event, fields);
     const send = (message: ServerMessage) => {
+      if (message.type === "session.state") {
+        const { sessionId, state } = message;
+        const before =
+          lastSession?.sessionId === sessionId ? lastSession.state : undefined;
+        if (before !== state) log("session.state", { from: before, state });
+        lastSession = { sessionId, state };
+      }
       const { socket } = client;
-      if (socket && socket.readyState === socket.OPEN)
-        socket.send(JSON.stringify(message));
+      if (!socket || socket.readyState !== socket.OPEN) return;
+      socket.send(JSON.stringify(message));
+      switch (message.type) {
+        case "scene.announce": {
+          const { event, urgency, trackId } = message;
+          log("scene.announce", {
+            event: event.type,
+            urgency,
+            track: trackId,
+            distance_m:
+              event.type === "approach" ? event.distance_m : undefined,
+            direction: "direction" in event ? event.direction : undefined,
+          });
+          break;
+        }
+        case "session.event":
+          log("session.event", { event: message.event });
+          break;
+        case "session.close_voice":
+          log("session.close_voice", { afterReply: message.afterReply });
+          break;
+        case "vehicle.command":
+          log("vehicle.command", {
+            command: message.id,
+            actions: message.actions.join(","),
+          });
+          break;
+        case "vehicle.tool_result":
+          log("vehicle.tool_result", {
+            tool: message.id,
+            status: message.status,
+          });
+          break;
+      }
     };
     let unbind: (() => void) | undefined;
     let pendingNotice: EscalationServerMessage | undefined;
@@ -94,6 +137,14 @@ export function createHeartbeatTracker(
       userName: () => safety.profile().name,
       endPhrase: safety.endPhrase,
       onStarted: bindSafety,
+      onOfferResponse(accept, text) {
+        log("session.offer_response", {
+          response:
+            accept === undefined ? "unclear" : accept ? "accepted" : "declined",
+          input: text === undefined ? "control" : "speech",
+          text,
+        });
+      },
       send,
       onTransition: () => garage.publishContext(),
     });
@@ -125,8 +176,20 @@ export function createHeartbeatTracker(
       }
     }
     const actions = createVoiceActions(send, garage.apply, {
-      match: safety.matchTranscript,
+      match(text) {
+        const rule = safety.matchTranscript(text);
+        if (rule?.kind === "alert_friends" || rule?.kind === "deterrent")
+          log("voice.code_phrase", { rule: rule.id, kind: rule.kind });
+        return rule;
+      },
       alertFriends: () => companion.alertFriends("code_phrase"),
+      onResult(id, actions, status) {
+        log("vehicle.result", {
+          command: id,
+          actions: actions.join(","),
+          status,
+        });
+      },
     });
     const toolResults = new Map<string, Promise<"requested" | "denied">>();
     function finishTool(id: string, perform: () => boolean | Promise<boolean>) {
@@ -149,6 +212,7 @@ export function createHeartbeatTracker(
     }
     return Object.assign(client, {
       send,
+      log,
       companion,
       garage,
       actions,
@@ -168,6 +232,12 @@ export function createHeartbeatTracker(
     client.socket = undefined;
     client.disconnectedAt = Date.now();
     client.unbindSafety();
+    if (client.voicePhase === "connecting" || client.voicePhase === "connected")
+      client.log("voice.state", {
+        state: "disconnected",
+        reason: "app_socket_disconnected",
+      });
+    client.voicePhase = undefined;
     client.companion.socket(false);
     client.clearVoice();
   }
@@ -208,7 +278,7 @@ export function createHeartbeatTracker(
       client = createClient();
       clients.set(clientId, client);
     }
-    const { send, companion, garage, actions, finishTool } = client;
+    const { send, log, companion, garage, actions, finishTool } = client;
     const previous = client.socket;
     if (previous) {
       detach(client, previous);
@@ -236,17 +306,38 @@ export function createHeartbeatTracker(
           client.lastSeen = Date.now();
           break;
         case "voice.transcript":
-          onTranscript(clientId, parsed);
+          if (onTranscript) onTranscript(clientId, parsed);
+          else
+            log("voice.transcript", {
+              role: parsed.role,
+              text: parsed.text,
+              correction:
+                parsed.role === "agent" && parsed.correction ? true : undefined,
+            });
           safety.transcript(companion.snapshot().sessionId, parsed);
           if (parsed.role === "user")
             companion.transcript(parsed.turnId, parsed.text);
           break;
-        case "voice.state":
-          console.info("voice.state", { clientId, ...parsed });
+        case "voice.state": {
+          const phase =
+            parsed.state === "listening" || parsed.state === "speaking"
+              ? "connected"
+              : parsed.state;
+          if (phase !== client.voicePhase) {
+            client.voicePhase = phase;
+            log("voice.state", {
+              state: phase,
+              reason: parsed.reason,
+            });
+          }
           if (parsed.state === "connecting" || parsed.state === "ended")
             client.clearVoice();
           companion.voice(parsed);
           client.flushNotice();
+          break;
+        }
+        case "vehicle.tool":
+          log("vehicle.tool", { tool: parsed.id, action: parsed.action });
           break;
         case "session.offer_response":
           companion.respond(parsed.accept);
@@ -259,10 +350,14 @@ export function createHeartbeatTracker(
         case "session.contact_friend":
           finishTool(parsed.id, () => {
             const firstName = parsed.name.trim();
-            return (
+            const accepted =
               safety.hasContact(firstName) &&
-              companion.alertFriends("explicit_request", firstName)
-            );
+              companion.alertFriends("explicit_request", firstName);
+            log("session.contact_friend", {
+              contact: firstName,
+              status: accepted ? "requested" : "denied",
+            });
+            return accepted;
           });
           break;
         case "escalation.response":
@@ -282,8 +377,15 @@ export function createHeartbeatTracker(
         }
         case "perception.frame":
         case "vehicle.set":
+          garage.handle(parsed);
+          break;
         case "simulation.deterrent":
           garage.handle(parsed);
+          log("vehicle.result", {
+            actions: "flash_lights,honk",
+            source: "simulation",
+            status: "done",
+          });
           break;
         case "simulation.drop":
           companion.drop();
@@ -320,7 +422,16 @@ export function createHeartbeatTracker(
         (client) =>
           client.companion.snapshot().sessionId === incident.sessionId,
       )?.companion;
-      const event = incident.timeline.at(-1)?.event;
+      const entry = incident.timeline.at(-1);
+      if (!entry) return;
+      const { event, contact, channel } = entry;
+      playtestLog(incident.sessionId, "escalation.event", {
+        incident: incident.id,
+        event,
+        contact,
+        channel,
+        reason: incident.reason,
+      });
       if (event === "started") companion?.escalate();
       if (event === "acknowledged") companion?.resolve("contact_acknowledged");
       if (event === "unanswered") companion?.resolve("unanswered");

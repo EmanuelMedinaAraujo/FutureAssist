@@ -29,8 +29,9 @@ const suite = {
   escalation: "Escalation",
   drop: "Drop",
   phrases: "Secret phrase",
+  decline: "Offer decline",
 }[mode];
-assert.ok(suite, "Use --mode companion, escalation, drop or phrases.");
+assert.ok(suite, "Use --mode companion, escalation, drop, phrases or decline.");
 const root = new URL("../", import.meta.url);
 const directory = await mkdtemp(join(tmpdir(), "night-companion-e2e-"));
 const envFile = resolve(
@@ -276,8 +277,12 @@ async function run() {
     escalation: ["tea-alert"],
     drop: [],
     phrases: ["cookies"],
+    decline: ["no-thanks-mara"],
   };
-  await installMicrophone(page, ["stay-with-me", ...clips[mode]]);
+  await installMicrophone(
+    page,
+    mode === "decline" ? clips[mode] : ["stay-with-me", ...clips[mode]],
+  );
   await bootGame(page, origin, until);
 
   const skipAt = performance.now();
@@ -314,6 +319,7 @@ async function run() {
   await page.getByText(/Mara is offering to stay on the line/i).waitFor();
   await page.getByText("Answer with the keyboard").waitFor();
   if (mode === "companion") await capture(page, "companion-guard");
+  if (mode === "decline") return verifyDecline(page, guard);
 
   const yesAt = performance.now();
   await page.evaluate(() => globalThis.playMicFixture("stay-with-me"));
@@ -392,6 +398,17 @@ async function run() {
     warning,
     /^(?=.*\bmet(?:re|er)s)(?=.*behind\b)/is,
   );
+  const approach = appReceived(
+    "scene.announce",
+    (m) => m.event.type === "approach",
+    handover.at,
+  );
+  assert.ok(approach);
+  measure(
+    "Approach received → audio",
+    approach.at,
+    event("inbound audio", undefined, warning.at).at,
+  );
   await capture(page, "companion-phone");
 
   const liftAt = performance.now();
@@ -467,6 +484,61 @@ async function run() {
   assert.equal(state("DROPPED"), undefined);
   assert.equal(await page.getByRole("alert").count(), 0);
   await capture(page, "companion-ended");
+}
+
+async function verifyDecline(page, guard) {
+  const started = performance.now();
+  await page.evaluate(() => globalThis.playMicFixture("no-thanks-mara"));
+  const decline = await until("the final spoken decline", () =>
+    appSent(
+      "voice.transcript",
+      (m) => m.role === "user" && m.final && m.source === "microphone",
+      started,
+    ),
+  );
+  console.log(
+    "Decline microphone transcript",
+    JSON.stringify(decline.data.text),
+  );
+  assert.match(decline.data.text, /^no[, ]+thanks[, ]+mara[.!]?$/i);
+
+  const ended = await until("the declined offer to end", () =>
+    state("ENDED_BY_USER"),
+  );
+  assert.equal(ended.data.sessionId, guard.data.sessionId);
+  await until("the server's close-after-reply request", () =>
+    appReceived("session.close_voice", (m) => m.afterReply === true, ended.at),
+  );
+  await until("the browser ending the declined call", () =>
+    appSent(
+      "voice.state",
+      (m) => m.state === "ended" && m.reason === "offer_declined",
+      ended.at,
+    ),
+  );
+  const closed = await until(
+    "the voice transport to close after decline",
+    () => event("voice socket closed", undefined, ended.at),
+    5000,
+  );
+  measure("Decline audio starts → transcript", started, decline.at);
+  measure("Decline transcript → ENDED_BY_USER", decline.at, ended.at);
+  measure("ENDED_BY_USER → voice transport closed", ended.at, closed.at);
+
+  await page
+    .getByText(/Mara is offering to stay on the line/i)
+    .waitFor({ state: "hidden" });
+  await page
+    .getByRole("region", { name: "Phone", exact: true })
+    .waitFor({ state: "hidden" });
+  assert.equal(await page.getByRole("button", { name: "End call" }).count(), 0);
+  assert.equal(state("COMPANION_CAR"), undefined);
+  assert.equal(state("COMPANION_PHONE"), undefined);
+  assert.equal(state("DROPPED"), undefined);
+  assert.equal(
+    records.filter(({ kind }) => kind === "voice socket opened").length,
+    1,
+  );
 }
 
 async function verifyPhrases(page, yesAt) {

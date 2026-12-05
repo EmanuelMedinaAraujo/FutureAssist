@@ -3,13 +3,13 @@ import {
   type AnnounceEvent,
   agentConfig,
   formatActionResult,
-  formatAnnouncement,
   type Urgency,
   type VehicleAction,
   type VoiceProvider,
   type VoiceSession,
   type VoiceState,
 } from "@night-companion/shared";
+import { SceneAnnouncements } from "./SceneAnnouncements";
 
 type RealtimeEvent = {
   type: string;
@@ -18,6 +18,8 @@ type RealtimeEvent = {
   name: string;
   arguments: string;
   call_id: string;
+  response?: { id: string };
+  response_id?: string;
 };
 
 // OpenAI fallback uses the same server-selected session contract. Its live
@@ -31,7 +33,8 @@ export class OpenAIRealtimeVoiceProvider implements VoiceProvider {
   private connection?: AbortController;
   private muted = false;
   private userSpeaking = false;
-  private agentSpeaking = false;
+  // null means response.create was sent and response.created has not arrived.
+  private agentReply?: string | null;
   private queue: {
     text: string;
     resolve: () => void;
@@ -39,6 +42,16 @@ export class OpenAIRealtimeVoiceProvider implements VoiceProvider {
   }[] = [];
   private toolCalls = new Set<string>();
   private turnPrefix = "";
+  private announcements = new SceneAnnouncements(
+    (text, interrupt) => {
+      if (interrupt && this.agentReply !== undefined) {
+        this.send({ type: "response.cancel" });
+        this.send({ type: "output_audio_buffer.clear" });
+      }
+      this.requestSpeech(text);
+    },
+    () => this.canDispatch(),
+  );
 
   async connect(session: VoiceSession) {
     if (session.credentials.provider !== "openai")
@@ -145,8 +158,9 @@ export class OpenAIRealtimeVoiceProvider implements VoiceProvider {
     this.mic = undefined;
     this.output = undefined;
     this.userSpeaking = false;
-    this.agentSpeaking = false;
+    this.agentReply = undefined;
     this.toolCalls.clear();
+    this.announcements.clear();
     for (const action of this.queue.splice(0))
       action.reject(new Error("The call ended before the announcement."));
     this.emitState("ended", reason);
@@ -170,21 +184,10 @@ export class OpenAIRealtimeVoiceProvider implements VoiceProvider {
     });
   }
 
-  announce(event: AnnounceEvent, urgency: Urgency) {
+  async announce(event: AnnounceEvent, urgency: Urgency, trackId?: string) {
     if (this.channel?.readyState !== "open")
-      return Promise.reject(
-        new Error("Start a call before announcing an event."),
-      );
-    const text = formatAnnouncement(event, urgency);
-    if (urgency === "high") {
-      if (this.agentSpeaking) {
-        this.send({ type: "response.cancel" });
-        this.send({ type: "output_audio_buffer.clear" });
-      }
-      this.requestSpeech(text);
-      return Promise.resolve();
-    }
-    return this.enqueue(text);
+      throw new Error("Start a call before announcing an event.");
+    return this.announcements.add(event, urgency, trackId);
   }
 
   deliverSafetyNotice(text: string) {
@@ -218,11 +221,19 @@ export class OpenAIRealtimeVoiceProvider implements VoiceProvider {
           "Respond to the latest trusted app event according to the system instructions.",
       },
     });
-    this.agentSpeaking = true;
+    this.agentReply = null;
+  }
+
+  private canDispatch() {
+    return (
+      this.channel?.readyState === "open" &&
+      !this.userSpeaking &&
+      this.agentReply === undefined
+    );
   }
 
   private flush() {
-    if (this.userSpeaking || this.agentSpeaking) return;
+    if (!this.canDispatch() || this.announcements.flush()) return;
     const next = this.queue.shift();
     if (!next) return;
     try {
@@ -264,14 +275,16 @@ export class OpenAIRealtimeVoiceProvider implements VoiceProvider {
         });
         break;
       case "response.created":
-        this.agentSpeaking = true;
+        this.agentReply = event.response?.id ?? null;
         break;
       case "output_audio_buffer.started":
-        this.emitState("speaking");
+        if (event.response_id === this.agentReply) this.emitState("speaking");
         break;
       case "output_audio_buffer.stopped":
       case "output_audio_buffer.cleared":
-        this.agentSpeaking = false;
+        // Clearing the interrupted response can finish after we request its replacement.
+        if (event.response_id !== this.agentReply) break;
+        this.agentReply = undefined;
         this.emitState("listening");
         this.flush();
         break;

@@ -101,6 +101,26 @@ describe("ElevenLabs browser adapter", () => {
     expect(sdk.endSession).toHaveBeenCalledOnce();
   });
 
+  it("sends a medium warning at its deadline while the SDK reports speech and VAD", async () => {
+    const { provider, callbacks } = await connected();
+    callbacks.onModeChange?.({ mode: "speaking" });
+    const vad = setInterval(
+      () => callbacks.onVadScore?.({ vadScore: 0.9 }),
+      100,
+    );
+    const warning = provider.announce(urgent, "medium", "person-1");
+
+    await vi.advanceTimersByTimeAsync(2199);
+    expect(sdk.sendUserMessage).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await warning;
+    expect(sdk.sendUserMessage).toHaveBeenCalledExactlyOnceWith(
+      formatAnnouncement(urgent, "medium"),
+    );
+    clearInterval(vad);
+    await provider.end();
+  });
+
   it("keeps injected turns out of microphone transcripts and dispatches the aliased tool", async () => {
     const { provider, callbacks } = await connected();
     const line = formatAnnouncement(arrival, "high");

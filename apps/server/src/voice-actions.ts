@@ -24,7 +24,16 @@ export function createVoiceActions(
   {
     match = defaultMatcher,
     alertFriends,
-  }: { match?: typeof defaultMatcher; alertFriends?: () => void } = {},
+    onResult,
+  }: {
+    match?: typeof defaultMatcher;
+    alertFriends?: () => void;
+    onResult?: (
+      id: string,
+      actions: readonly VehicleAction[],
+      status: ActionStatus,
+    ) => void;
+  } = {},
 ) {
   const seenTurns = new Set<string>();
   const cooldowns = new Map<string, number>();
@@ -41,6 +50,7 @@ export function createVoiceActions(
         clearTimeout(timer);
         pendingVehicle.delete(id);
         if (status === "done") applyVehicle?.(actions);
+        onResult?.(id, actions, status);
         resolve(status);
       }
       const timer = setTimeout(() => finish("denied"), VEHICLE_TIMEOUT_MS);

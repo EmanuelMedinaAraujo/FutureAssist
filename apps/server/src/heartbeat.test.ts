@@ -39,13 +39,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function fixture() {
+function fixture(logTranscripts = false) {
   const app = Fastify();
   const safety = registerSafety(app, parseConfig({}), {
     dbPath: ":memory:",
     onIncident: (incident) => tracker.onIncident(incident),
   });
-  const tracker = createHeartbeatTracker(safety, () => undefined);
+  const tracker = createHeartbeatTracker(
+    safety,
+    logTranscripts ? undefined : () => undefined,
+  );
   const request = { query: { resume: randomUUID() } } as FastifyRequest;
   function connect() {
     const socket = new TestSocket();
@@ -221,6 +224,72 @@ it("starts a single escalation per trigger and delivers one deferred acknowledge
       [newId, "user_request"],
     ]);
   } finally {
+    await stop();
+  }
+});
+
+it("writes one-line playtest events and bounds and redacts transcript text", async () => {
+  const logged = vi.spyOn(console, "info").mockImplementation(() => undefined);
+  const marker = "playtest-test-secret";
+  vi.stubEnv("GEMINI_API_KEY", marker);
+  const { connect, stop } = fixture(true);
+  try {
+    const socket = connect();
+    socket.receive({ type: "voice.state", state: "listening" });
+    socket.receive({
+      type: "perception.frame",
+      landmarkDistance: 20,
+      cameraLuminance: 0.075,
+      detections: [],
+    });
+    socket.receive({
+      type: "voice.transcript",
+      role: "agent",
+      turnId: "offer",
+      text: `Do you want company?\n${marker} ${"long ".repeat(100)}`,
+    });
+    socket.receive({
+      type: "voice.transcript",
+      role: "user",
+      source: "microphone",
+      final: true,
+      turnId: "decline",
+      text: "No thanks, Mara.",
+    });
+    socket.receive({
+      type: "voice.state",
+      state: "ended",
+      reason: "offer_declined",
+    });
+
+    const lines = logged.mock.calls.map(([line]) => String(line));
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(
+          /session\.state .*from="GUARD_MODE" state="OFFERED"$/,
+        ),
+        expect.stringMatching(
+          /scene\.announce .*event="arrival_offer" urgency="low"$/,
+        ),
+        expect.stringMatching(
+          /voice\.transcript .*role="agent" text="Do you want company\? \[redacted\].*…"$/,
+        ),
+        expect.stringMatching(
+          /session\.offer_response .*response="declined" input="speech" text="No thanks, Mara\."$/,
+        ),
+        expect.stringMatching(
+          /session\.state .*from="OFFERED" state="ENDED_BY_USER"$/,
+        ),
+        expect.stringMatching(
+          /voice\.state .*state="ended" reason="offer_declined"$/,
+        ),
+      ]),
+    );
+    expect(
+      lines.every((line) => !line.includes(marker) && !line.includes("\n")),
+    ).toBe(true);
+  } finally {
+    vi.unstubAllEnvs();
     await stop();
   }
 });
