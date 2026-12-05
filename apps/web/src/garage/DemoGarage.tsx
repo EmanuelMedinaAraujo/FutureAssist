@@ -98,7 +98,7 @@ export function DemoGarage({ garage }: { garage: GarageControls }) {
         <button
           type="button"
           disabled={!isCompanionActive(player.sessionState)}
-          onClick={garage.simulateDrop}
+          onClick={() => send({ type: "simulation.drop" })}
         >
           Simulate phone dying
         </button>

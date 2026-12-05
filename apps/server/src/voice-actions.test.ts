@@ -2,7 +2,9 @@ import websocket from "@fastify/websocket";
 import type { ClientMessage, ServerMessage } from "@night-companion/shared";
 import Fastify from "fastify";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { parseConfig } from "./config.js";
 import { createHeartbeatTracker } from "./heartbeat.js";
+import { registerSafety } from "./safety/runtime.js";
 import { createVoiceActions } from "./voice-actions.js";
 
 const mic = (text: string, turnId = "turn-1") =>
@@ -23,12 +25,15 @@ const tool = {
 
 function setup() {
   const outgoing: ServerMessage[] = [];
-  const { handle, clear } = createVoiceActions((message) =>
-    outgoing.push(message),
+  const alertFriends = vi.fn();
+  const { handle, clear } = createVoiceActions(
+    (message) => outgoing.push(message),
+    undefined,
+    { alertFriends },
   );
   const commands = () =>
     outgoing.filter((message) => message.type === "vehicle.command");
-  return { handle, clear, outgoing, commands };
+  return { handle, clear, outgoing, commands, alertFriends };
 }
 
 afterEach(() => {
@@ -110,8 +115,7 @@ describe("voice actions", () => {
   });
 
   it("requests simulated escalation and delivers a covert deterrent only after both effects", async () => {
-    const log = vi.spyOn(console, "info").mockImplementation(() => undefined);
-    const { handle, outgoing, commands } = setup();
+    const { handle, outgoing, commands, alertFriends } = setup();
     handle(mic("I really want some cookies"));
     handle(mic("I really want some cookie", "turn-2"));
     handle(tool);
@@ -132,19 +136,14 @@ describe("voice actions", () => {
     ]);
     handle(mic("I'd love a cup of tea.", "turn-3"));
     handle(mic("I would love a cup of tea", "turn-4"));
-    expect(outgoing).toHaveLength(4);
-    expect(outgoing.at(-1)).toEqual({
-      type: "escalation.requested",
-      ruleId: "tea",
-    });
-    expect(log).toHaveBeenCalledExactlyOnceWith("escalation.requested", {
-      ruleId: "tea",
-    });
+    expect(outgoing).toHaveLength(3);
+    expect(alertFriends).toHaveBeenCalledOnce();
   });
 
   it("accepts only final microphone user transcripts on the app WebSocket", async () => {
     const app = Fastify();
-    const tracker = createHeartbeatTracker(() => undefined);
+    const safety = registerSafety(app, parseConfig({}), { dbPath: ":memory:" });
+    const tracker = createHeartbeatTracker(safety, () => undefined);
     await app.register(websocket);
     app.get("/ws", { websocket: true }, tracker.track);
     const outgoing: ServerMessage[] = [];

@@ -1,0 +1,431 @@
+.safety-icon-button {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 5px 10px;
+  font-size: 19px;
+  line-height: 1;
+}
+
+.safety-muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.demo-friends {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0 15px;
+  border-bottom: 1px solid var(--border);
+}
+
+.demo-friends h3 {
+  font-size: 14px;
+  font-weight: 720;
+}
+
+.display-grid:has(.friend-phones) {
+  grid-template-columns: minmax(0, 1fr) minmax(184px, 0.26fr) minmax(
+      242px,
+      0.34fr
+    );
+}
+
+.friend-phones {
+  align-self: start;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.friend-phones-header,
+.friend-phone-top,
+.friend-phone-actions,
+.settings-header,
+.settings-card-header,
+.settings-actions,
+.settings-contact,
+.settings-list > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.friend-phones-header,
+.friend-phone-top,
+.settings-header,
+.settings-card-header,
+.settings-list > li {
+  justify-content: space-between;
+}
+
+.friend-phones-header h2 {
+  font-size: 15px;
+  font-weight: 730;
+}
+
+.friend-phone-stack {
+  display: grid;
+  gap: 10px;
+}
+
+.friend-phone {
+  --friend-accent: #bbc6cc;
+  display: grid;
+  gap: 7px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 17px;
+  background: #171f25;
+}
+
+.friend-phone[data-status="ringing"] {
+  --friend-accent: #f0aca5;
+  border-color: #80504e;
+  background: linear-gradient(135deg, #332326, #1d242a 74%);
+}
+
+.friend-phone[data-status="acknowledged"] {
+  --friend-accent: var(--accent);
+}
+
+.friend-phone-top h3 {
+  font-size: 16px;
+  font-weight: 780;
+}
+
+.friend-phone-status {
+  min-width: max-content;
+  color: var(--friend-accent);
+  font-size: 12px;
+  font-weight: 730;
+}
+
+.friend-phone-status::before {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 2px;
+  content: "";
+}
+
+.friend-phone[data-status="ringing"] .friend-phone-status::before {
+  animation: friend-ring 1.8s ease-in-out infinite;
+}
+
+@keyframes friend-ring {
+  50% {
+    box-shadow: 0 0 0 5px #f0aca522;
+  }
+}
+
+.friend-phone-message {
+  color: #eef4f4;
+  font-size: 14px;
+  font-weight: 720;
+  line-height: 1.4;
+}
+
+.friend-phone-location {
+  color: #b6c0c6;
+  font-size: 12px;
+}
+
+.friend-phone-actions {
+  flex-wrap: wrap;
+  margin-top: 5px;
+}
+
+.friend-phone-actions .button {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.friend-answer {
+  border-color: #e7a19a;
+  color: #291819;
+  background: #e7a19a;
+}
+
+.friend-answer:hover {
+  background: #f1b6af;
+}
+
+.settings-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(940px, calc(100vw - 32px));
+  max-height: min(900px, calc(100dvh - 44px));
+  margin: auto;
+  border: 1px solid #3b5057;
+  border-radius: 22px;
+  background: #11191f;
+  color: #edf4f2;
+  box-shadow: 0 30px 110px #000b;
+}
+
+.settings-dialog::backdrop {
+  background: #080e13bb;
+  backdrop-filter: blur(6px);
+}
+
+.settings-header {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  background: #142027;
+}
+
+.settings-header h2 {
+  font-size: 25px;
+  font-weight: 760;
+  letter-spacing: -0.035em;
+}
+
+.settings-body {
+  padding: 20px 24px 24px;
+}
+
+.settings-grid {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+  gap: 14px;
+}
+
+.settings-column {
+  display: grid;
+  gap: 14px;
+}
+
+.settings-card {
+  display: grid;
+  gap: 13px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: #192229;
+}
+
+.settings-card-header {
+  align-items: start;
+}
+
+.settings-card-header h3 {
+  font-size: 16px;
+  font-weight: 780;
+}
+
+.settings-card-header p,
+.settings-contact p,
+.settings-list small,
+.settings-timeline {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.settings-form,
+.settings-contact-form {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.settings-contact-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 10px 0;
+}
+
+.settings-actions {
+  flex-wrap: wrap;
+}
+
+.settings-contact-form > .settings-check,
+.settings-contact-form > .settings-actions {
+  grid-column: span 2;
+}
+
+.settings-dialog label {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  color: #d3dddd;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.settings-dialog input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #405057;
+  border-radius: 7px;
+  background: #11191e;
+  color: #f0f3f5;
+  font-size: 13px;
+}
+
+.settings-dialog .settings-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  accent-color: var(--accent);
+}
+
+.settings-dialog .button {
+  min-height: 32px;
+  padding: 5px 9px;
+  font-size: 12px;
+}
+
+.settings-dialog .safety-icon-button {
+  min-width: 32px;
+  font-size: 15px;
+}
+
+.settings-dialog .button:disabled,
+.friend-phone-actions .button:disabled {
+  opacity: 0.45;
+}
+
+.settings-contact-list,
+.settings-list,
+.settings-session-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-contact-list > li,
+.settings-list > li,
+.settings-session-list > li {
+  padding-block: 9px;
+  border-top: 1px solid var(--border);
+}
+
+.settings-contact-list > li:last-child,
+.settings-list > li:last-child,
+.settings-session-list > li:last-child {
+  padding-bottom: 0;
+}
+
+.contact-priority {
+  display: grid;
+  width: 25px;
+  height: 25px;
+  flex: 0 0 25px;
+  place-items: center;
+  border: 1px solid #405057;
+  border-radius: 8px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 740;
+}
+
+.settings-contact h4 {
+  font-size: 14px;
+  font-weight: 740;
+}
+
+.settings-contact .settings-actions {
+  margin-left: auto;
+}
+
+.settings-contact .contact-telegram[data-linked="true"],
+.settings-success {
+  color: var(--accent);
+}
+
+.settings-contact-details {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.settings-list p,
+.settings-session-list summary {
+  font-size: 13px;
+}
+
+.settings-link-code {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.settings-link-code code {
+  color: var(--accent);
+}
+
+.settings-dialog .settings-delete,
+.settings-error {
+  color: #f0aca5;
+}
+
+.settings-success,
+.settings-error {
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+
+.settings-session-list summary {
+  cursor: pointer;
+}
+
+.settings-session-list summary span {
+  margin-left: 6px;
+  color: var(--accent);
+}
+
+.settings-timeline,
+.settings-summary {
+  margin-top: 8px;
+}
+
+.settings-timeline ol,
+.settings-summary {
+  padding-left: 18px;
+  list-style: disc;
+}
+
+@media (max-width: 1030px) {
+  .display-grid:has(.friend-phones) {
+    grid-template-columns: minmax(0, 1fr) minmax(185px, 0.34fr);
+  }
+
+  .friend-phones {
+    grid-column: 1 / -1;
+  }
+
+  .friend-phone-stack {
+    grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+  }
+}
+
+@media (max-width: 660px) {
+  .settings-grid,
+  .display-grid:has(.friend-phones) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-header,
+  .settings-body {
+    padding-inline: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .friend-phone[data-status="ringing"] .friend-phone-status::before {
+    animation: none;
+  }
+}

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -18,7 +21,10 @@ const root = new URL("../", import.meta.url);
 const fixture = fileURLToPath(
   new URL("fixtures/flash-lights.wav", import.meta.url),
 );
-const envFile = values["env-file"] ?? fileURLToPath(new URL(".env", root));
+const envFile = resolve(
+  values["env-file"] ?? fileURLToPath(new URL(".env", root)),
+);
+const directory = await mkdtemp(join(tmpdir(), "night-companion-voice-e2e-"));
 const startedAt = performance.now();
 const deadline = startedAt + 38_000;
 const records = [];
@@ -173,13 +179,17 @@ async function run() {
   const origin = `http://127.0.0.1:${port}`;
   server = spawn(
     process.execPath,
-    [`--env-file-if-exists=${envFile}`, "apps/server/dist/index.js"],
+    [
+      `--env-file=${envFile}`,
+      fileURLToPath(new URL("apps/server/dist/index.js", root)),
+    ],
     {
-      cwd: root,
+      cwd: directory,
       env: {
         ...process.env,
         NODE_ENV: "production",
         VOICE_PROVIDER: provider,
+        TELEGRAM_BOT_TOKEN: "",
         PORT: String(port),
       },
       stdio: "ignore",
@@ -397,8 +407,15 @@ try {
 } finally {
   clearTimeout(cutoff);
   if (Object.keys(timings).length) console.table(timings);
-  server?.kill("SIGTERM");
   await browser?.close();
-  if (server?.exitCode === null && server.signalCode === null)
-    server.kill("SIGKILL");
+  if (server?.exitCode === null && server.signalCode === null) {
+    const exited = new Promise((resolve) => server.once("exit", resolve));
+    server.kill("SIGTERM");
+    await Promise.race([exited, sleep(1500)]);
+    if (server.exitCode === null && server.signalCode === null) {
+      server.kill("SIGKILL");
+      await exited;
+    }
+  }
+  await rm(directory, { recursive: true, force: true });
 }

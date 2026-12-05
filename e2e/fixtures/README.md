@@ -11,3 +11,12 @@ From a worktree, use the existing env file for Gemini credentials. Add `--screen
 ```sh
 npx -y pnpm@10.34.9 e2e:companion --env-file /path/to/.env --screenshots
 ```
+
+## Escalation and loss of connection
+
+`tea-alert.wav` says “I'd love a cup of tea.” It uses Gemini `gemini-3.8-flash-tts` in Kore's voice, resampled to mono 16 kHz PCM16. It has one second of silence before the line and 22 seconds after it. The escalation test plays it once after the handover and verifies contact fallback and Mara's spoken acknowledgement. The drop test uses the same live handover and triggers **Simulate phone dying** in Demo controls.
+
+```sh
+npx -y pnpm@10.34.9 e2e:escalation --env-file /path/to/.env --screenshots
+npx -y pnpm@10.34.9 e2e:drop --env-file /path/to/.env
+```

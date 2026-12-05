@@ -25,8 +25,7 @@ export type VehicleServerMessage =
   | { type: "vehicle.command"; id: string; actions: readonly VehicleAction[] }
   | { type: "vehicle.tool_result"; id: string; status: ActionStatus }
   | { type: "voice.action_result"; action: VehicleAction; status: ActionStatus }
-  | { type: "voice.deterrent_triggered" }
-  | { type: "escalation.requested"; ruleId: string };
+  | { type: "voice.deterrent_triggered" };
 
 export function formatActionResult(
   action: VehicleAction,

@@ -218,6 +218,10 @@ export class GeminiLiveVoiceProvider implements VoiceProvider {
     this.settle();
   }
 
+  deliverSafetyNotice(text: string) {
+    return this.enqueueReply(text);
+  }
+
   confirmVehicleAction(action: VehicleAction, status: ActionStatus) {
     return this.enqueueReply(formatActionResult(action, status));
   }

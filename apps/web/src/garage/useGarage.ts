@@ -114,7 +114,6 @@ export function useGarage(
   return {
     player,
     session,
-    simulateDrop: simulateDrop.current,
     send: connection.send,
     update: (action: () => void) => {
       action();

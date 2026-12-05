@@ -121,7 +121,7 @@ The server sends the outcome after the browser reports that it rendered the simu
 
 For `contacts_alerted`, the `name` value is one non-whitespace first-name token from the demo profile. Preserve its case and keep it silent. The app emits an acknowledgement after a contact actually acknowledges. Intermediate retries and waiting periods stay in the app. The examples below show two inputs for each event form. The same bracket-only text is used whether the server matched the exact phrase or a near match.
 
-The demo emits `escalation.requested` to the browser and server log. The contacts acknowledgement and its spoken line are reserved for the escalation chain.
+The escalation chain emits the contact acknowledgement to the voice adapter. The dashboard’s friends’ phones panel shows simulated alerts and their acknowledgement status.
 
 | Demo situation | Exact event text | Expected reaction |
 | --- | --- | --- |

@@ -136,10 +136,16 @@ describe("companion session", () => {
       messages.filter((message) => message.type === "session.event"),
     ).toEqual([{ type: "session.event", event: "handover_to_phone" }]);
     tick(2000);
+    expect(safety.locationUpdate).toHaveBeenCalledOnce();
+    session.observe(
+      { ...parkedSignals, driverDoor: "open" },
+      { ...frame, position: { x: 1.8, z: 3 } },
+    );
+    tick(2000);
     expect(safety.locationUpdate).toHaveBeenCalledTimes(2);
     expect(safety.locationUpdate).toHaveBeenLastCalledWith(sessionId, {
       x: 1.8,
-      z: 4,
+      z: 3,
       label: "Garage · 20 m from elevator",
     });
     expect(session.end("safe_arrival")).toBe(true);
@@ -186,11 +192,12 @@ describe("companion session", () => {
     expect(state()).toBe("COMPANION_CAR");
     tick(25_000);
     tick(25_000);
+    session.escalate();
     expect(state()).toBe("ESCALATING");
     expect(safety.silenceUnanswered).toHaveBeenCalledExactlyOnceWith(
       session.snapshot().sessionId,
     );
-    expect(session.resolve()).toBe(true);
+    expect(session.resolve("contact_acknowledged")).toBe(true);
     expect(state()).toBe("RESOLVED");
   });
 
@@ -217,6 +224,7 @@ describe("companion session", () => {
     });
     voice("ended");
     tick(15_000);
+    session.escalate();
     voice("listening");
     expect(state()).toBe("ESCALATING");
     expect(safety.silenceUnanswered).not.toHaveBeenCalled();
@@ -236,6 +244,23 @@ describe("companion session", () => {
     session.end("user_request");
     voice("ended");
     expect(state()).toBe("ENDED_BY_USER");
+    expect(safety.connectionLost).not.toHaveBeenCalled();
+  });
+
+  it("hands over an accepted call while its escalation remains active", () => {
+    const { accept, openDoor, session, state, messages, safety } = setup();
+    accept();
+    const { sessionId } = session.snapshot();
+    session.alertFriends("code_phrase");
+    session.escalate();
+    openDoor();
+    openDoor();
+    expect(state()).toBe("ESCALATING");
+    expect(session.snapshot()).toMatchObject({ sessionId, onPhone: true });
+    expect(messages.filter(({ type }) => type === "session.event")).toEqual([
+      { type: "session.event", event: "handover_to_phone" },
+    ]);
+    expect(safety.sessionStarted).toHaveBeenCalledOnce();
     expect(safety.connectionLost).not.toHaveBeenCalled();
   });
 

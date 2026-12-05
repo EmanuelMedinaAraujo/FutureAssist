@@ -190,11 +190,16 @@ export function useVoice(
               );
             }
             break;
-          case "escalation.requested":
+          case "escalation.notice":
             if (call && !call.controller.signal.aborted) {
-              setToast("Demo escalation requested");
-              clearTimeout(toastTimer.current);
-              toastTimer.current = setTimeout(() => setToast(undefined), 4500);
+              const { notice } = message;
+              const text =
+                notice.type === "covert"
+                  ? notice.text
+                  : `[CONTACT_ACKNOWLEDGED] ${notice.text}`;
+              void call.provider
+                ?.deliverSafetyNotice(text)
+                .catch(() => undefined);
             }
             break;
         }

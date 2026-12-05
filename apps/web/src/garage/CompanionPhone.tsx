@@ -94,6 +94,9 @@ export function CompanionPhone({
   voice: VoiceControls;
 }) {
   const active = session?.onPhone && isCompanionActive(session.state);
+  const voiceOpen = voice.state === "listening" || voice.state === "speaking";
+  const followUp =
+    session?.state === "ESCALATING" || session?.state === "RESOLVED";
   const title = session?.onPhone ? "Mara" : "Companion phone";
   const status = session?.onPhone
     ? (phoneStatuses[session.state] ?? "Standby")
@@ -130,15 +133,17 @@ export function CompanionPhone({
               />
             )}
             <WalkMap player={player} />
-            {active && (
+            {(active || (followUp && voiceOpen)) && (
               <div className="phone-call-controls">
-                <button
-                  type="button"
-                  className="button primary-button phone-safe"
-                  onClick={() => void voice.close("safe_arrival")}
-                >
-                  I’m safe
-                </button>
+                {active && (
+                  <button
+                    type="button"
+                    className="button primary-button phone-safe"
+                    onClick={() => void voice.close("safe_arrival")}
+                  >
+                    I’m safe
+                  </button>
+                )}
                 <button
                   type="button"
                   className="button secondary-button"
