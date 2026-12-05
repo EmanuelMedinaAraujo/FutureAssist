@@ -9,7 +9,13 @@ const STATE_LABELS = {
   ended: "Call ended",
 };
 
-export function VoicePanel({ voice }: { voice: VoiceControls }) {
+export function VoicePanel({
+  voice,
+  offering,
+}: {
+  voice: VoiceControls;
+  offering?: boolean;
+}) {
   const live = voice.state === "listening" || voice.state === "speaking";
   const canStart = voice.state === "idle" || voice.state === "ended";
 
@@ -42,13 +48,15 @@ export function VoicePanel({ voice }: { voice: VoiceControls }) {
               >
                 {voice.muted ? "Unmute" : "Mute"}
               </button>
-              <button
-                type="button"
-                className="button secondary-button end-button"
-                onClick={() => void voice.close()}
-              >
-                End call
-              </button>
+              {!offering && (
+                <button
+                  type="button"
+                  className="button secondary-button end-button"
+                  onClick={() => void voice.close()}
+                >
+                  End call
+                </button>
+              )}
             </>
           )}
         </div>

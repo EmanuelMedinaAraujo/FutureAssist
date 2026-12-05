@@ -1,0 +1,82 @@
+import { z } from "zod";
+import { endReasons } from "./agent-config.js";
+import type { SessionEvent } from "./voice.js";
+
+export interface SafetyHooks {
+  sessionStarted(s: { sessionId: string; userName: string }): void;
+  sessionEnded(
+    sessionId: string,
+    reason: "safe_arrival" | "user_request",
+  ): void;
+  connectionLost(sessionId: string): void; // the safety service runs the 15 s reconnect grace
+  reconnected(sessionId: string): void;
+  silenceUnanswered(sessionId: string): void; // after 2 unanswered check-ins
+  alertFriends(
+    sessionId: string,
+    trigger: "code_phrase" | "explicit_request",
+  ): void;
+  locationUpdate(
+    sessionId: string,
+    loc: { x: number; z: number; label: string },
+  ): void;
+}
+
+export type SessionState =
+  | "DRIVING"
+  | "ARRIVED"
+  | "ASSESSING"
+  | "GUARD_MODE"
+  | "OFFERED"
+  | "COMPANION_CAR"
+  | "COMPANION_PHONE"
+  | "ENDED_SAFE"
+  | "ENDED_BY_USER"
+  | "DROPPED"
+  | "ESCALATING"
+  | "RESOLVED";
+
+export type EndReason = (typeof endReasons)[number];
+
+export interface GuardAssessment {
+  score: number;
+  threshold: number;
+  factors: { label: string; value: string; points: number; weight: number }[];
+}
+
+export interface SessionSnapshot {
+  sessionId: string;
+  state: SessionState;
+  guard?: GuardAssessment;
+  startedAt?: number;
+  endedAt?: number;
+  onPhone: boolean;
+}
+
+export function isCompanionActive(state: SessionState) {
+  return state === "COMPANION_CAR" || state === "COMPANION_PHONE";
+}
+
+const requestId = z.string().min(1).max(128);
+export const sessionInput = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("session.offer_response"),
+    accept: z.boolean(),
+  }),
+  z.object({
+    type: z.literal("session.end"),
+    reason: z.enum(endReasons),
+    id: requestId.optional(),
+  }),
+  z.object({
+    type: z.literal("session.contact_friend"),
+    name: z.string().min(1).max(128),
+    id: requestId,
+  }),
+]);
+
+export type SessionInput = z.infer<typeof sessionInput>;
+export type SessionOutput =
+  | ({ type: "session.state" } & SessionSnapshot)
+  | { type: "session.event"; event: SessionEvent }
+  | { type: "session.close_voice"; afterReply?: boolean }
+  | { type: "session.tool_result"; id: string; status: "requested" | "denied" };

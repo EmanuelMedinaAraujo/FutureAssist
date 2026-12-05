@@ -84,6 +84,13 @@ export function registerVoiceSession(
         );
         if (!response.ok) {
           void response.body?.cancel().catch(() => undefined);
+          if (response.status === 429) {
+            const retryAfter = response.headers.get("Retry-After");
+            if (retryAfter) reply.header("Retry-After", retryAfter);
+            return reply.code(429).send({
+              error: "Gemini Live is rate-limited. Try again shortly.",
+            });
+          }
           throw new Error("Token request failed");
         }
         const { name } = await response.json();

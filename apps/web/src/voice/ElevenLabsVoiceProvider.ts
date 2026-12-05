@@ -99,7 +99,7 @@ export class ElevenLabsVoiceProvider implements VoiceProvider {
             this.emitState("connecting");
         },
         onModeChange: ({ mode }) => {
-          if (!current()) return;
+          if (!current() || !this.conversation) return;
           this.emitState(mode);
           if (mode === "speaking") this.clearReplyTimer();
           else this.flush();

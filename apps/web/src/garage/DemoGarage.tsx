@@ -1,6 +1,7 @@
 import {
   type Direction,
   directions,
+  isCompanionActive,
   type VehicleSettings,
 } from "@night-companion/shared";
 import { useState } from "react";
@@ -27,12 +28,10 @@ export function DemoGarage({ garage }: { garage: GarageControls }) {
             aria-label="Timeline"
             value={free ? "free" : player.scenario.id}
             onChange={(e) =>
-              update(() =>
-                player.reset(
-                  e.target.value,
-                  e.target.value === "free" ? "free" : "scenario",
-                ),
-              )
+              update(() => {
+                if (e.target.value === "free") player.enterFreeWalk();
+                else player.reset(e.target.value, "scenario");
+              })
             }
           >
             {scenarios.map((x) => (
@@ -96,6 +95,13 @@ export function DemoGarage({ garage }: { garage: GarageControls }) {
             Preview lights &amp; horn
           </button>
         )}
+        <button
+          type="button"
+          disabled={!isCompanionActive(player.sessionState)}
+          onClick={garage.simulateDrop}
+        >
+          Simulate phone dying
+        </button>
         {player.latestEvent && (
           <p role="status" className="latest-event">
             {player.latestEvent}

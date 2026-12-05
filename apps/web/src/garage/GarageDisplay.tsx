@@ -18,6 +18,13 @@ export function GarageDisplay({
   const [top, setTop] = useState(false);
   const { player } = garage,
     { signals } = player;
+  const guard =
+    garage.session?.state === "GUARD_MODE" ||
+    garage.session?.state === "OFFERED";
+  const assessment = garage.session?.guard;
+  useEffect(() => {
+    if (guard) setTop(true);
+  }, [guard]);
   const landmark = Math.round(distance(player.world.lena, elevator));
   return (
     <section className="surround" aria-label="Garage surround view">
@@ -39,6 +46,24 @@ export function GarageDisplay({
           ))}
         </fieldset>
       </div>
+      {guard && assessment && (
+        <div className="guard-banner">
+          <div className="guard-header">
+            <h3>Guard mode</h3>
+            <span className="guard-score">
+              Dark &amp; alone · {assessment.score}/100
+            </span>
+          </div>
+          <dl className="guard-factors">
+            {assessment.factors.map(({ label, value, points, weight }) => (
+              <div key={label} title={`${points} of ${weight} points`}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
       <div
         ref={viewport}
         className="viewport"
@@ -104,7 +129,9 @@ export function GarageDisplay({
           {player.mode === "free"
             ? "Focus view · WASD"
             : player.playing
-              ? "Playing"
+              ? player.waitingForCompanion
+                ? "Waiting for your reply"
+                : "Playing"
               : player.time >= player.scenario.duration
                 ? "Complete"
                 : "Paused"}{" "}

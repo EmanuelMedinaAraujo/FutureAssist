@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { BootScreen } from "./BootScreen";
+import { CompanionPhone } from "./garage/CompanionPhone";
 import { DemoGarage } from "./garage/DemoGarage";
 import { GarageDisplay } from "./garage/GarageDisplay";
 import { useGarage } from "./garage/useGarage";
@@ -19,6 +20,7 @@ function Dashboard({ audio }: { audio: AudioContext | null }) {
       ? garage.player.surroundings()
       : { status: "unavailable" };
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const { session } = garage;
 
   useEffect(() => {
     function handleKey(event: KeyboardEvent) {
@@ -82,20 +84,69 @@ function Dashboard({ audio }: { audio: AudioContext | null }) {
           <div className="companion-panel">
             <p className="overline">Voice companion</p>
             <h2>Mara</h2>
-            <VoicePanel voice={voice} />
+            {session?.onPhone ? (
+              <div className="handover-card" role="status">
+                <strong>
+                  {session.state === "COMPANION_PHONE"
+                    ? "Mara is with you on your phone"
+                    : session.state === "DROPPED"
+                      ? "Phone connection lost"
+                      : session.state === "ENDED_SAFE"
+                        ? "Walk complete"
+                        : session.state === "ENDED_BY_USER"
+                          ? "Call ended"
+                          : "Safety follow-up"}
+                </strong>
+              </div>
+            ) : (
+              <>
+                {session?.state === "OFFERED" && (
+                  <div className="offer-controls">
+                    <p>Mara would like to keep you company.</p>
+                    <button
+                      type="button"
+                      className="button primary-button"
+                      onClick={() =>
+                        garage.send({
+                          type: "session.offer_response",
+                          accept: true,
+                        })
+                      }
+                    >
+                      Stay with me
+                    </button>
+                    <button
+                      type="button"
+                      className="button secondary-button"
+                      onClick={() =>
+                        garage.send({
+                          type: "session.offer_response",
+                          accept: false,
+                        })
+                      }
+                    >
+                      No thanks
+                    </button>
+                  </div>
+                )}
+                {session?.state === "COMPANION_CAR" && (
+                  <p className="handover-card">
+                    Open the driver door to continue on your phone.
+                  </p>
+                )}
+                <VoicePanel
+                  voice={voice}
+                  offering={session?.state === "OFFERED"}
+                />
+              </>
+            )}
           </div>
         </section>
-        <section className="phone-frame" aria-labelledby="phone-title">
-          <div className="phone-screen">
-            <div className="phone-camera" aria-hidden="true" />
-            <p className="phone-time">
-              {String(garage.player.signals.hour).padStart(2, "0")}:00
-            </p>
-            <h2 id="phone-title">Companion phone</h2>
-            <p className="phone-standby">Standby</p>
-            <div className="phone-home" aria-hidden="true" />
-          </div>
-        </section>
+        <CompanionPhone
+          player={garage.player}
+          session={session}
+          voice={voice}
+        />
       </main>
       <aside
         className="demo-drawer"

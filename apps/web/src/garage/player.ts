@@ -2,7 +2,9 @@ import {
   type Detection,
   type Direction,
   directions,
+  isCompanionActive,
   parkedSignals,
+  type SessionState,
   type SimulationInput,
   type SimulationOutput,
   type VehicleSignals,
@@ -33,6 +35,7 @@ export class GaragePlayer {
   scenario = start;
   mode: "scenario" | "free" = "scenario";
   playing = false;
+  sessionState: SessionState = "DRIVING";
   speed = 1;
   time = 0;
   signals: VehicleSignals = { ...parkedSignals };
@@ -57,6 +60,7 @@ export class GaragePlayer {
   reset(id = this.scenario.id, mode: "free" | "scenario" = this.mode) {
     this.scenario = scenarios.find((s) => s.id === id) ?? this.scenario;
     this.mode = mode;
+    this.sessionState = "DRIVING";
     this.clock = this.nextSample = this.time = this.cueIndex = this.serial = 0;
     this.playing = mode === "free";
     this.keys.clear();
@@ -74,6 +78,31 @@ export class GaragePlayer {
       this.cues();
     } else this.send({ type: "vehicle.set", patch: { interiorOccupancy: 0 } });
     this.sample();
+  }
+
+  enterFreeWalk() {
+    if (!isCompanionActive(this.sessionState)) {
+      this.reset(this.scenario.id, "free");
+      return;
+    }
+    this.mode = "free";
+    this.playing = true;
+    this.spawned = this.world.people.map((person) => ({ ...person, speed: 0 }));
+    if (this.sessionState === "COMPANION_CAR") {
+      this.send({
+        type: "vehicle.set",
+        patch: { driverDoor: "open", interiorOccupancy: 0 },
+      });
+    }
+  }
+
+  get waitingForCompanion() {
+    return (
+      this.mode === "scenario" &&
+      this.scenario.awaitCompanionAt !== undefined &&
+      this.time === this.scenario.awaitCompanionAt &&
+      !isCompanionActive(this.sessionState)
+    );
   }
 
   toggle() {
@@ -126,6 +155,10 @@ export class GaragePlayer {
 
   tick(dt: number) {
     if (!this.playing) return;
+    if (this.waitingForCompanion) {
+      if (this.sessionState === "ENDED_BY_USER") this.playing = false;
+      return;
+    }
     const delta = Math.min(dt, 0.25) * this.speed;
     this.clock += delta;
     this.time += delta;
@@ -141,6 +174,13 @@ export class GaragePlayer {
         lena.z = clamp(lena.z + dz * step, -16, 23);
       }
     } else {
+      const gate = this.scenario.awaitCompanionAt;
+      if (
+        gate !== undefined &&
+        !isCompanionActive(this.sessionState) &&
+        this.time - delta < gate
+      )
+        this.time = Math.min(this.time, gate);
       this.time = Math.min(this.time, this.scenario.duration);
       this.place();
       this.cues();
@@ -163,14 +203,22 @@ export class GaragePlayer {
 
   private sample() {
     this.nextSample = this.clock + 0.18;
-    const frame = this.source.sample(this.world, this.clock);
+    const frame = this.source.sample(this.world, this.clock, this.signals);
     this.detections = frame.detections;
     const key = JSON.stringify(frame);
     if (key !== this.lastFrame && this.send(frame)) this.lastFrame = key;
   }
 
   receive(message: SimulationOutput) {
-    if (message.type === "vehicle.signals") this.signals = message.signals;
+    if (message.type === "vehicle.signals") {
+      const { ambientLux, headlights } = this.signals;
+      this.signals = message.signals;
+      if (
+        ambientLux !== this.signals.ambientLux ||
+        headlights !== this.signals.headlights
+      )
+        this.sample();
+    }
     if (message.type === "scene.announce")
       this.latestEvent = `${message.urgency} · ${message.event.type.replaceAll("_", " ")}`;
     if (message.type === "session.drop") this.latestEvent = "Session dropped";

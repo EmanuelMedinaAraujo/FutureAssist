@@ -3,6 +3,7 @@ import {
   type Detection,
   directions,
   type PerceptionFrame,
+  type VehicleSignals,
 } from "@night-companion/shared";
 
 export type Point = { x: number; z: number };
@@ -20,7 +21,11 @@ export function relativeDirection(from: Point, heading: number, to: Point) {
 }
 
 export interface PerceptionSource {
-  sample(world: World, seconds: number): PerceptionFrame;
+  sample(
+    world: World,
+    seconds: number,
+    signals?: VehicleSignals,
+  ): PerceptionFrame;
 }
 
 type History = {
@@ -32,7 +37,11 @@ type History = {
 export class SimulatedPerception implements PerceptionSource {
   private history = new Map<string, History>();
 
-  sample(world: World, seconds: number): PerceptionFrame {
+  sample(
+    world: World,
+    seconds: number,
+    signals?: VehicleSignals,
+  ): PerceptionFrame {
     const detections: Detection[] = [];
     const visible = new Set<string>();
     for (const person of world.people) {
@@ -91,6 +100,14 @@ export class SimulatedPerception implements PerceptionSource {
       type: "perception.frame",
       detections,
       landmarkDistance: distance(world.lena, elevator),
+      position: { x: world.lena.x, z: world.lena.z },
+      // Approximate the cameras' exposure to ambient light, lamps and headlights.
+      cameraLuminance: signals
+        ? Math.min(
+            1,
+            (signals.ambientLux + (signals.headlights ? 36 : 0) + 4) / 160,
+          )
+        : undefined,
     };
   }
 }

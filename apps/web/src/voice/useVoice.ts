@@ -1,8 +1,13 @@
 import {
   type ActionStatus,
   type AnnounceEvent,
+  type EndReason,
   endReasons,
+  formatContext,
   formatCovertAction,
+  formatSession,
+  type SceneContext,
+  type SessionInput,
   type Urgency,
   type VehicleAction,
   type VehicleServerMessage,
@@ -14,7 +19,7 @@ import {
   type VoiceTranscriptMessage,
   vehicleActions,
 } from "@night-companion/shared";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { useConnection } from "../useConnection";
 
 const VEHICLE_LABELS = {
@@ -33,10 +38,11 @@ type ActiveCall = {
   controller: AbortController;
   provider?: VoiceProvider;
   state: VoiceState;
-  endReason?: (typeof endReasons)[number];
+  endReason?: EndReason | "offer_declined";
   endTimer?: ReturnType<typeof setTimeout>;
   vehicleResults: Map<string, ActionStatus | "pending">;
   vehicleTools: Map<string, (status: ActionStatus) => void>;
+  sessionTools: Map<string, (status: "requested" | "denied") => void>;
 };
 
 export function useVoice(
@@ -44,6 +50,7 @@ export function useVoice(
   getSurroundings?: () => unknown,
 ) {
   const active = useRef<ActiveCall>(null);
+  const sceneContext = useRef<SceneContext>(null);
   const [state, setState] = useState<VoiceState | "idle">("idle");
   const [muted, setMuted] = useState(false);
   const [turns, setTurns] = useState<VoiceTranscriptMessage[]>([]);
@@ -52,6 +59,47 @@ export function useVoice(
   const [toast, setToast] = useState<string>();
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  const completeCall = useCallback(
+    (call: ActiveCall, reason?: string) => {
+      if (active.current !== call) return;
+      active.current = null;
+      send({ type: "voice.state", state: "ended", reason });
+      setState("ended");
+      setMuted(false);
+      for (const finish of call.vehicleTools.values()) finish("denied");
+      for (const finish of call.sessionTools.values()) finish("denied");
+      clearTimeout(call.endTimer);
+    },
+    [send],
+  );
+
+  const closeTransport = useCallback(
+    async (call: ActiveCall, reason: string) => {
+      if (active.current !== call || call.controller.signal.aborted) return;
+      call.controller.abort();
+      try {
+        await call.provider?.end(reason);
+      } catch {
+        setError("Mara’s connection closed unexpectedly.");
+      } finally {
+        completeCall(call, reason);
+      }
+    },
+    [completeCall],
+  );
+
+  const closeAfterReply = useCallback(
+    (call: ActiveCall, reason: NonNullable<ActiveCall["endReason"]>) => {
+      if (active.current !== call || call.endReason) return;
+      call.endReason = reason;
+      call.endTimer = setTimeout(
+        () => void closeTransport(call, reason),
+        call.state === "speaking" ? 3500 : 1500,
+      );
+    },
+    [closeTransport],
+  );
+
   useEffect(
     () => () => {
       clearTimeout(toastTimer.current);
@@ -59,6 +107,7 @@ export function useVoice(
       active.current = null;
       call?.controller.abort();
       for (const finish of call?.vehicleTools.values() ?? []) finish("denied");
+      for (const finish of call?.sessionTools.values() ?? []) finish("denied");
       clearTimeout(call?.endTimer);
       void call?.provider?.end().catch(() => undefined);
     },
@@ -70,6 +119,33 @@ export function useVoice(
       subscribe((message) => {
         const call = active.current;
         switch (message.type) {
+          case "hello":
+            if (!message.resumed) sceneContext.current = null;
+            if (call) send({ type: "voice.state", state: call.state });
+            else if (message.resumed)
+              send({ type: "voice.state", state: "ended" });
+            break;
+          case "scene.context":
+            sceneContext.current = message.context;
+            if (call?.state === "listening" || call?.state === "speaking")
+              call.provider?.injectContext(formatContext(message.context));
+            break;
+          case "scene.announce":
+            void call?.provider
+              ?.announce(message.event, message.urgency)
+              .catch(() => undefined);
+            break;
+          case "session.event":
+            call?.provider?.injectContext(formatSession(message.event));
+            break;
+          case "session.close_voice":
+            if (call && message.afterReply)
+              closeAfterReply(call, "offer_declined");
+            else if (call) void closeTransport(call, "session_closed");
+            break;
+          case "session.tool_result":
+            call?.sessionTools.get(message.id)?.(message.status);
+            break;
           case "vehicle.command": {
             if (!call || call.controller.signal.aborted) {
               send({
@@ -123,7 +199,7 @@ export function useVoice(
             break;
         }
       }),
-    [send, subscribe],
+    [send, subscribe, closeTransport, closeAfterReply],
   );
 
   useEffect(() => {
@@ -139,18 +215,20 @@ export function useVoice(
 
   function updateState(call: ActiveCall, next: VoiceState, reason?: string) {
     if (active.current !== call) return;
+    if (next === "ended") {
+      completeCall(call, reason);
+      return;
+    }
     if (call.state !== next || next === "connecting") {
+      const wasConnecting = call.state === "connecting";
       call.state = next;
+      if (next === "listening" && wasConnecting && sceneContext.current)
+        call.provider?.injectContext(formatContext(sceneContext.current));
       send({ type: "voice.state", state: next, reason });
       setState(next);
     }
-    if (next === "ended") {
-      active.current = null;
-      for (const finish of call.vehicleTools.values()) finish("denied");
-      clearTimeout(call.endTimer);
-    } else if (next === "listening" && call.endReason) {
-      void close(call.endReason);
-    }
+    if (next === "listening" && call.endReason)
+      void closeTransport(call, call.endReason);
   }
 
   function record(event: VoiceTranscriptMessage) {
@@ -202,7 +280,6 @@ export function useVoice(
   async function handleTool(
     call: ActiveCall,
     { name, args, id }: VoiceToolCall,
-    contacts: string,
   ) {
     if (active.current !== call) return JSON.stringify({ status: "denied" });
     if (name === "vehicle_action") {
@@ -224,35 +301,30 @@ export function useVoice(
       const reason = endReasons.find((value) => value === args.reason);
       if (!reason || Object.keys(args).length !== 1)
         return JSON.stringify({ status: "denied" });
-      if (!call.endReason) {
-        call.endReason = reason;
-        // Allow the farewell to play before closing the SDK session.
-        call.endTimer = setTimeout(
-          () => {
-            if (active.current === call) void close(reason);
-          },
-          call.state === "speaking" ? 3500 : 1500,
-        );
-      }
-      return JSON.stringify({ status: "requested", reason });
+      const status = await requestSessionTool(call, {
+        type: "session.end",
+        id,
+        reason,
+      });
+      // The server records the intentional end now. Let the farewell finish.
+      if (status === "requested") closeAfterReply(call, reason);
+      return JSON.stringify({ status, reason });
     }
     if (name === "contact_friend") {
       const requested = args.name;
-      const contact =
-        typeof requested === "string" && Object.keys(args).length === 1
-          ? contacts
-              .split(",")
-              .map((value) => value.trim())
-              .find(
-                (value) =>
-                  value.toLowerCase() === requested.trim().toLowerCase(),
-              )
-          : undefined;
-      if (!contact) return JSON.stringify({ status: "denied" });
-      setToast(`Contact requested for ${contact}`);
-      clearTimeout(toastTimer.current);
-      toastTimer.current = setTimeout(() => setToast(undefined), 4500);
-      return JSON.stringify({ status: "requested" });
+      if (typeof requested !== "string" || Object.keys(args).length !== 1)
+        return JSON.stringify({ status: "denied" });
+      const status = await requestSessionTool(call, {
+        type: "session.contact_friend",
+        id,
+        name: requested,
+      });
+      if (status === "requested") {
+        setToast(`Contact requested for ${requested}`);
+        clearTimeout(toastTimer.current);
+        toastTimer.current = setTimeout(() => setToast(undefined), 4500);
+      }
+      return JSON.stringify({ status });
     }
     if (Object.keys(args).length) return JSON.stringify({ status: "denied" });
     if (getSurroundings) return JSON.stringify(getSurroundings());
@@ -268,18 +340,38 @@ export function useVoice(
     });
   }
 
-  async function start() {
+  function requestSessionTool(
+    call: ActiveCall,
+    message: Extract<
+      SessionInput,
+      { type: "session.end" | "session.contact_friend" }
+    > & { id: string },
+  ) {
+    return new Promise<"requested" | "denied">((resolve) => {
+      function finish(status: "requested" | "denied") {
+        clearTimeout(timer);
+        call.sessionTools.delete(message.id);
+        resolve(status);
+      }
+      const timer = setTimeout(() => finish("denied"), 2000);
+      call.sessionTools.set(message.id, finish);
+      if (!send(message)) finish("denied");
+    });
+  }
+
+  async function start(resume = false) {
     if (active.current) return;
     const call: ActiveCall = {
       controller: new AbortController(),
       state: "connecting",
       vehicleResults: new Map(),
       vehicleTools: new Map(),
+      sessionTools: new Map(),
     };
     active.current = call;
     setError(undefined);
     setMuted(false);
-    setTurns([]);
+    if (!resume) setTurns([]);
     setEffects([]);
     setToast(undefined);
     clearTimeout(toastTimer.current);
@@ -319,8 +411,7 @@ export function useVoice(
       await provider.connect({
         credentials,
         onEvent: (event) => onEvent(call, event),
-        handleTool: (tool) =>
-          handleTool(call, tool, credentials.dynamicVariables.contacts),
+        handleTool: (tool) => handleTool(call, tool),
       });
     } catch (problem) {
       if (
@@ -336,20 +427,6 @@ export function useVoice(
             : "Could not start Mara’s session.",
       );
       updateState(call, "ended", "connection_error");
-    }
-  }
-
-  async function close(reason = "user_request") {
-    const call = active.current;
-    if (!call) return;
-    call.controller.abort();
-    try {
-      await call.provider?.end(reason);
-    } catch {
-      setError("Mara’s connection closed unexpectedly.");
-    } finally {
-      updateState(call, "ended", reason);
-      setMuted(false);
     }
   }
 
@@ -371,7 +448,14 @@ export function useVoice(
     ),
     toast,
     start,
-    close,
+    close(reason: EndReason = "user_request") {
+      send({ type: "session.end", reason });
+      if (active.current) return closeTransport(active.current, reason);
+    },
+    drop() {
+      if (active.current)
+        return closeTransport(active.current, "transport_lost");
+    },
     toggleMute,
     injectContext(text: string) {
       active.current?.provider?.injectContext(text);

@@ -4,6 +4,7 @@ import type {
   VehicleAction,
   VoiceToolName,
 } from "./agent-config.js";
+import type { SessionState } from "./session.js";
 import type { ActionStatus } from "./vehicle.js";
 
 export type VoiceProviderName = "elevenlabs" | "openai" | "gemini";
@@ -20,19 +21,7 @@ export type Direction =
   | "ahead";
 
 export interface SceneContext {
-  session_state?:
-    | "DRIVING"
-    | "ARRIVED"
-    | "ASSESSING"
-    | "GUARD_MODE"
-    | "OFFERED"
-    | "COMPANION_CAR"
-    | "COMPANION_PHONE"
-    | "ENDED_SAFE"
-    | "DROPPED"
-    | "ESCALATING"
-    | "RESOLVED"
-    | null;
+  session_state?: SessionState | null;
   lighting?: string | null;
   person_count?: number | null;
   landmark?: string | null;

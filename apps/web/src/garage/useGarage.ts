@@ -1,4 +1,4 @@
-import { formatContext, type SceneContext } from "@night-companion/shared";
+import type { SessionSnapshot } from "@night-companion/shared";
 import { useEffect, useRef, useState } from "react";
 import type { useConnection } from "../useConnection";
 import type { VoiceControls } from "../voice/useVoice";
@@ -33,23 +33,41 @@ export function useGarage(
   audio: AudioContext | null,
 ) {
   const [player] = useState(() => new GaragePlayer(connection.send));
+  const [session, setSession] = useState<SessionSnapshot>();
+  const startedOffer = useRef<string>(null);
   const [, refresh] = useState(0);
   const api = useRef(voice);
   api.current = voice;
-  const context = useRef<SceneContext>(null);
-  const live = voice.state === "listening" || voice.state === "speaking";
-  const { subscribe } = connection;
+  const { disconnect, subscribe } = connection;
+  const connectionApi = useRef(disconnect);
+  connectionApi.current = disconnect;
+  const simulateDrop = useRef(() => {
+    connectionApi.current();
+    void api.current.drop();
+  });
+  const sessionId = session?.sessionId;
+  const stage = session?.state;
+
   useEffect(() => {
-    if (live && context.current)
-      api.current.injectContext(formatContext(context.current));
-  }, [live]);
+    if (
+      stage !== "GUARD_MODE" ||
+      !sessionId ||
+      startedOffer.current === sessionId
+    )
+      return;
+    startedOffer.current = sessionId;
+    void api.current.start();
+  }, [sessionId, stage]);
+
   useEffect(
     () =>
       subscribe((message) => {
-        if (message.type === "hello") {
-          player.reset();
-          context.current = null;
+        if (message.type === "hello" && !message.resumed) player.reset();
+        if (message.type === "session.state") {
+          player.sessionState = message.state;
+          setSession(message);
         }
+        if (message.type === "session.drop") simulateDrop.current();
         if (
           message.type === "scene.context" ||
           message.type === "scene.announce" ||
@@ -63,17 +81,6 @@ export function useGarage(
           )
             soundHorn(audio);
           player.receive(message);
-          const call = api.current;
-          if (message.type === "scene.context")
-            context.current = message.context;
-          if (call.state === "listening" || call.state === "speaking") {
-            if (message.type === "scene.context")
-              call.injectContext(formatContext(message.context));
-            if (message.type === "scene.announce")
-              void call
-                .announce(message.event, message.urgency)
-                .catch(() => undefined);
-          }
         }
         refresh((n) => n + 1);
       }),
@@ -106,6 +113,8 @@ export function useGarage(
   }, [player]);
   return {
     player,
+    session,
+    simulateDrop: simulateDrop.current,
     send: connection.send,
     update: (action: () => void) => {
       action();

@@ -171,6 +171,7 @@ describe("voice actions", () => {
       await vi.waitFor(() => {
         expect(outgoing.map(({ type }) => type)).toEqual([
           "hello",
+          "session.state",
           "error",
           "error",
           "error",

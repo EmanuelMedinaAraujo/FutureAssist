@@ -1,13 +1,44 @@
 {
   "id": "S5",
   "title": "Call drop",
-  "duration": 12,
-  "lena": [[0, 1.8, 5], [12, 1.8, -4]],
-  "car": [[0, -0.5, 5]],
+  "duration": 9.5,
+  "awaitCompanionAt": 4.4,
+  "lena": [
+    [0, -0.87, 10],
+    [3, -0.87, 5],
+    [4.8, -0.87, 5],
+    [5.3, 1.8, 5],
+    [9.5, 1.8, -3.4]
+  ],
+  "car": [[0, -0.5, 10], [3, -0.5, 5]],
   "people": [],
   "cues": [
     {
       "at": 0,
+      "type": "vehicle.set",
+      "patch": {
+        "gear": "D",
+        "ignition": true,
+        "headlights": true
+      }
+    },
+    {
+      "at": 3,
+      "type": "vehicle.set",
+      "patch": {
+        "gear": "P"
+      }
+    },
+    {
+      "at": 4,
+      "type": "vehicle.set",
+      "patch": {
+        "ignition": false,
+        "headlights": false
+      }
+    },
+    {
+      "at": 4.8,
       "type": "vehicle.set",
       "patch": {
         "driverDoor": "open",
@@ -15,14 +46,14 @@
       }
     },
     {
-      "at": 1.5,
+      "at": 5.8,
       "type": "vehicle.set",
       "patch": {
         "driverDoor": "closed"
       }
     },
     {
-      "at": 6,
+      "at": 9.5,
       "type": "simulation.drop"
     }
   ]

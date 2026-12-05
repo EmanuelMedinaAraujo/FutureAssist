@@ -2,7 +2,7 @@ import { loadEnvFile } from "node:process";
 import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
 import fastifyWebsocket from "@fastify/websocket";
-import type { PreflightCheck } from "@night-companion/shared";
+import type { PreflightCheck, SafetyHooks } from "@night-companion/shared";
 import Fastify from "fastify";
 import { ConfigError, parseConfig } from "./config.js";
 import {
@@ -15,7 +15,7 @@ import { createHeartbeatTracker } from "./heartbeat.js";
 import { createPreflight } from "./preflight.js";
 import { registerVoiceSession } from "./voice-session.js";
 
-async function start() {
+export async function start(safety?: SafetyHooks) {
   try {
     loadEnvFile(new URL("../../../.env", import.meta.url));
   } catch (error) {
@@ -68,7 +68,7 @@ async function start() {
   registerVoiceSession(app, config, readiness);
   await app.register(fastifyWebsocket, { options: { maxPayload: 32_768 } });
 
-  const heartbeats = createHeartbeatTracker();
+  const heartbeats = createHeartbeatTracker(undefined, safety);
   app.addHook("onClose", () => heartbeats.stop());
   app.get("/api/health", () => ({ ok: true }));
   app.get("/api/preflight", async (_request, reply) => {
@@ -115,15 +115,16 @@ async function start() {
   process.once("SIGTERM", () => void app.close());
 }
 
-start().catch((error: unknown) => {
-  if (error instanceof ConfigError) console.error(error.message);
-  else if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") {
-    console.error(
-      "The configured port is in use. Stop the other service or set a different PORT.",
-    );
-  } else
-    console.error(
-      "Night Companion could not start. Check the build and server configuration.",
-    );
-  process.exitCode = 1;
-});
+if (import.meta.main)
+  start().catch((error: unknown) => {
+    if (error instanceof ConfigError) console.error(error.message);
+    else if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") {
+      console.error(
+        "The configured port is in use. Stop the other service or set a different PORT.",
+      );
+    } else
+      console.error(
+        "Night Companion could not start. Check the build and server configuration.",
+      );
+    process.exitCode = 1;
+  });

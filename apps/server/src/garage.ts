@@ -3,13 +3,20 @@ import {
   type PerceptionFrame,
   parkedSignals,
   type SceneContext,
+  type SessionState,
   type SimulationInput,
   type SimulationOutput,
   type VehicleAction,
+  type VehicleSignals,
 } from "@night-companion/shared";
 
-/** One simulated vehicle per dashboard socket, just like its voice session. */
-export function createGarage(send: (message: SimulationOutput) => void) {
+export function createGarage(
+  send: (message: SimulationOutput) => void,
+  companion?: {
+    observe: (signals: VehicleSignals, frame?: PerceptionFrame) => void;
+    state: () => SessionState;
+  },
+) {
   let signals = { ...parkedSignals };
   let frame: PerceptionFrame | undefined;
   let previousContext = "";
@@ -17,8 +24,6 @@ export function createGarage(send: (message: SimulationOutput) => void) {
     string,
     { urgency: "medium" | "high"; movedAway: boolean }
   >();
-  let drove = false;
-  let offered = false;
   let reached = false;
   let flashTimer: ReturnType<typeof setTimeout>;
   let hornTimer: ReturnType<typeof setTimeout>;
@@ -26,47 +31,26 @@ export function createGarage(send: (message: SimulationOutput) => void) {
   const publish = () =>
     send({ type: "vehicle.signals", signals: { ...signals } });
 
-  function updateContext() {
+  function publishContext(force = false) {
     if (!frame) return;
-    const dark = signals.ambientLux < 25;
-    const quiet =
-      signals.exteriorPersonCount === 0 && signals.interiorOccupancy === 1;
-    const isolated =
-      signals.location !== "street" || signals.hour >= 20 || signals.hour < 6;
-    const arrival =
-      drove &&
-      signals.gear === "P" &&
-      !signals.ignition &&
-      dark &&
-      quiet &&
-      isolated;
     const context: SceneContext = {
-      session_state:
-        signals.gear !== "P"
-          ? "DRIVING"
-          : arrival
-            ? "GUARD_MODE"
-            : signals.interiorOccupancy > 0
-              ? "ARRIVED"
-              : undefined,
-      lighting: dark ? "dark" : "lit",
+      session_state: companion?.state(),
+      lighting: signals.ambientLux < 25 ? "dark" : "lit",
       person_count: signals.exteriorPersonCount,
       landmark: "elevator",
       landmark_distance_m: Math.round(frame.landmarkDistance),
     };
     const key = JSON.stringify(context);
-    if (key !== previousContext) {
+    if (force || key !== previousContext) {
       previousContext = key;
       send({ type: "scene.context", context });
     }
-    if (arrival && !offered) {
-      offered = true;
-      send({
-        type: "scene.announce",
-        urgency: "low",
-        event: { type: "arrival_offer" },
-      });
-    }
+  }
+
+  function updateContext() {
+    companion?.observe(signals, frame);
+    publishContext();
+    if (!frame) return;
     if (!reached && frame.landmarkDistance <= 1) {
       reached = true;
       send({
@@ -150,14 +134,21 @@ export function createGarage(send: (message: SimulationOutput) => void) {
         frame = undefined;
         previousContext = "";
         level = new Map();
-        drove = offered = reached = false;
+        reached = false;
         publish();
         break;
       case "vehicle.set":
-        Object.assign(signals, message.patch);
-        drove ||= signals.gear !== "P";
-        publish();
-        updateContext();
+        {
+          const { ambientLux, headlights } = signals;
+          Object.assign(signals, message.patch);
+          const lightChanged =
+            ambientLux !== signals.ambientLux ||
+            headlights !== signals.headlights;
+          publish();
+          if (lightChanged && frame?.cameraLuminance !== undefined)
+            companion?.observe(signals, undefined);
+          else updateContext();
+        }
         break;
       case "perception.frame": {
         frame = message;
@@ -179,5 +170,5 @@ export function createGarage(send: (message: SimulationOutput) => void) {
         break;
     }
   }
-  return { apply, dispose, handle };
+  return { apply, dispose, handle, publish, publishContext };
 }

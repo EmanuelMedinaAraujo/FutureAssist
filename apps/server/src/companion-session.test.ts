@@ -1,0 +1,290 @@
+import {
+  type PerceptionFrame,
+  parkedSignals,
+  type SafetyHooks,
+  type ServerMessage,
+} from "@night-companion/shared";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createCompanionSession, offerResponse } from "./companion-session.js";
+import { assessArrival } from "./guard-assessment.js";
+
+const frame: PerceptionFrame = {
+  type: "perception.frame",
+  detections: [],
+  landmarkDistance: 20,
+  cameraLuminance: 0.075,
+  position: { x: 1.8, z: 4 },
+};
+
+function setup() {
+  vi.useFakeTimers();
+  const messages: ServerMessage[] = [];
+  const safety = {
+    sessionStarted: vi.fn(),
+    sessionEnded: vi.fn(),
+    connectionLost: vi.fn(),
+    reconnected: vi.fn(),
+    silenceUnanswered: vi.fn(),
+    alertFriends: vi.fn(),
+    locationUpdate: vi.fn(),
+  } satisfies SafetyHooks;
+  const session = createCompanionSession({
+    safety,
+    send: (message) => messages.push(message),
+    onTransition: () => undefined,
+  });
+  const state = () => session.snapshot().state;
+  const states = () =>
+    messages.flatMap((message) =>
+      message.type === "session.state" ? [message.state] : [],
+    );
+  const announce = () =>
+    messages.flatMap((message) =>
+      message.type === "scene.announce" ? [message.event] : [],
+    );
+  const voice = (state: "listening" | "ended") =>
+    session.voice({ type: "voice.state", state });
+  const tick = (ms: number) => {
+    vi.advanceTimersByTime(ms);
+    session.tick();
+  };
+  session.socket(true);
+  session.observe({ ...parkedSignals, gear: "D", ignition: true }, frame);
+  function park() {
+    session.observe({ ...parkedSignals, ignition: true }, frame);
+    session.observe(parkedSignals, frame);
+  }
+  function accept() {
+    park();
+    voice("listening");
+    session.transcript("1", "Yes please, stay with me.");
+  }
+  function openDoor() {
+    session.observe(
+      { ...parkedSignals, driverDoor: "open", interiorOccupancy: 0 },
+      frame,
+    );
+  }
+  return {
+    session,
+    state,
+    states,
+    safety,
+    messages,
+    voice,
+    park,
+    accept,
+    openDoor,
+    announce,
+    tick,
+  };
+}
+
+afterEach(() => vi.useRealTimers());
+
+describe("dark and alone assessment", () => {
+  it("explains all contributions and gives camera luminance independent weight", () => {
+    const dark = assessArrival(parkedSignals, 0.075);
+    expect(dark.factors.map(({ points }) => points)).toEqual([
+      22, 17, 15, 15, 10, 15,
+    ]);
+    expect(dark.score).toBe(94);
+    expect(assessArrival(parkedSignals, 0.8).score).toBe(77);
+    expect(
+      assessArrival({ ...parkedSignals, ambientLux: 60 }, 0.075).score,
+    ).toBeLessThan(dark.threshold);
+    expect(
+      assessArrival({ ...parkedSignals, interiorOccupancy: 0 }, 0.075).score,
+    ).toBeLessThan(dark.score);
+  });
+});
+
+describe("companion session", () => {
+  it("assesses once parked, waits for the voice transport, records an accepted walk, hands over, and ends safely", () => {
+    const {
+      session,
+      state,
+      states,
+      safety,
+      announce,
+      voice,
+      park,
+      openDoor,
+      messages,
+      tick,
+    } = setup();
+    park();
+    expect(states()).toEqual(["ARRIVED", "ASSESSING", "GUARD_MODE"]);
+    expect(announce()).toEqual([]);
+    voice("listening");
+    voice("listening");
+    expect(state()).toBe("OFFERED");
+    expect(announce()).toEqual([{ type: "arrival_offer" }]);
+    session.transcript("0", "Yes, I can see the door.");
+    expect(state()).toBe("OFFERED");
+    session.transcript("1", "Yes please, stay with me.");
+    expect(state()).toBe("COMPANION_CAR");
+    const { sessionId } = session.snapshot();
+    expect(safety.sessionStarted).toHaveBeenCalledExactlyOnceWith({
+      sessionId,
+      userName: "Lena",
+    });
+    openDoor();
+    openDoor();
+    expect(state()).toBe("COMPANION_PHONE");
+    expect(
+      messages.filter((message) => message.type === "session.event"),
+    ).toEqual([{ type: "session.event", event: "handover_to_phone" }]);
+    tick(2000);
+    expect(safety.locationUpdate).toHaveBeenCalledTimes(2);
+    expect(safety.locationUpdate).toHaveBeenLastCalledWith(sessionId, {
+      x: 1.8,
+      z: 4,
+      label: "Garage · 20 m from elevator",
+    });
+    expect(session.end("safe_arrival")).toBe(true);
+    voice("ended");
+    expect(state()).toBe("ENDED_SAFE");
+    expect(safety.sessionEnded).toHaveBeenCalledExactlyOnceWith(
+      sessionId,
+      "safe_arrival",
+    );
+    expect(safety.connectionLost).not.toHaveBeenCalled();
+  });
+
+  it("stays in assessment while bright, then accepts a fresh perception frame", () => {
+    const { session, state, safety } = setup();
+    session.observe(
+      { ...parkedSignals, ambientLux: 200 },
+      { ...frame, cameraLuminance: 0.8 },
+    );
+    expect(state()).toBe("ASSESSING");
+    session.observe(parkedSignals, frame);
+    expect(state()).toBe("GUARD_MODE");
+    session.respond(false);
+    expect(state()).toBe("ENDED_BY_USER");
+    expect(safety.sessionStarted).not.toHaveBeenCalled();
+    expect(safety.sessionEnded).not.toHaveBeenCalled();
+  });
+
+  it("deduplicates turns, restarts silence on a real reply and waits an interval for each answer", () => {
+    const { accept, session, state, announce, safety, tick } = setup();
+    accept();
+    tick(24_999);
+    expect(announce()).toHaveLength(1);
+    tick(1);
+    expect(announce().at(-1)).toEqual({ type: "silence_check_in", attempt: 1 });
+    session.transcript("reply", "I'm here.");
+    tick(25_000);
+    session.transcript("reply", "I'm here.");
+    tick(25_000);
+    expect(announce().slice(1)).toEqual([
+      { type: "silence_check_in", attempt: 1 },
+      { type: "silence_check_in", attempt: 1 },
+      { type: "silence_check_in", attempt: 2 },
+    ]);
+    expect(state()).toBe("COMPANION_CAR");
+    tick(25_000);
+    tick(25_000);
+    expect(state()).toBe("ESCALATING");
+    expect(safety.silenceUnanswered).toHaveBeenCalledExactlyOnceWith(
+      session.snapshot().sessionId,
+    );
+    expect(session.resolve()).toBe(true);
+    expect(state()).toBe("RESOLVED");
+  });
+
+  it("keeps the same ID across socket and voice loss, and escalates after the reconnect window expires", () => {
+    const { accept, openDoor, session, state, messages, safety, voice, tick } =
+      setup();
+    accept();
+    openDoor();
+    const { sessionId } = session.snapshot();
+    session.socket(false);
+    voice("ended");
+    expect(state()).toBe("DROPPED");
+    tick(10_000);
+    session.socket(true);
+    expect(state()).toBe("DROPPED");
+    voice("listening");
+    expect(state()).toBe("COMPANION_PHONE");
+    expect(session.snapshot().sessionId).toBe(sessionId);
+    expect(safety.connectionLost).toHaveBeenCalledExactlyOnceWith(sessionId);
+    expect(safety.reconnected).toHaveBeenCalledExactlyOnceWith(sessionId);
+    expect(messages).toContainEqual({
+      type: "session.event",
+      event: "reconnected",
+    });
+    voice("ended");
+    tick(15_000);
+    voice("listening");
+    expect(state()).toBe("ESCALATING");
+    expect(safety.silenceUnanswered).not.toHaveBeenCalled();
+    expect(safety.reconnected).toHaveBeenCalledTimes(1);
+  });
+
+  it("routes both alert triggers and records an explicit hangup before voice teardown", () => {
+    const { accept, session, state, safety, voice } = setup();
+    accept();
+    const { sessionId } = session.snapshot();
+    session.alertFriends("code_phrase");
+    session.alertFriends("explicit_request");
+    expect(safety.alertFriends.mock.calls).toEqual([
+      [sessionId, "code_phrase"],
+      [sessionId, "explicit_request"],
+    ]);
+    session.end("user_request");
+    voice("ended");
+    expect(state()).toBe("ENDED_BY_USER");
+    expect(safety.connectionLost).not.toHaveBeenCalled();
+  });
+
+  it("denies a landmark-only tool request and allows one paired with a final microphone confirmation", async () => {
+    const { accept, openDoor, session, state, safety, tick } = setup();
+    accept();
+    openDoor();
+    const unrelated = session.endFromTool("safe_arrival");
+    tick(1200);
+    expect(await unrelated).toBe(false);
+    expect(state()).toBe("COMPANION_PHONE");
+
+    session.transcript(
+      "2",
+      "Oh, sure, I'm at the elevator, thanks. I'm still halfway down the ramp.",
+    );
+    const sarcastic = session.endFromTool("safe_arrival");
+    tick(1200);
+    expect(await sarcastic).toBe(false);
+
+    const early = session.endFromTool("safe_arrival");
+    session.transcript("3", "I'm at the elevator, thanks!");
+    expect(await early).toBe(true);
+    expect(state()).toBe("ENDED_SAFE");
+    expect(safety.sessionEnded).toHaveBeenCalledTimes(1);
+  });
+
+  it("matches simple acceptance and decline without acting on qualified or unrelated replies", () => {
+    for (const text of [
+      "Yeah, please",
+      "Mara, please stay with me",
+      "Yes please, stay with me",
+    ]) {
+      expect(offerResponse(text)).toBe(true);
+    }
+    for (const text of [
+      "No thanks",
+      "I'm fine, thank you",
+      "Please don't stay",
+    ]) {
+      expect(offerResponse(text)).toBe(false);
+    }
+    for (const text of [
+      "Yes, if you're free",
+      "Yes but don't stay",
+      "No, I mean what time is it?",
+      "She said yes",
+    ]) {
+      expect(offerResponse(text)).toBeUndefined();
+    }
+  });
+});

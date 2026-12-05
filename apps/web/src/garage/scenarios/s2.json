@@ -2,16 +2,23 @@
   "id": "S2",
   "title": "Companion walk",
   "duration": 26,
-  "lena": [[0, 1.8, 5], [25, 1.8, -16]],
-  "car": [[0, -0.5, 5]],
+  "awaitCompanionAt": 4.4,
+  "lena": [
+    [0, -0.87, 10],
+    [3, -0.87, 5],
+    [4.8, -0.87, 5],
+    [5.3, 1.8, 5],
+    [24, 1.8, -16]
+  ],
+  "car": [[0, -0.5, 10], [3, -0.5, 5]],
   "people": [
     {
       "id": "P01",
       "path": [
-        [0, -10, 23],
-        [12, -1, -1.7],
-        [14, -1.2, -2.1],
-        [22, -14, 2],
+        [5.8, -8, 22],
+        [14, -1, -5],
+        [15, -1.2, -6.1],
+        [23, -14, 2],
         [26, -17, 2]
       ]
     }
@@ -21,12 +28,36 @@
       "at": 0,
       "type": "vehicle.set",
       "patch": {
+        "gear": "D",
+        "ignition": true,
+        "headlights": true
+      }
+    },
+    {
+      "at": 3,
+      "type": "vehicle.set",
+      "patch": {
+        "gear": "P"
+      }
+    },
+    {
+      "at": 4,
+      "type": "vehicle.set",
+      "patch": {
+        "ignition": false,
+        "headlights": false
+      }
+    },
+    {
+      "at": 4.8,
+      "type": "vehicle.set",
+      "patch": {
         "driverDoor": "open",
         "interiorOccupancy": 0
       }
     },
     {
-      "at": 1.5,
+      "at": 5.8,
       "type": "vehicle.set",
       "patch": {
         "driverDoor": "closed"

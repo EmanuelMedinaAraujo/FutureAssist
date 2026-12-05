@@ -1,0 +1,353 @@
+import { randomUUID } from "node:crypto";
+import {
+  type AnnounceEvent,
+  type EndReason,
+  isCompanionActive,
+  type PerceptionFrame,
+  type SafetyHooks,
+  type ServerMessage,
+  type SessionSnapshot,
+  type SessionState,
+  type VehicleSignals,
+  type VoiceStateMessage,
+} from "@night-companion/shared";
+import profile from "./demo-profile.json" with { type: "json" };
+import { assessArrival } from "./guard-assessment.js";
+import { normalizeTranscript } from "./transcript-matcher.js";
+
+export const RECONNECT_GRACE_MS = 15_000;
+const SILENCE_INTERVAL_MS = 25_000;
+const LOCATION_INTERVAL_MS = 2_000;
+const END_TRANSCRIPT_MAX_AGE_MS = 12_000;
+const END_TRANSCRIPT_WAIT_MS = 1200;
+
+export const loggingSafety: SafetyHooks = {
+  sessionStarted: (session) => console.info("safety.sessionStarted", session),
+  sessionEnded: (sessionId, reason) =>
+    console.info("safety.sessionEnded", { sessionId, reason }),
+  connectionLost: (sessionId) =>
+    console.info("safety.connectionLost", { sessionId }),
+  reconnected: (sessionId) => console.info("safety.reconnected", { sessionId }),
+  silenceUnanswered: (sessionId) =>
+    console.info("safety.silenceUnanswered", { sessionId }),
+  alertFriends: (sessionId, trigger) =>
+    console.info("safety.alertFriends", { sessionId, trigger }),
+  locationUpdate: () => undefined,
+};
+
+export function offerResponse(text: string): boolean | undefined {
+  const spoken = normalizeTranscript(text).replace(/^(?:(?:mara|um|uh) )+/, "");
+  if (
+    /^(?:no(?: thank you| thanks| i am (?:fine|okay|good))?|i am (?:fine|okay|good)(?: thanks| thank you)?|(?:please )?(?:do not|don t) stay(?: with me)?)$/.test(
+      spoken,
+    )
+  )
+    return false;
+  if (
+    /^(?:(?:yes|yeah|yep|sure|okay|ok)(?: please)?(?: (?:please )?(?:stay with me|keep me company))?|(?:please )?(?:stay with me|keep me company)|i would like that)(?: please| thanks| thank you)?$/.test(
+      spoken,
+    )
+  )
+    return true;
+}
+
+function confirmsEnd(text: string, reason: EndReason) {
+  const spoken = normalizeTranscript(text)
+    .replace(/^(?:(?:mara|okay|ok|yes|yeah|please|well) )+/, "")
+    .replace(/(?: (?:mara|please|thanks|thank you|now|goodbye|bye))+$/, "");
+  if (reason === "safe_arrival") {
+    const phrase = normalizeTranscript(profile.end_phrase_hint);
+    if (normalizeTranscript(text) === phrase) return true;
+    const destination =
+      "(?:the )?(?:elevator|lift|exit|stairs|stairwell|lobby|entrance|door|doors)";
+    const arrived =
+      "(?:i am (?:at|by|in|inside)|i (?:have )?(?:arrived at|reached|got to|made it to))";
+    return new RegExp(
+      `^(?:${arrived} ${destination}|i am (?:here|safe|inside)|i made it(?: to ${destination})?)$`,
+    ).test(spoken);
+  }
+  return /^(?:(?:can|could|will|would) you |(?:you can|you may|i want to|i would like to|let us) )?(?:(?:end|stop|close) (?:the |this |our )?call|hang up)$/.test(
+    spoken,
+  );
+}
+
+type Options = {
+  safety: SafetyHooks;
+  send: (message: ServerMessage) => void;
+  onTransition: () => void;
+};
+
+export function createCompanionSession({
+  safety,
+  send,
+  onTransition,
+}: Options) {
+  const fresh = (): SessionSnapshot => ({
+    sessionId: randomUUID(),
+    state: "DRIVING",
+    onPhone: false,
+  });
+  let session = fresh();
+  let signals: VehicleSignals | undefined;
+  let frame: PerceptionFrame | undefined;
+  let socketReady = false;
+  let voiceReady = false;
+  let checkIns = 0;
+  let silenceAt = Infinity;
+  let locationAt = Infinity;
+  let reconnectBy = Infinity;
+  let previousState: "COMPANION_CAR" | "COMPANION_PHONE" = "COMPANION_CAR";
+  const seenTurns = new Set<string>();
+  let lastUser: { text: string; at: number } | undefined;
+  const waitingForEndTranscript = new Set<() => void>();
+
+  const publish = () => send({ type: "session.state", ...session });
+  function transition(state: SessionState) {
+    if (session.state === state) return;
+    session = { ...session, state };
+    publish();
+    onTransition();
+  }
+
+  function announce(event: AnnounceEvent) {
+    send({ type: "scene.announce", urgency: "low", event });
+  }
+
+  function offer() {
+    if (session.state !== "GUARD_MODE" || !voiceReady || !socketReady) return;
+    transition("OFFERED");
+    announce({ type: "arrival_offer" });
+  }
+
+  function resetSilence(now = Date.now()) {
+    checkIns = 0;
+    silenceAt = now + SILENCE_INTERVAL_MS;
+  }
+
+  function reportLocation(now: number) {
+    if (frame?.position) {
+      const label =
+        frame.landmarkDistance <= 1
+          ? "Elevator"
+          : `Garage · ${Math.round(frame.landmarkDistance)} m from elevator`;
+      safety.locationUpdate(session.sessionId, { ...frame.position, label });
+    }
+    locationAt = now + LOCATION_INTERVAL_MS;
+  }
+
+  function respond(accept: boolean, fromSpeech = false) {
+    if (
+      session.state !== "OFFERED" &&
+      !(session.state === "GUARD_MODE" && !accept)
+    )
+      return;
+    if (!accept) {
+      session.endedAt = Date.now();
+      transition("ENDED_BY_USER");
+      send({ type: "session.close_voice", afterReply: fromSpeech });
+      return;
+    }
+    if (!socketReady || !voiceReady) return;
+    session.startedAt = Date.now();
+    safety.sessionStarted({
+      sessionId: session.sessionId,
+      userName: profile.user_name,
+    });
+    transition("COMPANION_CAR");
+    resetSilence();
+    reportLocation(Date.now());
+  }
+
+  function observe(
+    next: VehicleSignals,
+    nextFrame: PerceptionFrame | undefined,
+  ) {
+    const opened = next.driverDoor === "open" && signals?.driverDoor !== "open";
+    signals = { ...next };
+    frame = nextFrame;
+    if (session.state === "COMPANION_CAR" && opened) {
+      session.onPhone = true;
+      transition("COMPANION_PHONE");
+      send({ type: "session.event", event: "handover_to_phone" });
+      return;
+    }
+    if (!["DRIVING", "ARRIVED", "ASSESSING"].includes(session.state)) return;
+    if (next.gear !== "P") {
+      transition("DRIVING");
+      return;
+    }
+    if (session.state === "DRIVING") transition("ARRIVED");
+    if (next.ignition || next.interiorOccupancy !== 1 || !frame) return;
+    transition("ASSESSING");
+    const assessment = assessArrival(
+      next,
+      frame.cameraLuminance ?? next.ambientLux / 160,
+    );
+    const changed =
+      JSON.stringify(assessment) !== JSON.stringify(session.guard);
+    session.guard = assessment;
+    if (session.guard.score >= session.guard.threshold) {
+      transition("GUARD_MODE");
+      offer();
+    } else if (changed) publish();
+  }
+
+  function drop(now: number) {
+    if (
+      session.state !== "COMPANION_CAR" &&
+      session.state !== "COMPANION_PHONE"
+    )
+      return;
+    previousState = session.state;
+    reconnectBy = now + RECONNECT_GRACE_MS;
+    transition("DROPPED");
+    safety.connectionLost(session.sessionId);
+  }
+
+  function reconnect(now: number) {
+    if (session.state !== "DROPPED" || !socketReady || !voiceReady) return;
+    if (now >= reconnectBy) {
+      transition("ESCALATING");
+      return;
+    }
+    safety.reconnected(session.sessionId);
+    transition(previousState);
+    resetSilence(now);
+    reportLocation(now);
+    send({ type: "session.event", event: "reconnected" });
+  }
+
+  function end(reason: EndReason) {
+    if (!isCompanionActive(session.state) && session.state !== "DROPPED") {
+      if (session.state === "OFFERED" || session.state === "GUARD_MODE") {
+        respond(false);
+        return true;
+      }
+      return (
+        session.state !== "ESCALATING" &&
+        session.state !== "RESOLVED" &&
+        socketReady &&
+        voiceReady
+      );
+    }
+    if (session.state === "DROPPED" && Date.now() >= reconnectBy) {
+      transition("ESCALATING");
+      return false;
+    }
+    session.endedAt = Date.now();
+    transition(reason === "safe_arrival" ? "ENDED_SAFE" : "ENDED_BY_USER");
+    safety.sessionEnded(session.sessionId, reason);
+    return true;
+  }
+
+  return {
+    publish,
+    snapshot: () => session,
+    observe,
+    respond,
+    end,
+    reset() {
+      if (isCompanionActive(session.state) || session.state === "DROPPED")
+        end("user_request");
+      if (
+        [
+          "ESCALATING",
+          "RESOLVED",
+          "ENDED_SAFE",
+          "ENDED_BY_USER",
+          "GUARD_MODE",
+          "OFFERED",
+        ].includes(session.state)
+      )
+        send({ type: "session.close_voice" });
+      session = fresh();
+      signals = frame = undefined;
+      seenTurns.clear();
+      lastUser = undefined;
+      for (const finish of waitingForEndTranscript) finish();
+      publish();
+      onTransition();
+    },
+    socket(ready: boolean) {
+      socketReady = ready;
+      // The next socket must report whether its voice transport is alive.
+      voiceReady = false;
+      if (!ready) drop(Date.now());
+    },
+    voice(message: VoiceStateMessage) {
+      voiceReady =
+        message.state === "listening" || message.state === "speaking";
+      if (message.state === "ended") {
+        drop(Date.now());
+        if (session.state === "OFFERED") transition("GUARD_MODE");
+      }
+      if (voiceReady) {
+        reconnect(Date.now());
+        offer();
+      }
+    },
+    endFromTool(reason: EndReason) {
+      const sessionId = session.sessionId;
+      const authorized = () =>
+        lastUser &&
+        Date.now() - lastUser.at <= END_TRANSCRIPT_MAX_AGE_MS &&
+        confirmsEnd(lastUser.text, reason);
+      if (authorized()) return Promise.resolve(end(reason));
+      // A provider can invoke a tool before it commits the same speech turn.
+      return new Promise<boolean>((resolve) => {
+        function finish() {
+          clearTimeout(timer);
+          waitingForEndTranscript.delete(finish);
+          resolve(
+            session.sessionId === sessionId &&
+              Boolean(authorized()) &&
+              end(reason),
+          );
+        }
+        const timer = setTimeout(finish, END_TRANSCRIPT_WAIT_MS);
+        waitingForEndTranscript.add(finish);
+      });
+    },
+    transcript(turnId: string, text: string) {
+      if (!text.trim() || seenTurns.has(turnId)) return;
+      seenTurns.add(turnId);
+      if (seenTurns.size > 256) {
+        const oldest = seenTurns.values().next();
+        if (!oldest.done) seenTurns.delete(oldest.value);
+      }
+      lastUser = { text, at: Date.now() };
+      if (isCompanionActive(session.state)) resetSilence();
+      else if (session.state === "OFFERED") {
+        const response = offerResponse(text);
+        if (response !== undefined) respond(response, true);
+      }
+      for (const finish of waitingForEndTranscript) finish();
+    },
+    alertFriends(trigger: "code_phrase" | "explicit_request") {
+      safety.alertFriends(session.sessionId, trigger);
+    },
+    resolve() {
+      if (session.state !== "ESCALATING") return false;
+      session.endedAt = Date.now();
+      transition("RESOLVED");
+      return true;
+    },
+    tick(now = Date.now()) {
+      if (session.state === "DROPPED" && now >= reconnectBy) {
+        transition("ESCALATING");
+      }
+      if (!isCompanionActive(session.state)) return;
+      if (now >= locationAt) reportLocation(now);
+      if (now < silenceAt || !voiceReady) return;
+      if (checkIns === 2) {
+        transition("ESCALATING");
+        safety.silenceUnanswered(session.sessionId);
+      } else {
+        const attempt = checkIns === 0 ? 1 : 2;
+        checkIns = attempt;
+        announce({ type: "silence_check_in", attempt });
+        silenceAt = now + SILENCE_INTERVAL_MS;
+      }
+    },
+  };
+}

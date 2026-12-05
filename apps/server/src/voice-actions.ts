@@ -21,6 +21,7 @@ type VehicleRequest = {
 export function createVoiceActions(
   send: (message: ServerMessage) => void,
   applyVehicle?: (actions: readonly VehicleAction[]) => void,
+  alertFriends?: () => void,
 ) {
   const seenTurns = new Set<string>();
   const cooldowns = new Map<string, number>();
@@ -57,6 +58,7 @@ export function createVoiceActions(
     }
     cooldowns.set(rule.id, now + rule.cooldownMs);
     if (rule.kind === "alert_friends") {
+      alertFriends?.();
       console.info("escalation.requested", { ruleId: rule.id });
       send({ type: "escalation.requested", ruleId: rule.id });
       return;

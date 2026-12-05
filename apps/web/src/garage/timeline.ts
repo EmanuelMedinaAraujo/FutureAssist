@@ -19,6 +19,7 @@ const timeline = z.object({
   id: z.string().regex(/^S[12356]$/),
   title: z.string().min(1),
   duration: z.number().positive(),
+  awaitCompanionAt: z.number().positive().optional(),
   lena: path,
   car: path,
   people: z.array(z.object({ id: z.string().min(1), path })),
@@ -40,6 +41,8 @@ export type Scenario = z.infer<typeof timeline>;
 export function parseScenario(raw: unknown) {
   const value = timeline.parse(raw);
   if (
+    (value.awaitCompanionAt !== undefined &&
+      value.awaitCompanionAt >= value.duration) ||
     new Set(value.people.map((p) => p.id)).size !== value.people.length ||
     [value.car, value.lena, ...value.people.map((p) => p.path)].some((keys) =>
       keys.some(([t]) => t > value.duration),

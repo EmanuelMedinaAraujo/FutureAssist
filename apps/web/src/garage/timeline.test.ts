@@ -1,5 +1,6 @@
-import type { SimulationOutput } from "@night-companion/shared";
+import type { ServerMessage } from "@night-companion/shared";
 import { describe, expect, it } from "vitest";
+import { createCompanionSession } from "../../../server/src/companion-session";
 import { createGarage } from "../../../server/src/garage";
 import { GaragePlayer, scenarios } from "./player";
 import { parseScenario } from "./timeline";
@@ -30,38 +31,72 @@ describe("scenario timelines", () => {
       expect(() => parseScenario({ ...example, ...patch })).toThrow();
   });
   function run(id: string, speed: number) {
-    const messages: SimulationOutput[] = [];
-    const garage = createGarage((m) => messages.push(m));
+    const messages: ServerMessage[] = [];
+    const send = (message: ServerMessage) => {
+      messages.push(message);
+      if (message.type === "session.state") player.sessionState = message.state;
+      if (message.type === "vehicle.signals") player.receive(message);
+    };
+    const companion = createCompanionSession({
+      send,
+      onTransition: () => garage.publishContext(),
+      safety: {
+        sessionStarted() {},
+        sessionEnded() {},
+        connectionLost() {},
+        reconnected() {},
+        silenceUnanswered() {},
+        alertFriends() {},
+        locationUpdate() {},
+      },
+    });
+    companion.socket(true);
+    companion.voice({ type: "voice.state", state: "listening" });
+    const garage = createGarage(send, {
+      state: () => companion.snapshot().state,
+      observe: companion.observe,
+    });
     const player = new GaragePlayer((m) => {
       garage.handle(m);
+      if (m.type === "simulation.reset") companion.reset();
       return true;
     });
     player.reset(id, "scenario");
     player.speed = speed;
     player.toggle();
-    for (let i = 0; i < 60 * 31 && player.playing; i++) player.tick(1 / 60);
+    let waited = false;
+    for (let i = 0; i < 60 * 31 && player.playing; i++) {
+      if (player.waitingForCompanion) {
+        waited = true;
+        companion.respond(true);
+      }
+      player.tick(1 / 60);
+    }
     return {
       messages,
       player,
       garage,
+      waited,
       events: messages.filter((m) => m.type === "scene.announce"),
     };
   }
   for (const speed of [1, 4]) {
     it(`plays behind-left approach, escalation, departure and elevator arrival at ${speed}×`, () => {
-      const { events } = run("S2", speed);
+      const { events, waited } = run("S2", speed);
+      expect(waited).toBe(true);
       expect(events.map((e) => [e.event.type, e.urgency])).toEqual([
+        ["arrival_offer", "low"],
         ["approach", "medium"],
         ["approach", "high"],
         ["person_moved_away", "low"],
         ["landmark_reached", "low"],
       ]);
-      expect(events[0]?.event).toMatchObject({ direction: "behind_left" });
+      expect(events[1]?.event).toMatchObject({ direction: "behind_left" });
     });
   }
   it("orders the arrival context before the offer, drops only S5, and leaves S3 waiting for a real or demo command", () => {
     const s1 = run("S1", 4);
-    expect(s1.events.map((x) => x.event.type)).toEqual(["arrival_offer"]);
+    expect(s1.events[0]?.event.type).toBe("arrival_offer");
     expect(
       s1.messages[
         s1.messages.findIndex((m) => m.type === "scene.announce") - 1
@@ -69,7 +104,7 @@ describe("scenario timelines", () => {
     ).toMatchObject({
       type: "scene.context",
       context: {
-        session_state: "GUARD_MODE",
+        session_state: "OFFERED",
         person_count: 0,
         lighting: "dark",
       },
@@ -83,6 +118,7 @@ describe("scenario timelines", () => {
         .some((m) => m.signals.horn),
     ).toBe(false);
     expect(run("S6", 4).events.map((m) => m.event.type)).toEqual([
+      "arrival_offer",
       "landmark_reached",
     ]);
   });
@@ -95,9 +131,9 @@ describe("scenario timelines", () => {
     player.tick(0.1);
     expect(player.time).toBe(t);
     player.spawn("right", 1);
-    expect(player.world.people.length).toBe(2);
-    player.reset();
     expect(player.world.people.length).toBe(1);
+    player.reset();
+    expect(player.world.people.length).toBe(0);
     expect(player.time).toBe(0);
   });
 });

@@ -1,4 +1,5 @@
 import type { ElevenLabsRealtimeModel } from "./agent-config.js";
+import type { SessionInput, SessionOutput } from "./session.js";
 import type { SimulationInput, SimulationOutput } from "./simulation.js";
 import type { VehicleClientMessage, VehicleServerMessage } from "./vehicle.js";
 import type {
@@ -8,6 +9,7 @@ import type {
 } from "./voice.js";
 
 export * from "./agent-config.js";
+export * from "./session.js";
 export * from "./simulation.js";
 export * from "./vehicle.js";
 export * from "./voice.js";
@@ -47,13 +49,20 @@ export type ClientMessage =
   | HeartbeatMessage
   | VoiceTranscriptMessage
   | VoiceStateMessage
+  | SessionInput
   | SimulationInput
   | VehicleClientMessage;
 
 export type ServerMessage =
-  | { type: "hello"; clientId: string; heartbeatIntervalMs: number }
+  | {
+      type: "hello";
+      clientId: string;
+      heartbeatIntervalMs: number;
+      resumed?: boolean;
+    }
   | HeartbeatMessage
   | ({ type: "preflight" } & PreflightResponse)
+  | SessionOutput
   | SimulationOutput
   | VehicleServerMessage
   | { type: "error"; code: "invalid_message"; message: string };

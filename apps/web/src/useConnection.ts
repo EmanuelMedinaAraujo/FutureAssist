@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 export function useConnection() {
   const [connected, setConnected] = useState(false);
+  const [resumeKey] = useState(() => crypto.randomUUID());
   const socketRef = useRef<WebSocket>(null);
   const listeners = useRef(new Set<(message: ServerMessage) => void>());
   const send = useCallback((message: ClientMessage) => {
@@ -23,6 +24,7 @@ export function useConnection() {
 
   useEffect(() => {
     const url = new URL("/ws", window.location.href);
+    url.searchParams.set("resume", resumeKey);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     let socket: WebSocket;
     let reconnect: number | undefined;
@@ -64,7 +66,12 @@ export function useConnection() {
       socket.close();
       socketRef.current = null;
     };
-  }, []);
+  }, [resumeKey]);
 
-  return { connected, send, subscribe };
+  return {
+    connected,
+    send,
+    subscribe,
+    disconnect: () => socketRef.current?.close(),
+  };
 }

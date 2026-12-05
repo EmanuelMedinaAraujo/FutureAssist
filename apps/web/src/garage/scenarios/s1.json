@@ -1,10 +1,22 @@
 {
   "id": "S1",
   "title": "Late arrival",
-  "duration": 8,
-  "lena": [[0, -0.87, 10], [3, -0.87, 5]],
+  "duration": 17,
+  "awaitCompanionAt": 4.4,
+  "lena": [
+    [0, -0.87, 10],
+    [3, -0.87, 5],
+    [4.8, -0.87, 5],
+    [5.3, 1.8, 5],
+    [15.8, 1.8, -16]
+  ],
   "car": [[0, -0.5, 10], [3, -0.5, 5]],
-  "people": [],
+  "people": [
+    {
+      "id": "P01",
+      "path": [[5.8, -7, 19], [10.1, -5, 3.5], [16, -17, 7]]
+    }
+  ],
   "cues": [
     {
       "at": 0,
@@ -28,6 +40,21 @@
       "patch": {
         "ignition": false,
         "headlights": false
+      }
+    },
+    {
+      "at": 4.8,
+      "type": "vehicle.set",
+      "patch": {
+        "driverDoor": "open",
+        "interiorOccupancy": 0
+      }
+    },
+    {
+      "at": 5.8,
+      "type": "vehicle.set",
+      "patch": {
+        "driverDoor": "closed"
       }
     }
   ]
