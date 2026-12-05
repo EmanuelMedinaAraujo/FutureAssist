@@ -1,5 +1,7 @@
 # Night Companion voice spike
 
+This is the historical ElevenLabs comparison. The submission defaults to Gemini Live. [Gemini integration](gemini-live-spike.md)
+
 **Use Eleven Realtime v1 Mini for the conversation and the final microphone transcript for the server-side phrase matcher.** Mini delivered the correct phrase 638 ms after the end of speech and the first reply audio packet 1 ms later. This single turn met the prototype’s sub-second packet-arrival target. The browser, speaker playback, background noise and network jitter still need testing. For proactive warnings, include the observation in the turn that requests speech. Mini accepted an earlier context update and then gave a wrong first answer about it.
 
 **Keep parallel Scribe optional for the demo.** Neither agent sent a partial for this short phrase. Standalone Scribe committed the correct phrase 175 ms after an explicit commit but also sent no partial in that clip. Use a second stream if the product needs detection during a longer utterance or a deadline tighter than the agent’s end-of-turn transcript. Qualify that path with continuous speech and automatic turn detection first. In both paths, feed only microphone-derived user text to the matcher. Mini repeated the code phrase aloud and omitted the tool on the repeated spoken request. Agent speech, injected warnings and tool results must never trigger the matcher. Let the server own and deduplicate the simulated action.

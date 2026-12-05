@@ -1,5 +1,7 @@
 # Night Companion: plan (working title)
 
+This document records the original plan. See the [submission README](README.md) for the implemented scenarios, current provider defaults and run instructions.
+
 An in-car voice assistant that notices when you arrive somewhere dark and empty
 (an underground garage late at night), shows you who is around before you get out,
 and offers to walk with you on the phone until you are safe. During the walk it
