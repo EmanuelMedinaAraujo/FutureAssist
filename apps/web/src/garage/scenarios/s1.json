@@ -1,0 +1,34 @@
+{
+  "id": "S1",
+  "title": "Late arrival",
+  "duration": 8,
+  "lena": [[0, -0.87, 10], [3, -0.87, 5]],
+  "car": [[0, -0.5, 10], [3, -0.5, 5]],
+  "people": [],
+  "cues": [
+    {
+      "at": 0,
+      "type": "vehicle.set",
+      "patch": {
+        "gear": "D",
+        "ignition": true,
+        "headlights": true
+      }
+    },
+    {
+      "at": 3,
+      "type": "vehicle.set",
+      "patch": {
+        "gear": "P"
+      }
+    },
+    {
+      "at": 4,
+      "type": "vehicle.set",
+      "patch": {
+        "ignition": false,
+        "headlights": false
+      }
+    }
+  ]
+}

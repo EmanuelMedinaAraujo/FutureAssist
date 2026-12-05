@@ -39,10 +39,10 @@ type ActiveCall = {
   vehicleTools: Map<string, (status: ActionStatus) => void>;
 };
 
-export function useVoice({
-  send,
-  subscribe,
-}: ReturnType<typeof useConnection>) {
+export function useVoice(
+  { send, subscribe }: ReturnType<typeof useConnection>,
+  getSurroundings?: () => unknown,
+) {
   const active = useRef<ActiveCall>(null);
   const [state, setState] = useState<VoiceState | "idle">("idle");
   const [muted, setMuted] = useState(false);
@@ -255,6 +255,7 @@ export function useVoice({
       return JSON.stringify({ status: "requested" });
     }
     if (Object.keys(args).length) return JSON.stringify({ status: "denied" });
+    if (getSurroundings) return JSON.stringify(getSurroundings());
     return JSON.stringify({
       status: "available",
       simulated: true,

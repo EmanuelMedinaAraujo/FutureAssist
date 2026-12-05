@@ -1,13 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import { BootScreen } from "./BootScreen";
+import { DemoGarage } from "./garage/DemoGarage";
+import { GarageDisplay } from "./garage/GarageDisplay";
+import { useGarage } from "./garage/useGarage";
+import "./garage/garage.css";
 import { useConnection } from "./useConnection";
 import { DemoEvents } from "./voice/DemoEvents";
 import { useVoice } from "./voice/useVoice";
 import { VoicePanel } from "./voice/VoicePanel";
 
-function Dashboard() {
+function Dashboard({ audio }: { audio: AudioContext | null }) {
   const connection = useConnection();
-  const voice = useVoice(connection);
+  const surroundings = useRef<() => unknown>(null);
+  const voice = useVoice(connection, () => surroundings.current?.());
+  const garage = useGarage(connection, voice, audio);
+  surroundings.current = () =>
+    connection.connected
+      ? garage.player.surroundings()
+      : { status: "unavailable" };
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
@@ -65,13 +75,24 @@ function Dashboard() {
       </header>
       <main className="display-grid">
         <section className="car-display" aria-labelledby="car-title">
-          <h2 id="car-title">Car display</h2>
-          <VoicePanel voice={voice} />
+          <h2 className="sr-only" id="car-title">
+            Car display
+          </h2>
+          <GarageDisplay garage={garage} drawerOpen={drawerOpen} />
+          <div className="companion-panel">
+            <p className="overline">Voice companion</p>
+            <h2>Mara</h2>
+            <VoicePanel voice={voice} />
+          </div>
         </section>
         <section className="phone-frame" aria-labelledby="phone-title">
           <div className="phone-screen">
             <div className="phone-camera" aria-hidden="true" />
-            <h2 id="phone-title">Phone</h2>
+            <p className="phone-time">
+              {String(garage.player.signals.hour).padStart(2, "0")}:00
+            </p>
+            <h2 id="phone-title">Companion phone</h2>
+            <p className="phone-standby">Standby</p>
             <div className="phone-home" aria-hidden="true" />
           </div>
         </section>
@@ -93,6 +114,7 @@ function Dashboard() {
             ✕
           </button>
         </div>
+        <DemoGarage garage={garage} />
         <DemoEvents voice={voice} />
       </aside>
     </div>
@@ -122,7 +144,7 @@ export function App() {
   }
 
   return started ? (
-    <Dashboard />
+    <Dashboard audio={audio.current} />
   ) : (
     <BootScreen unlockAudio={unlockAudio} onStart={() => setStarted(true)} />
   );

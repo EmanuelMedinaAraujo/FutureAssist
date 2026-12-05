@@ -1,0 +1,36 @@
+{
+  "id": "S2",
+  "title": "Companion walk",
+  "duration": 26,
+  "lena": [[0, 1.8, 5], [25, 1.8, -16]],
+  "car": [[0, -0.5, 5]],
+  "people": [
+    {
+      "id": "P01",
+      "path": [
+        [0, -10, 23],
+        [12, -1, -1.7],
+        [14, -1.2, -2.1],
+        [22, -14, 2],
+        [26, -17, 2]
+      ]
+    }
+  ],
+  "cues": [
+    {
+      "at": 0,
+      "type": "vehicle.set",
+      "patch": {
+        "driverDoor": "open",
+        "interiorOccupancy": 0
+      }
+    },
+    {
+      "at": 1.5,
+      "type": "vehicle.set",
+      "patch": {
+        "driverDoor": "closed"
+      }
+    }
+  ]
+}
