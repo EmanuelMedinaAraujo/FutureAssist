@@ -22,6 +22,8 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { useConnection } from "../useConnection";
 
+const DECLINE_CLOSE_TIMEOUT_MS = 3000;
+
 const VEHICLE_LABELS = {
   flash_lights: "Lights flashed",
   honk: "Horn sounded",
@@ -40,6 +42,7 @@ type ActiveCall = {
   state: VoiceState;
   endReason?: EndReason | "offer_declined";
   endTimer?: ReturnType<typeof setTimeout>;
+  declineReplyStarted?: boolean;
   vehicleResults: Map<string, ActionStatus | "pending">;
   vehicleTools: Map<string, (status: ActionStatus) => void>;
   sessionTools: Map<string, (status: "requested" | "denied") => void>;
@@ -92,9 +95,14 @@ export function useVoice(
     (call: ActiveCall, reason: NonNullable<ActiveCall["endReason"]>) => {
       if (active.current !== call || call.endReason) return;
       call.endReason = reason;
+      call.declineReplyStarted = false;
       call.endTimer = setTimeout(
         () => void closeTransport(call, reason),
-        call.state === "speaking" ? 3500 : 1500,
+        reason === "offer_declined"
+          ? DECLINE_CLOSE_TIMEOUT_MS
+          : call.state === "speaking"
+            ? 3500
+            : 1500,
       );
     },
     [closeTransport],
@@ -131,9 +139,10 @@ export function useVoice(
               call.provider?.injectContext(formatContext(message.context));
             break;
           case "scene.announce":
-            void call?.provider
-              ?.announce(message.event, message.urgency)
-              .catch(() => undefined);
+            if (call && !call.endReason)
+              void call.provider
+                ?.announce(message.event, message.urgency, message.trackId)
+                .catch(() => undefined);
             break;
           case "session.event":
             call?.provider?.injectContext(formatSession(message.event));
@@ -226,13 +235,21 @@ export function useVoice(
     }
     if (call.state !== next || next === "connecting") {
       const wasConnecting = call.state === "connecting";
+      if (next === "speaking" && call.endReason === "offer_declined")
+        call.declineReplyStarted = true;
       call.state = next;
       if (next === "listening" && wasConnecting && sceneContext.current)
         call.provider?.injectContext(formatContext(sceneContext.current));
       send({ type: "voice.state", state: next, reason });
       setState(next);
     }
-    if (next === "listening" && call.endReason)
+    // If the offer was still playing when the user declined, its drain
+    // can precede the reply. The deadline covers missing replies and drains.
+    if (
+      next === "listening" &&
+      call.endReason &&
+      (call.endReason !== "offer_declined" || call.declineReplyStarted)
+    )
       void closeTransport(call, call.endReason);
   }
 

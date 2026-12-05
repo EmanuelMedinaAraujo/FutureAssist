@@ -15,6 +15,13 @@ const approach = {
   behaviour: "closing quickly",
 } as const;
 
+const medium = { ...approach, distance_m: 15, behaviour: "walking your way" };
+const departure = {
+  type: "person_moved_away",
+  direction: "behind_right",
+  behaviour: "moving away from you",
+} as const;
+
 async function connected() {
   const sent: Record<string, unknown>[] = [];
   const socket = {
@@ -227,6 +234,122 @@ describe("Gemini Live browser adapter", () => {
       state: "ended",
       reason: "user_request",
     });
+  });
+
+  it("forces a medium warning at the deadline through ongoing mic noise and playback", async () => {
+    const { provider, emit, sent, audio } = await connected();
+    const mic = audio.start.mock.calls[0]?.[0];
+    const noise = setInterval(
+      () => mic?.({ pcm: new ArrayBuffer(16), rms: 0.035 }),
+      40,
+    );
+    await vi.advanceTimersByTimeAsync(40);
+    expect(sent[0]).toHaveProperty("realtimeInput.audio");
+    emit({ serverContent: { modelTurn: { parts: [audioPart] } } });
+    const warning = provider.announce(medium, "medium", "person-1");
+    const announcements = () => sent.filter((item) => "clientContent" in item);
+
+    await vi.advanceTimersByTimeAsync(2199);
+    expect(announcements()).toEqual([]);
+    expect(audio.playing).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    await warning;
+    expect(announcements()).toEqual([
+      textTurn(formatAnnouncement(medium, "medium"), true),
+    ]);
+    expect(audio.flush).toHaveBeenCalledOnce();
+    clearInterval(noise);
+    await provider.end();
+  });
+
+  it("drops a safety warning when its deadline callback runs after expiry", async () => {
+    const { provider, emit, sent, audio } = await connected();
+    emit({ voiceActivity: { type: "ACTIVITY_START" } });
+    const warning = provider.announce(medium, "medium", "person-1");
+
+    // A throttled or suspended page can resume after the warning expires.
+    vi.setSystemTime(Date.now() + 10_000);
+    await vi.advanceTimersByTimeAsync(2200);
+    await warning;
+    expect(sent).toEqual([]);
+    expect(audio.flush).not.toHaveBeenCalled();
+    await provider.end();
+  });
+
+  it("dispatches high during speech and generation and suppresses medium for its track only", async () => {
+    const { provider, emit, sent, audio } = await connected();
+    emit({ voiceActivity: { type: "ACTIVITY_START" } });
+    emit({ serverContent: { modelTurn: { parts: [audioPart] } } });
+    const superseded = provider.announce(medium, "medium", "person-1");
+    const other = provider.announce(medium, "medium", "person-2");
+    await provider.announce(approach, "high", "person-1");
+    await superseded;
+    await provider.announce(medium, "medium", "person-1");
+    expect(sent).toEqual([
+      textTurn(formatAnnouncement(approach, "high"), true),
+    ]);
+    expect(audio.flush).toHaveBeenCalledOnce();
+
+    await vi.advanceTimersByTimeAsync(2200);
+    await other;
+    expect(sent).toEqual([
+      textTurn(formatAnnouncement(approach, "high"), true),
+      textTurn(formatAnnouncement(medium, "medium"), true),
+    ]);
+    await provider.end();
+  });
+
+  it("waits for the warning after the interrupted turn completes", async () => {
+    const { provider, emit, sent, audio, drain } = await connected();
+    emit({ serverContent: { modelTurn: { parts: [audioPart] } } });
+    await provider.announce(approach, "high", "person-1");
+    provider.injectContext("[CONTEXT] A quiet garage");
+
+    emit({ serverContent: { modelTurn: { parts: [audioPart] } } });
+    emit({ serverContent: { interrupted: true } });
+    emit({ serverContent: { turnComplete: true } });
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(sent).toEqual([
+      textTurn(formatAnnouncement(approach, "high"), true),
+    ]);
+
+    emit({ serverContent: { modelTurn: { parts: [audioPart] } } });
+    emit({ serverContent: { turnComplete: true } });
+    drain();
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(sent.at(-1)).toEqual(textTurn("[CONTEXT] A quiet garage", false));
+    await provider.end();
+  });
+
+  it("replaces a pending approach with a newer position or a confirmed departure", async () => {
+    const { provider, emit, sent } = await connected();
+    emit({ voiceActivity: { type: "ACTIVITY_START" } });
+    const first = provider.announce(medium, "medium", "person-1");
+    await vi.advanceTimersByTimeAsync(600);
+    const nearer = { ...medium, distance_m: 11 };
+    const update = provider.announce(nearer, "medium", "person-1");
+    await first;
+
+    await vi.advanceTimersByTimeAsync(1599);
+    expect(sent).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    await update;
+    expect(sent).toEqual([
+      textTurn(formatAnnouncement(nearer, "medium"), true),
+    ]);
+
+    const later = provider.announce(nearer, "medium", "person-1");
+    const departed = provider.announce(departure, "low", "person-1");
+    await later;
+    await vi.advanceTimersByTimeAsync(2200);
+    expect(sent).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2800);
+    await departed;
+    expect(sent).toEqual([
+      textTurn(formatAnnouncement(nearer, "medium"), true),
+      textTurn(formatAnnouncement(departure, "low"), true),
+    ]);
+    await provider.end();
   });
 
   it("correlates tool results by ID, ignores duplicates and drops canceled responses", async () => {

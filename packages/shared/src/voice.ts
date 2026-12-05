@@ -157,7 +157,11 @@ export interface VoiceProvider {
   end(reason?: string): Promise<void>;
   setMuted(muted: boolean): void;
   injectContext(text: string): void;
-  announce(event: AnnounceEvent, urgency: Urgency): Promise<void>;
+  announce(
+    event: AnnounceEvent,
+    urgency: Urgency,
+    trackId?: string,
+  ): Promise<void>;
   deliverSafetyNotice(text: string): Promise<void>;
   confirmVehicleAction(
     action: VehicleAction,

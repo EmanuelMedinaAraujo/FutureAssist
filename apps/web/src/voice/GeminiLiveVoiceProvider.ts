@@ -3,7 +3,6 @@ import {
   type AnnounceEvent,
   agentConfig,
   formatActionResult,
-  formatAnnouncement,
   makeGeminiLiveSetup,
   type Urgency,
   type VehicleAction,
@@ -16,6 +15,7 @@ import {
   type MicFrame,
   WorkletGeminiLiveAudio,
 } from "./GeminiLiveAudio";
+import { SceneAnnouncements } from "./SceneAnnouncements";
 
 const LIVE_URL =
   "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
@@ -76,12 +76,24 @@ export class GeminiLiveVoiceProvider implements VoiceProvider {
   private speakingUser = false;
   private hasVoiceActivity = false;
   private generating = false;
+  private replacingReply = false;
   private userText = "";
   private agentText = "";
   private turnPrefix = crypto.randomUUID();
   private turnNumber = 0;
   private handledTools = new Set<string>();
   private pendingTools = new Set<string>();
+  private announcements = new SceneAnnouncements(
+    (text, interrupt) => {
+      if (interrupt) this.audio?.flush();
+      this.dispatch(text, true);
+      if (interrupt && this.generating) {
+        this.replacingReply = true;
+        this.agentText = "";
+      }
+    },
+    () => this.canDispatch(),
+  );
 
   constructor(
     private readonly openSocket: (url: string) => WebSocket = (url) =>
@@ -171,6 +183,7 @@ export class GeminiLiveVoiceProvider implements VoiceProvider {
     this.pauseTimer = undefined;
     clearTimeout(this.transcriptTimer);
     this.transcriptTimer = undefined;
+    this.announcements.clear();
     for (const { reply } of this.queue.splice(0))
       reply?.reject(new Error("The call ended before the announcement."));
     const socket = this.socket;
@@ -183,7 +196,7 @@ export class GeminiLiveVoiceProvider implements VoiceProvider {
     this.audio = undefined;
     this.handledTools.clear();
     this.pendingTools.clear();
-    this.speakingUser = this.generating = false;
+    this.speakingUser = this.generating = this.replacingReply = false;
     this.hasVoiceActivity = false;
     this.userText = this.agentText = "";
     this.emitState("ended", reason);
@@ -209,13 +222,9 @@ export class GeminiLiveVoiceProvider implements VoiceProvider {
     this.flushQueue();
   }
 
-  async announce(event: AnnounceEvent, urgency: Urgency) {
-    const text = formatAnnouncement(event, urgency);
-    if (urgency !== "high") return this.enqueueReply(text);
+  async announce(event: AnnounceEvent, urgency: Urgency, trackId?: string) {
     if (!this.ready) throw new Error("Start a call first.");
-    this.audio?.flush();
-    this.dispatch(text, true);
-    this.settle();
+    return this.announcements.add(event, urgency, trackId);
   }
 
   deliverSafetyNotice(text: string) {
@@ -254,6 +263,7 @@ export class GeminiLiveVoiceProvider implements VoiceProvider {
     this.clearReplyTimer();
     this.replyTimer = setTimeout(() => {
       this.replyTimer = undefined;
+      if (this.replacingReply) this.replacingReply = this.generating = false;
       this.flushQueue();
     }, REPLY_START_TIMEOUT_MS);
   }
@@ -263,8 +273,8 @@ export class GeminiLiveVoiceProvider implements VoiceProvider {
     this.replyTimer = undefined;
   }
 
-  private flushQueue() {
-    while (
+  private canDispatch() {
+    return (
       this.ready &&
       !this.speakingUser &&
       !this.pauseTimer &&
@@ -272,7 +282,17 @@ export class GeminiLiveVoiceProvider implements VoiceProvider {
       !this.replyTimer &&
       !this.generating &&
       !this.audio?.playing
-    ) {
+    );
+  }
+
+  private flushQueue() {
+    while (this.canDispatch()) {
+      // Apply earlier context before asking the model to speak.
+      if (
+        (this.queue[0]?.reply || !this.queue.length) &&
+        this.announcements.flush()
+      )
+        return;
       const next = this.queue.shift();
       if (!next) return;
       try {
@@ -360,6 +380,13 @@ export class GeminiLiveVoiceProvider implements VoiceProvider {
 
     for (const id of message.toolCallCancellation?.ids ?? [])
       this.pendingTools.delete(id);
+    // A forced clientContent turn interrupts generation. The old turn can
+    // still deliver audio and a completion before the warning starts.
+    if (this.replacingReply) {
+      if (content?.turnComplete || content?.waitingForInput)
+        this.replacingReply = this.generating = false;
+      return;
+    }
     for (const tool of message.toolCall?.functionCalls ?? []) {
       this.beginReply();
       void this.handleTool(tool);

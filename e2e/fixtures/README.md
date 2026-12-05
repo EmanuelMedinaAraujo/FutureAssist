@@ -28,3 +28,11 @@ npx -y pnpm@10.34.9 e2e:drop --env-file /path/to/.env
 ```sh
 npx -y pnpm@10.34.9 e2e:phrases --env-file /path/to/.env
 ```
+
+## Declining the offer
+
+`no-thanks-mara.wav` says “No thanks, Mara.” Gemini `gemini-3.8-flash-tts` synthesized it in Kore's voice with the line itself as the entire prompt. The source was resampled to mono 16 kHz PCM16 and padded with one second of leading silence and 18 seconds of trailing silence. FFmpeg `silencedetect=noise=-40dB:d=0.25` found one speech segment from 1.01 to 2.05 seconds. The browser test plays it after the offer, logs Gemini's microphone transcript, and verifies that the server records the decline and the browser closes the voice connection and clears the call UI.
+
+```sh
+npx -y pnpm@10.34.9 e2e:decline --env-file /path/to/.env
+```

@@ -4,13 +4,13 @@ import {
   type AnnounceEvent,
   agentConfig,
   formatActionResult,
-  formatAnnouncement,
   type Urgency,
   type VehicleAction,
   type VoiceProvider,
   type VoiceSession,
   type VoiceState,
 } from "@night-companion/shared";
+import { SceneAnnouncements } from "./SceneAnnouncements";
 
 const USER_PAUSE_MS = 550;
 const REPLY_START_TIMEOUT_MS = 2500;
@@ -28,6 +28,10 @@ export class ElevenLabsVoiceProvider implements VoiceProvider {
     reject: (error: Error) => void;
   }[] = [];
   private injected = new Set<string>();
+  private announcements = new SceneAnnouncements(
+    (text) => this.dispatch(text),
+    () => this.canDispatch(),
+  );
 
   async connect(session: VoiceSession) {
     const { credentials, onEvent } = session;
@@ -180,17 +184,10 @@ export class ElevenLabsVoiceProvider implements VoiceProvider {
     this.conversation.sendContextualUpdate(text);
   }
 
-  announce(event: AnnounceEvent, urgency: Urgency) {
+  async announce(event: AnnounceEvent, urgency: Urgency, trackId?: string) {
     if (!this.conversation)
-      return Promise.reject(
-        new Error("Start a call before announcing an event."),
-      );
-    const text = formatAnnouncement(event, urgency);
-    if (urgency === "high") {
-      this.dispatch(text);
-      return Promise.resolve();
-    }
-    return this.enqueue(text);
+      throw new Error("Start a call before announcing an event.");
+    return this.announcements.add(event, urgency, trackId);
   }
 
   deliverSafetyNotice(text: string) {
@@ -239,14 +236,17 @@ export class ElevenLabsVoiceProvider implements VoiceProvider {
     this.conversation.sendUserMessage(text);
   }
 
+  private canDispatch() {
+    return Boolean(
+      this.conversation &&
+        this.state === "listening" &&
+        !this.pauseTimer &&
+        !this.replyTimer,
+    );
+  }
+
   private flush() {
-    if (
-      !this.conversation ||
-      this.state !== "listening" ||
-      this.pauseTimer ||
-      this.replyTimer
-    )
-      return;
+    if (!this.canDispatch() || this.announcements.flush()) return;
     const next = this.queue.shift();
     if (!next) return;
     try {
@@ -271,6 +271,7 @@ export class ElevenLabsVoiceProvider implements VoiceProvider {
     clearTimeout(this.pauseTimer);
     this.pauseTimer = undefined;
     this.clearReplyTimer();
+    this.announcements.clear();
     for (const pending of this.queue.splice(0))
       pending.reject(new Error("The call ended before the announcement."));
     this.injected.clear();

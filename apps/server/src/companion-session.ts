@@ -22,20 +22,33 @@ const LOCATION_INTERVAL_MS = 2_000;
 const END_TRANSCRIPT_MAX_AGE_MS = 12_000;
 const END_TRANSCRIPT_WAIT_MS = 1200;
 
+const stay = "(?:stay(?: with me| on the line)?|keep me company)";
+const filler = "(?:mara|thanks|thx|thank you|please|really|um|uh)";
+const reassurance = "i am (?:all right|alright|fine|okay|ok|good)";
+const no =
+  "(?:no|nope|nah|not now|not tonight|no need|i will be fine|that is okay|that is ok)";
+const yes = "(?:yes|yeah|yep|sure|okay|ok)";
+const positive = "that would be (?:nice|great|lovely)|i would like that";
+const declineTail = `(?: (?:${filler}|${reassurance}))*$`;
+const acceptTail = `(?: ${filler})*$`;
+const decline = new RegExp(
+  `^(?:please )?(?:${no}|${reassurance})${declineTail}`,
+);
+const accept = new RegExp(
+  `^(?:${yes}(?:(?: ${filler})* (?:${stay}|${positive}))?|(?:please )?${stay}|why not|please do|${positive})${acceptTail}`,
+);
+const negation = new RegExp(
+  `^(?:(?:${yes}|${no}) (?:but )?)?(?:please )?(?:(?:do not|don t) ${stay}|i (?:do not|don t) want (?:(?:any )?company|you to ${stay}))${declineTail}`,
+);
+const correction = new RegExp(
+  `^${no}(?: ${filler})* (?:wait|actually|on second thought) (?:please )?${stay}${acceptTail}`,
+);
+
 export function offerResponse(text: string): boolean | undefined {
   const spoken = normalizeTranscript(text).replace(/^(?:(?:mara|um|uh) )+/, "");
-  if (
-    /^(?:no(?: thank you| thanks| i am (?:fine|okay|good))?|i am (?:fine|okay|good)(?: thanks| thank you)?|(?:please )?(?:do not|don t) stay(?: with me)?)$/.test(
-      spoken,
-    )
-  )
-    return false;
-  if (
-    /^(?:(?:yes|yeah|yep|sure|okay|ok)(?: please)?(?: (?:please )?(?:stay with me|keep me company))?|(?:please )?(?:stay with me|keep me company)|i would like that)(?: please| thanks| thank you)?$/.test(
-      spoken,
-    )
-  )
-    return true;
+  if (correction.test(spoken)) return true;
+  if (negation.test(spoken) || decline.test(spoken)) return false;
+  if (accept.test(spoken)) return true;
 }
 
 function confirmsEnd(text: string, reason: EndReason, endPhrase: string) {
@@ -63,6 +76,7 @@ type Options = {
   send: (message: ServerMessage) => void;
   onTransition: () => void;
   onStarted?: (id: string) => void;
+  onOfferResponse?: (accept: boolean | undefined, text?: string) => void;
   userName?: () => string;
   endPhrase?: () => string;
 };
@@ -72,6 +86,7 @@ export function createCompanionSession({
   send,
   onTransition,
   onStarted,
+  onOfferResponse,
   userName = () => profile.user_name,
   endPhrase = () => profile.end_phrase_hint,
 }: Options) {
@@ -86,6 +101,7 @@ export function createCompanionSession({
   let socketReady = false;
   let voiceReady = false;
   let walkAccepted = false;
+  let offerDeclined: { afterReply: boolean; sent: boolean } | undefined;
   let checkIns = 0;
   let silenceAt = Infinity;
   let locationAt = Infinity;
@@ -148,16 +164,25 @@ export function createCompanionSession({
     reportLocation(Date.now());
   }
 
-  function respond(accept: boolean, fromSpeech = false) {
+  function closeDeclinedOffer() {
+    if (!socketReady || !offerDeclined || offerDeclined.sent) return;
+    offerDeclined.sent = true;
+    send({ type: "session.close_voice", afterReply: offerDeclined.afterReply });
+  }
+
+  function respond(accept: boolean | undefined, text?: string) {
     if (
       session.state !== "OFFERED" &&
-      !(session.state === "GUARD_MODE" && !accept)
+      !(session.state === "GUARD_MODE" && accept === false)
     )
       return;
+    onOfferResponse?.(accept, text);
+    if (accept === undefined) return;
     if (!accept) {
       session.endedAt = Date.now();
       transition("ENDED_BY_USER");
-      send({ type: "session.close_voice", afterReply: fromSpeech });
+      offerDeclined = { afterReply: text !== undefined, sent: false };
+      closeDeclinedOffer();
       return;
     }
     if (!socketReady || !voiceReady) return;
@@ -280,6 +305,7 @@ export function createCompanionSession({
         send({ type: "session.close_voice" });
       session = fresh();
       walkAccepted = false;
+      offerDeclined = undefined;
       signals = frame = lastLocation = undefined;
       locationAt = silenceAt = Infinity;
       seenTurns.clear();
@@ -292,7 +318,10 @@ export function createCompanionSession({
       socketReady = ready;
       // The next socket must report whether its voice transport is alive.
       voiceReady = false;
-      if (!ready) drop();
+      if (!ready) {
+        if (offerDeclined) offerDeclined.sent = false;
+        drop();
+      }
     },
     voice(message: VoiceStateMessage) {
       voiceReady =
@@ -302,6 +331,7 @@ export function createCompanionSession({
         if (session.state === "OFFERED") transition("GUARD_MODE");
       }
       if (voiceReady) {
+        closeDeclinedOffer();
         reconnect(Date.now());
         offer();
       }
@@ -338,8 +368,7 @@ export function createCompanionSession({
       lastUser = { text, at: Date.now() };
       if (isCompanionActive(session.state)) resetSilence();
       else if (session.state === "OFFERED") {
-        const response = offerResponse(text);
-        if (response !== undefined) respond(response, true);
+        respond(offerResponse(text), text);
       }
       for (const finish of waitingForEndTranscript) finish();
     },
