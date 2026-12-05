@@ -7,12 +7,14 @@ import { model, runLive, setupFor, voice } from "./live.mjs";
 import { scoreRun } from "./scoring.mjs";
 import { promptSummary } from "./summary.mjs";
 
-const suite = cases();
+// EVAL_CASES=M01,M02 reruns a subset into results/latest.json under "promptSubset".
+const only = process.env.EVAL_CASES?.split(",").map((id) => id.trim());
+const suite = cases().filter((item) => !only || only.includes(item.id));
 const suiteHash = createHash("sha256")
   .update(JSON.stringify(suite.map((item) => [item, setupFor(item.id)])))
   .digest("hex");
 const key = geminiKey();
-const retryErrors = process.argv.includes("--retry-errors");
+const retryErrors = !only && process.argv.includes("--retry-errors");
 const saved = retryErrors
   ? JSON.parse(
       readFileSync(new URL("./results/latest.json", import.meta.url), "utf8"),
@@ -32,7 +34,7 @@ if (
 const rows = saved?.runs ?? [];
 const start = Date.now();
 const persist = (summary) =>
-  save("prompt", {
+  save(only ? "promptSubset" : "prompt", {
     model,
     voice,
     judgeModel,
