@@ -1,8 +1,11 @@
 import {
+  type ActionStatus,
   type AnnounceEvent,
-  type ClientMessage,
   endReasons,
+  formatCovertAction,
   type Urgency,
+  type VehicleAction,
+  type VehicleServerMessage,
   type VoiceEvent,
   type VoiceProvider,
   type VoiceSessionResponse,
@@ -12,14 +15,19 @@ import {
   vehicleActions,
 } from "@night-companion/shared";
 import { useEffect, useRef, useState } from "react";
+import type { useConnection } from "../useConnection";
 
 const VEHICLE_LABELS = {
   flash_lights: "Lights flashed",
   honk: "Horn sounded",
   headlights_on: "Headlights on",
   lock: "Doors locked",
-  unlock: "Doors unlocked",
-} satisfies Record<(typeof vehicleActions)[number], string>;
+} satisfies Record<VehicleAction, string>;
+
+type VehicleCommand = Extract<
+  VehicleServerMessage,
+  { type: "vehicle.command" }
+>;
 
 type ActiveCall = {
   controller: AbortController;
@@ -27,15 +35,20 @@ type ActiveCall = {
   state: VoiceState;
   endReason?: (typeof endReasons)[number];
   endTimer?: ReturnType<typeof setTimeout>;
+  vehicleResults: Map<string, ActionStatus | "pending">;
+  vehicleTools: Map<string, (status: ActionStatus) => void>;
 };
 
-export function useVoice(send: (message: ClientMessage) => void) {
+export function useVoice({
+  send,
+  subscribe,
+}: ReturnType<typeof useConnection>) {
   const active = useRef<ActiveCall>(null);
   const [state, setState] = useState<VoiceState | "idle">("idle");
   const [muted, setMuted] = useState(false);
   const [turns, setTurns] = useState<VoiceTranscriptMessage[]>([]);
   const [error, setError] = useState<string>();
-  const [effect, setEffect] = useState<{ label: string; id: string }>();
+  const [effects, setEffects] = useState<VehicleCommand[]>([]);
   const [toast, setToast] = useState<string>();
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -45,11 +58,84 @@ export function useVoice(send: (message: ClientMessage) => void) {
       const call = active.current;
       active.current = null;
       call?.controller.abort();
+      for (const finish of call?.vehicleTools.values() ?? []) finish("denied");
       clearTimeout(call?.endTimer);
       void call?.provider?.end().catch(() => undefined);
     },
     [],
   );
+
+  useEffect(
+    () =>
+      subscribe((message) => {
+        const call = active.current;
+        switch (message.type) {
+          case "vehicle.command": {
+            if (!call || call.controller.signal.aborted) {
+              send({
+                type: "vehicle.result",
+                id: message.id,
+                status: "denied",
+              });
+              break;
+            }
+            const existing = call.vehicleResults.get(message.id);
+            if (existing === "pending") break;
+            if (existing) {
+              send({
+                type: "vehicle.result",
+                id: message.id,
+                status: existing,
+              });
+              break;
+            }
+            call.vehicleResults.set(message.id, "pending");
+            setEffects((previous) => [
+              ...previous.filter(
+                ({ id }) => call.vehicleResults.get(id) === "pending",
+              ),
+              message,
+            ]);
+            break;
+          }
+          case "vehicle.tool_result":
+            call?.vehicleTools.get(message.id)?.(message.status);
+            break;
+          case "voice.action_result":
+            if (call && !call.controller.signal.aborted)
+              void call.provider
+                ?.confirmVehicleAction(message.action, message.status)
+                .catch(() => undefined);
+            break;
+          case "voice.deterrent_triggered":
+            if (call && !call.controller.signal.aborted) {
+              call.provider?.injectContext(
+                formatCovertAction({ type: "deterrent_triggered" }),
+              );
+            }
+            break;
+          case "escalation.requested":
+            if (call && !call.controller.signal.aborted) {
+              setToast("Demo escalation requested");
+              clearTimeout(toastTimer.current);
+              toastTimer.current = setTimeout(() => setToast(undefined), 4500);
+            }
+            break;
+        }
+      }),
+    [send, subscribe],
+  );
+
+  useEffect(() => {
+    // The effect indicators are rendered before acknowledging the command.
+    const call = active.current;
+    for (const { id } of effects) {
+      if (call?.vehicleResults.get(id) !== "pending") continue;
+      const status = call.controller.signal.aborted ? "denied" : "done";
+      call.vehicleResults.set(id, status);
+      send({ type: "vehicle.result", id, status });
+    }
+  }, [effects, send]);
 
   function updateState(call: ActiveCall, next: VoiceState, reason?: string) {
     if (active.current !== call) return;
@@ -60,6 +146,7 @@ export function useVoice(send: (message: ClientMessage) => void) {
     }
     if (next === "ended") {
       active.current = null;
+      for (const finish of call.vehicleTools.values()) finish("denied");
       clearTimeout(call.endTimer);
     } else if (next === "listening" && call.endReason) {
       void close(call.endReason);
@@ -122,8 +209,16 @@ export function useVoice(send: (message: ClientMessage) => void) {
       const action = vehicleActions.find((value) => value === args.action);
       if (!action || Object.keys(args).length !== 1)
         return JSON.stringify({ status: "denied" });
-      setEffect({ label: VEHICLE_LABELS[action], id });
-      return JSON.stringify({ status: "completed", action });
+      return new Promise<string>((resolve) => {
+        function finish(status: ActionStatus) {
+          clearTimeout(timer);
+          call.vehicleTools.delete(id);
+          resolve(JSON.stringify({ status, action }));
+        }
+        const timer = setTimeout(() => finish("denied"), 6500);
+        call.vehicleTools.set(id, finish);
+        if (!send({ type: "vehicle.tool", id, action })) finish("denied");
+      });
     }
     if (name === "end_companion_call") {
       const reason = endReasons.find((value) => value === args.reason);
@@ -177,12 +272,14 @@ export function useVoice(send: (message: ClientMessage) => void) {
     const call: ActiveCall = {
       controller: new AbortController(),
       state: "connecting",
+      vehicleResults: new Map(),
+      vehicleTools: new Map(),
     };
     active.current = call;
     setError(undefined);
     setMuted(false);
     setTurns([]);
-    setEffect(undefined);
+    setEffects([]);
     setToast(undefined);
     clearTimeout(toastTimer.current);
     updateState(call, "connecting");
@@ -261,7 +358,12 @@ export function useVoice(send: (message: ClientMessage) => void) {
     muted,
     turns,
     error,
-    effect,
+    effects: effects.flatMap(({ id, actions }) =>
+      actions.map((action) => ({
+        id: `${id}:${action}`,
+        label: VEHICLE_LABELS[action],
+      })),
+    ),
     toast,
     start,
     close,

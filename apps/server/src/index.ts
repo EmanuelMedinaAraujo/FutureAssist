@@ -40,12 +40,13 @@ async function start() {
       const agent = await provisionAgent(
         elevenLabsRequest(config.elevenLabsApiKey),
         config.elevenLabsVoiceId,
+        config.elevenLabsRealtimeModel,
       );
       readiness.agent = agent;
       readiness.check = {
         id: "assistant-agent",
         status: "ok",
-        hint: "Mara is ready.",
+        hint: `Mara is ready (${config.elevenLabsRealtimeModel}).`,
       };
       console.info("Mara provisioned.", {
         agentId: agent.agentId,

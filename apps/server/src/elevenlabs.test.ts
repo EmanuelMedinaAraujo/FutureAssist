@@ -131,8 +131,12 @@ describe("ElevenLabs provisioning", () => {
     const provisioned = await provisionAgent(
       elevenLabsRequest("test-key", request),
       custom.voice_id,
+      "eleven_realtime_v1_max",
     );
     expect(provisioned.voiceId).toBe(custom.voice_id);
+    expect(calls().at(-1)?.body.conversation_config.realtime_model).toBe(
+      "eleven_realtime_v1_max",
+    );
     const updates = calls().filter(({ method }) => method === "PATCH");
     expect(updates.map(({ path }) => path)).toEqual([
       "/v1/convai/tools/managed-nc_vehicle_action",

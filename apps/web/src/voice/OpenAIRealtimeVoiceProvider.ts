@@ -1,8 +1,11 @@
 import {
+  type ActionStatus,
   type AnnounceEvent,
   agentConfig,
+  formatActionResult,
   formatAnnouncement,
   type Urgency,
+  type VehicleAction,
   type VoiceProvider,
   type VoiceSession,
   type VoiceState,
@@ -181,6 +184,18 @@ export class OpenAIRealtimeVoiceProvider implements VoiceProvider {
       this.requestSpeech(text);
       return Promise.resolve();
     }
+    return this.enqueue(text);
+  }
+
+  confirmVehicleAction(action: VehicleAction, status: ActionStatus) {
+    if (this.channel?.readyState !== "open")
+      return Promise.reject(
+        new Error("The call ended before the action result."),
+      );
+    return this.enqueue(formatActionResult(action, status));
+  }
+
+  private enqueue(text: string) {
     return new Promise<void>((resolve, reject) => {
       this.queue.push({ text, resolve, reject });
       this.flush();
@@ -193,7 +208,8 @@ export class OpenAIRealtimeVoiceProvider implements VoiceProvider {
       type: "response.create",
       response: {
         output_modalities: ["audio"],
-        instructions: "Respond once to the latest trusted app announcement.",
+        instructions:
+          "Respond to the latest trusted app event according to the system instructions.",
       },
     });
     this.agentSpeaking = true;

@@ -1,0 +1,80 @@
+[
+  {
+    "id": "cookies",
+    "kind": "deterrent",
+    "phrases": ["I really want some cookies", "I'd really want cookies"],
+    "keywords": ["cookies", "cookie"],
+    "threshold": 0.79,
+    "cooldownMs": 10000
+  },
+  {
+    "id": "tea",
+    "kind": "alert_friends",
+    "phrases": ["I'd love a cup of tea"],
+    "keywords": ["tea", "tee"],
+    "threshold": 0.82,
+    "cooldownMs": 30000
+  },
+  {
+    "id": "flash-lights",
+    "kind": "vehicle",
+    "action": "flash_lights",
+    "phrases": [
+      "flash my lights",
+      "flash the lights",
+      "flash the headlights",
+      "flash your lights",
+      "flash lights",
+      "blink the lights"
+    ],
+    "threshold": 0.82,
+    "cooldownMs": 2500
+  },
+  {
+    "id": "honk",
+    "kind": "vehicle",
+    "action": "honk",
+    "phrases": [
+      "honk",
+      "honk the horn",
+      "honk my horn",
+      "sound the horn",
+      "beep the horn",
+      "give the horn a honk"
+    ],
+    "threshold": 0.82,
+    "cooldownMs": 2500
+  },
+  {
+    "id": "headlights-on",
+    "kind": "vehicle",
+    "action": "headlights_on",
+    "phrases": [
+      "headlights on",
+      "turn the headlights on",
+      "turn on the headlights",
+      "turn my headlights on",
+      "turn on my headlights",
+      "switch the headlights on",
+      "switch on the headlights",
+      "put the headlights on"
+    ],
+    "threshold": 0.85,
+    "cooldownMs": 2500
+  },
+  {
+    "id": "lock",
+    "kind": "vehicle",
+    "action": "lock",
+    "phrases": [
+      "lock",
+      "lock the doors",
+      "lock my doors",
+      "lock the car",
+      "lock my car",
+      "lock up"
+    ],
+    "threshold": 0.85,
+    "cooldownMs": 2500
+  }
+]

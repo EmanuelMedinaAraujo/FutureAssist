@@ -57,11 +57,11 @@ export function VoicePanel({ voice }: { voice: VoiceControls }) {
             {voice.error}
           </p>
         )}
-        {voice.effect && (
-          <p className="vehicle-effect" key={voice.effect.id} role="status">
-            {voice.effect.label}
+        {voice.effects.map((effect) => (
+          <p className="vehicle-effect" key={effect.id} role="status">
+            {effect.label}
           </p>
-        )}
+        ))}
       </div>
       <section className="transcript" aria-labelledby="transcript-heading">
         <h3 id="transcript-heading">Live transcript</h3>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { agentConfig, dynamicVariableNames } from "./agent-config.js";
+import { formatActionResult } from "./vehicle.js";
 import {
   formatAnnouncement,
   formatContext,
@@ -70,12 +71,18 @@ describe("injected events", () => {
       "[SESSION handover_to_phone]",
     );
     expect(formatSession("reconnected")).toBe("[SESSION reconnected]");
+    expect(formatActionResult("flash_lights", "done")).toBe(
+      "[ACTION_RESULT action=flash_lights status=done]",
+    );
+    expect(formatActionResult("headlights_on", "denied")).toBe(
+      "[ACTION_RESULT action=headlights_on status=denied]",
+    );
   });
 
   it("keeps the hard rules in the condensed Mara prompt", () => {
     const { systemPrompt, firstMessage, tools } = agentConfig;
     expect(firstMessage).toBe("");
-    expect(systemPrompt.trim().split(/\s+/).length).toBeLessThanOrEqual(600);
+    expect(systemPrompt.trim().split(/\s+/).length).toBeLessThanOrEqual(650);
     for (const phrase of [
       "danger",
       "threat",

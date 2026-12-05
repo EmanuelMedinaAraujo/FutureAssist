@@ -6,6 +6,7 @@ describe("parseConfig", () => {
     expect(parseConfig({})).toEqual({
       port: 8080,
       voiceProvider: "elevenlabs",
+      elevenLabsRealtimeModel: "eleven_realtime_v1_mini",
     });
   });
 
@@ -14,6 +15,7 @@ describe("parseConfig", () => {
       parseConfig({
         PORT: "9000",
         VOICE_PROVIDER: "openai",
+        ELEVENLABS_REALTIME_MODEL: "eleven_realtime_v1_max",
         ELEVENLABS_API_KEY: " ",
         OPENAI_API_KEY: " sample-openai-key ",
         TELEGRAM_BOT_TOKEN: "sample-bot-token",
@@ -21,9 +23,16 @@ describe("parseConfig", () => {
     ).toEqual({
       port: 9000,
       voiceProvider: "openai",
+      elevenLabsRealtimeModel: "eleven_realtime_v1_max",
       openAiApiKey: "sample-openai-key",
       telegramBotToken: "sample-bot-token",
     });
+  });
+
+  it("rejects an unsupported ElevenLabs realtime model", () => {
+    expect(() =>
+      parseConfig({ ELEVENLABS_REALTIME_MODEL: "unsupported" }),
+    ).toThrow("ELEVENLABS_REALTIME_MODEL");
   });
 
   it.each(["0", "NaN", "65536", "8080.5", ""])(

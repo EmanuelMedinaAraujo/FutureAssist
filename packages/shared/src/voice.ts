@@ -1,4 +1,9 @@
-import type { DynamicVariables, VoiceToolName } from "./agent-config.js";
+import type {
+  DynamicVariables,
+  VehicleAction,
+  VoiceToolName,
+} from "./agent-config.js";
+import type { ActionStatus } from "./vehicle.js";
 
 export type VoiceProviderName = "elevenlabs" | "openai";
 export type VoiceState = "connecting" | "listening" | "speaking" | "ended";
@@ -124,6 +129,10 @@ export interface VoiceProvider {
   setMuted(muted: boolean): void;
   injectContext(text: string): void;
   announce(event: AnnounceEvent, urgency: Urgency): Promise<void>;
+  confirmVehicleAction(
+    action: VehicleAction,
+    status: ActionStatus,
+  ): Promise<void>;
 }
 
 export type VoiceTranscriptMessage = {

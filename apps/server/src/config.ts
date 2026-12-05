@@ -1,4 +1,8 @@
-import type { ServerConfig, VoiceProviderName } from "@night-companion/shared";
+import {
+  elevenLabsRealtimeModels,
+  type ServerConfig,
+  type VoiceProviderName,
+} from "@night-companion/shared";
 import { z } from "zod";
 
 const optionalSecret = z
@@ -14,6 +18,9 @@ const environmentSchema = z.object({
     .default("elevenlabs"),
   ELEVENLABS_API_KEY: optionalSecret,
   ELEVENLABS_VOICE_ID: optionalSecret,
+  ELEVENLABS_REALTIME_MODEL: z
+    .enum(elevenLabsRealtimeModels)
+    .default(elevenLabsRealtimeModels[0]),
   OPENAI_API_KEY: optionalSecret,
   TELEGRAM_BOT_TOKEN: optionalSecret,
 });
@@ -37,6 +44,7 @@ export function parseConfig(environment: NodeJS.ProcessEnv): ServerConfig {
     voiceProvider: env.VOICE_PROVIDER,
     elevenLabsApiKey: env.ELEVENLABS_API_KEY,
     elevenLabsVoiceId: env.ELEVENLABS_VOICE_ID,
+    elevenLabsRealtimeModel: env.ELEVENLABS_REALTIME_MODEL,
     openAiApiKey: env.OPENAI_API_KEY,
     telegramBotToken: env.TELEGRAM_BOT_TOKEN,
   };

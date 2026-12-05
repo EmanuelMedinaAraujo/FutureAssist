@@ -1,3 +1,5 @@
+import type { ElevenLabsRealtimeModel } from "./agent-config.js";
+import type { VehicleClientMessage, VehicleServerMessage } from "./vehicle.js";
 import type {
   VoiceProviderName,
   VoiceStateMessage,
@@ -5,6 +7,7 @@ import type {
 } from "./voice.js";
 
 export * from "./agent-config.js";
+export * from "./vehicle.js";
 export * from "./voice.js";
 
 /** Server-only startup configuration. */
@@ -13,6 +16,7 @@ export interface ServerConfig {
   voiceProvider: VoiceProviderName;
   elevenLabsApiKey?: string;
   elevenLabsVoiceId?: string;
+  elevenLabsRealtimeModel: ElevenLabsRealtimeModel;
   openAiApiKey?: string;
   telegramBotToken?: string;
 }
@@ -37,11 +41,12 @@ export interface HeartbeatMessage {
 export type ClientMessage =
   | HeartbeatMessage
   | VoiceTranscriptMessage
-  | VoiceStateMessage;
+  | VoiceStateMessage
+  | VehicleClientMessage;
 
-// Add server transcript and escalation events when those services are connected.
 export type ServerMessage =
   | { type: "hello"; clientId: string; heartbeatIntervalMs: number }
   | HeartbeatMessage
   | ({ type: "preflight" } & PreflightResponse)
+  | VehicleServerMessage
   | { type: "error"; code: "invalid_message"; message: string };

@@ -10,23 +10,30 @@ const sampleRate = 16000;
 class ProbeError extends Error {}
 
 async function makeClip(key) {
-  const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+  const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent', {
     method: 'POST',
     headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
     signal: AbortSignal.timeout(20000),
     body: JSON.stringify({
-      model: 'gemini-3.8-flash-lite-tts',
-      input: [{ type: 'user_input', content: [{ type: 'text', text: phrase }] }],
-      generation_config: { speech_config: [{ voice: 'Kore' }] },
-      response_format: { type: 'audio', mime_type: 'audio/l16', sample_rate: sampleRate },
-      store: false,
+      contents: [{ parts: [{ text: 'Say naturally: ' + phrase }] }],
+      generationConfig: { responseModalities: ['AUDIO'],
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } } } },
     }),
   });
   if (!res.ok) throw new ProbeError('Fixture TTS HTTP ' + res.status);
   const result = await res.json();
-  const parts = (result.steps ?? []).filter(step => step.type === 'model_output')
-    .flatMap(step => step.content ?? []).filter(part => part.type === 'audio' && part.data);
-  const pcm = Buffer.concat(parts.map(part => Buffer.from(part.data, 'base64')));
+  const inline = (result.candidates?.[0]?.content?.parts ?? []).filter(part => part.inlineData?.data);
+  const src = Buffer.concat(inline.map(part => Buffer.from(part.inlineData.data, 'base64')));
+  const srcRate = Number(/rate=(\d+)/.exec(inline[0]?.inlineData?.mimeType ?? '')?.[1] ?? 24000);
+  // Linear resample PCM16 mono to the 16 kHz the Live API expects.
+  const n = Math.floor((src.length / 2) * sampleRate / srcRate);
+  const pcm = Buffer.alloc(n * 2);
+  for (let i = 0; i < n; i++) {
+    const x = i * srcRate / sampleRate, j = Math.floor(x), f = x - j;
+    const a = src.readInt16LE(Math.min(j, src.length / 2 - 1) * 2);
+    const b = src.readInt16LE(Math.min(j + 1, src.length / 2 - 1) * 2);
+    pcm.writeInt16LE(Math.round(a + (b - a) * f), i * 2);
+  }
   if (!pcm.length || pcm.length % 2 || pcm.length > sampleRate * 2 * 8 ||
       pcm.toString('ascii', 0, 4) === 'RIFF') throw new ProbeError('Expected a short raw PCM16 TTS clip');
   let end = pcm.length;

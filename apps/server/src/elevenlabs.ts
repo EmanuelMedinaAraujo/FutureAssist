@@ -2,6 +2,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import {
   agentConfig,
   dynamicVariableNames,
+  type ElevenLabsRealtimeModel,
+  elevenLabsRealtimeModels,
   type VoiceToolName,
 } from "@night-companion/shared";
 
@@ -62,6 +64,7 @@ export interface ProvisionedAgent {
 export async function provisionAgent(
   api: ReturnType<typeof elevenLabsRequest>,
   voiceOverride?: string,
+  realtimeModel: ElevenLabsRealtimeModel = elevenLabsRealtimeModels[0],
 ): Promise<ProvisionedAgent> {
   const agentMatches: Agent[] = [];
   let agentCursor: string | null = null;
@@ -160,7 +163,7 @@ export async function provisionAgent(
   const body = {
     name: agentName,
     conversation_config: {
-      realtime_model: "eleven_realtime_v1_mini",
+      realtime_model: realtimeModel,
       tts: { voice_id: voice.voice_id },
       conversation: {
         max_duration_seconds: 900,

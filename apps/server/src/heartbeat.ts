@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
-import type {
-  ServerMessage,
-  VoiceTranscriptMessage,
+import {
+  type ServerMessage,
+  type VoiceTranscriptMessage,
+  vehicleActions,
 } from "@night-companion/shared";
 import type { WebSocket } from "ws";
 import { z } from "zod";
+import { createVoiceActions } from "./voice-actions.js";
 
 const HEARTBEAT_INTERVAL_MS = 5_000;
 
@@ -32,6 +34,16 @@ const clientMessage = z.union([
     state: z.enum(["connecting", "listening", "speaking", "ended"]),
     reason: z.string().max(128).optional(),
   }),
+  z.object({
+    type: z.literal("vehicle.result"),
+    id: z.uuid(),
+    status: z.enum(["done", "denied"]),
+  }),
+  z.object({
+    type: z.literal("vehicle.tool"),
+    id: z.string().min(1).max(128),
+    action: z.enum(vehicleActions),
+  }),
 ]);
 
 export function createHeartbeatTracker(
@@ -56,22 +68,30 @@ export function createHeartbeatTracker(
     const clientId = randomUUID();
     const client = { socket, lastSeen: Date.now() };
     clients.set(clientId, client);
+    const actions = createVoiceActions((message) => send(socket, message));
 
     socket.on("message", (data, isBinary) => {
       const parsed = isBinary ? undefined : parseMessage(data.toString());
       if (parsed?.type === "heartbeat") client.lastSeen = Date.now();
       else if (parsed?.type === "voice.transcript")
         onTranscript(clientId, parsed);
-      else if (parsed?.type === "voice.state")
+      else if (parsed?.type === "voice.state") {
         console.info("voice.state", { clientId, ...parsed });
-      else
+        if (parsed.state === "connecting" || parsed.state === "ended")
+          actions.clear();
+      } else if (!parsed) {
         send(socket, {
           type: "error",
           code: "invalid_message",
           message: "Invalid client message.",
         });
+      }
+      if (parsed) actions.handle(parsed);
     });
-    socket.once("close", () => clients.delete(clientId));
+    socket.once("close", () => {
+      actions.clear();
+      clients.delete(clientId);
+    });
     send(socket, {
       type: "hello",
       clientId,

@@ -1,9 +1,12 @@
 import { Conversation } from "@elevenlabs/client";
 import {
+  type ActionStatus,
   type AnnounceEvent,
   agentConfig,
+  formatActionResult,
   formatAnnouncement,
   type Urgency,
+  type VehicleAction,
   type VoiceProvider,
   type VoiceSession,
   type VoiceState,
@@ -187,6 +190,18 @@ export class ElevenLabsVoiceProvider implements VoiceProvider {
       this.dispatch(text);
       return Promise.resolve();
     }
+    return this.enqueue(text);
+  }
+
+  confirmVehicleAction(action: VehicleAction, status: ActionStatus) {
+    if (!this.conversation)
+      return Promise.reject(
+        new Error("The call ended before the action result."),
+      );
+    return this.enqueue(formatActionResult(action, status));
+  }
+
+  private enqueue(text: string) {
     return new Promise<void>((resolve, reject) => {
       this.queue.push({ text, resolve, reject });
       this.flush();

@@ -6,8 +6,8 @@ import { useVoice } from "./voice/useVoice";
 import { VoicePanel } from "./voice/VoicePanel";
 
 function Dashboard() {
-  const { connected, send } = useConnection();
-  const voice = useVoice(send);
+  const connection = useConnection();
+  const voice = useVoice(connection);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
@@ -44,8 +44,12 @@ function Dashboard() {
           <h1>Night Companion</h1>
         </div>
         <div className="dashboard-actions">
-          <span className="connection" data-connected={connected} role="status">
-            {connected ? "Connected" : "Connecting"}
+          <span
+            className="connection"
+            data-connected={connection.connected}
+            role="status"
+          >
+            {connection.connected ? "Connected" : "Connecting"}
           </span>
           <button
             type="button"

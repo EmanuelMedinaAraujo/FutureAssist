@@ -148,4 +148,25 @@ describe("ElevenLabs browser adapter", () => {
     });
     await provider.end();
   });
+
+  it("sends a confirmed action result after a pause and excludes its echo from transcripts", async () => {
+    const { provider, callbacks } = await connected();
+    callbacks.onVadScore?.({ vadScore: 0.9 });
+    const result = provider.confirmVehicleAction("flash_lights", "done");
+    expect(sdk.sendUserMessage).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(550);
+    await result;
+    const line = "[ACTION_RESULT action=flash_lights status=done]";
+    expect(sdk.sendUserMessage).toHaveBeenCalledExactlyOnceWith(line);
+    callbacks.onMessage?.({
+      message: line,
+      role: "user",
+      source: "user",
+      event_id: 1,
+    });
+    expect(session.onEvent).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: "userTranscript" }),
+    );
+    await provider.end();
+  });
 });
