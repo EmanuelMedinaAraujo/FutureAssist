@@ -5,12 +5,17 @@ import {
   type VoiceTranscriptMessage,
   vehicleActions,
 } from "@night-companion/shared";
+import type { FastifyRequest } from "fastify";
 import type { WebSocket } from "ws";
 import { z } from "zod";
 import { createGarage } from "./garage.js";
+import { createDashboardSafety } from "./safety/dashboard.js";
+import { escalationInput, type SafetyRuntime } from "./safety/runtime.js";
 import { createVoiceActions } from "./voice-actions.js";
 
 const HEARTBEAT_INTERVAL_MS = 5_000;
+const HEARTBEAT_EXPIRY_MS = 2 * HEARTBEAT_INTERVAL_MS;
+const dashboardQuery = z.object({ dashboard: z.uuid() });
 
 const transcriptFields = {
   type: z.literal("voice.transcript"),
@@ -20,6 +25,7 @@ const transcriptFields = {
 
 const clientMessage = z.union([
   simulationInput,
+  escalationInput,
   z.object({ type: z.literal("heartbeat"), timestamp: z.number() }),
   z.object({
     ...transcriptFields,
@@ -50,10 +56,10 @@ const clientMessage = z.union([
 ]);
 
 export function createHeartbeatTracker(
-  onTranscript = (clientId: string, transcript: VoiceTranscriptMessage) => {
-    console.info("voice.transcript", { clientId, ...transcript });
-  },
+  onTranscript?: (clientId: string, transcript: VoiceTranscriptMessage) => void,
+  safety?: SafetyRuntime,
 ) {
+  const attachSafety = safety && createDashboardSafety(safety);
   const clients = new Map<string, { socket: WebSocket; lastSeen: number }>();
 
   function send(socket: WebSocket, message: ServerMessage) {
@@ -61,29 +67,39 @@ export function createHeartbeatTracker(
   }
 
   const timer = setInterval(() => {
-    for (const { socket } of clients.values()) {
-      send(socket, { type: "heartbeat", timestamp: Date.now() });
+    const now = Date.now();
+    for (const { socket, lastSeen } of clients.values()) {
+      if (now - lastSeen >= HEARTBEAT_EXPIRY_MS) socket.terminate();
+      else send(socket, { type: "heartbeat", timestamp: now });
     }
   }, HEARTBEAT_INTERVAL_MS);
   timer.unref();
 
-  function track(socket: WebSocket) {
+  function track(socket: WebSocket, request: FastifyRequest) {
     const clientId = randomUUID();
     const client = { socket, lastSeen: Date.now() };
     clients.set(clientId, client);
     const garage = createGarage((message) => send(socket, message));
+    const dashboard =
+      dashboardQuery.safeParse(request.query).data?.dashboard ?? clientId;
+    const lifecycle = attachSafety?.(dashboard, (message) =>
+      send(socket, message),
+    );
     const actions = createVoiceActions(
       (message) => send(socket, message),
       garage.apply,
+      {
+        match: safety?.matchTranscript,
+        alertFriends: lifecycle?.alertOnPhrase,
+      },
     );
 
     socket.on("message", (data, isBinary) => {
       const parsed = isBinary ? undefined : parseMessage(data.toString());
       if (parsed?.type === "heartbeat") client.lastSeen = Date.now();
       else if (parsed?.type === "voice.transcript")
-        onTranscript(clientId, parsed);
+        onTranscript?.(clientId, parsed);
       else if (parsed?.type === "voice.state") {
-        console.info("voice.state", { clientId, ...parsed });
         if (parsed.state === "connecting" || parsed.state === "ended")
           actions.clear();
       } else if (!parsed) {
@@ -94,6 +110,7 @@ export function createHeartbeatTracker(
         });
       }
       if (parsed) {
+        lifecycle?.handle(parsed);
         actions.handle(parsed);
         if (
           parsed.type === "perception.frame" ||
@@ -106,6 +123,7 @@ export function createHeartbeatTracker(
       }
     });
     socket.once("close", () => {
+      lifecycle?.disconnect();
       garage.dispose();
       actions.clear();
       clients.delete(clientId);

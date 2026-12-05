@@ -2,6 +2,7 @@ import {
   type Detection,
   type Direction,
   directions,
+  type EscalationClientMessage,
   parkedSignals,
   type SimulationInput,
   type SimulationOutput,
@@ -26,6 +27,9 @@ import { parseScenario, pose } from "./timeline";
 const start = parseScenario(s1);
 export const scenarios = [start, ...[s2, s3, s5, s6].map(parseScenario)];
 type Send = (message: SimulationInput) => boolean;
+type SendLocation = (
+  message: Extract<EscalationClientMessage, { type: "escalation.location" }>,
+) => boolean;
 const clamp = (n: number, min: number, max: number) =>
   Math.max(min, Math.min(max, n));
 
@@ -51,8 +55,12 @@ export class GaragePlayer {
   private nextSample = 0;
   private cueIndex = 0;
   private lastFrame = "";
+  private lastLocation = "";
 
-  constructor(private send: Send) {}
+  constructor(
+    private send: Send,
+    private sendLocation?: SendLocation,
+  ) {}
 
   reset(id = this.scenario.id, mode: "free" | "scenario" = this.mode) {
     this.scenario = scenarios.find((s) => s.id === id) ?? this.scenario;
@@ -62,7 +70,7 @@ export class GaragePlayer {
     this.keys.clear();
     this.spawned = [];
     this.source = new SimulatedPerception();
-    this.latestEvent = this.lastFrame = "";
+    this.latestEvent = this.lastFrame = this.lastLocation = "";
     this.send({ type: "simulation.reset" });
     this.world = {
       car: { ...carBay },
@@ -167,6 +175,21 @@ export class GaragePlayer {
     this.detections = frame.detections;
     const key = JSON.stringify(frame);
     if (key !== this.lastFrame && this.send(frame)) this.lastFrame = key;
+    const { lena } = this.world;
+    const x = Math.round(lena.x);
+    const z = Math.round(lena.z);
+    const steps = Math.round(frame.landmarkDistance);
+    const label =
+      steps <= 1
+        ? "Garage · at the elevator"
+        : `Garage · ${steps} m from the elevator`;
+    const locationKey = `${x}:${z}:${label}`;
+    if (
+      locationKey !== this.lastLocation &&
+      this.sendLocation?.({ type: "escalation.location", x, z, label })
+    ) {
+      this.lastLocation = locationKey;
+    }
   }
 
   receive(message: SimulationOutput) {

@@ -7,7 +7,7 @@ import type {
 } from "@night-companion/shared";
 import { createTranscriptMatcher } from "./transcript-matcher.js";
 
-const match = createTranscriptMatcher();
+const defaultMatcher = createTranscriptMatcher();
 const TOOL_EARLY_MS = 1500;
 const TOOL_LATE_MS = 5000;
 const VEHICLE_TIMEOUT_MS = 3000;
@@ -21,6 +21,10 @@ type VehicleRequest = {
 export function createVoiceActions(
   send: (message: ServerMessage) => void,
   applyVehicle?: (actions: readonly VehicleAction[]) => void,
+  {
+    match = defaultMatcher,
+    alertFriends,
+  }: { match?: typeof defaultMatcher; alertFriends?: () => void } = {},
 ) {
   const seenTurns = new Set<string>();
   const cooldowns = new Map<string, number>();
@@ -57,8 +61,11 @@ export function createVoiceActions(
     }
     cooldowns.set(rule.id, now + rule.cooldownMs);
     if (rule.kind === "alert_friends") {
-      console.info("escalation.requested", { ruleId: rule.id });
-      send({ type: "escalation.requested", ruleId: rule.id });
+      if (alertFriends) alertFriends();
+      else {
+        console.info("escalation.requested", { ruleId: rule.id });
+        send({ type: "escalation.requested", ruleId: rule.id });
+      }
       return;
     }
 

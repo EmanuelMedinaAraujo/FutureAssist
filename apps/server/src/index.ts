@@ -13,6 +13,7 @@ import {
 } from "./elevenlabs.js";
 import { createHeartbeatTracker } from "./heartbeat.js";
 import { createPreflight } from "./preflight.js";
+import { registerSafety } from "./safety/runtime.js";
 import { registerVoiceSession } from "./voice-session.js";
 
 async function start() {
@@ -65,10 +66,11 @@ async function start() {
     }
   }
   const preflight = createPreflight(config, fetch, () => readiness.check);
-  registerVoiceSession(app, config, readiness);
+  const safety = registerSafety(app, config);
+  registerVoiceSession(app, config, readiness, fetch, safety.dynamicVariables);
   await app.register(fastifyWebsocket, { options: { maxPayload: 32_768 } });
 
-  const heartbeats = createHeartbeatTracker();
+  const heartbeats = createHeartbeatTracker(undefined, safety);
   app.addHook("onClose", () => heartbeats.stop());
   app.get("/api/health", () => ({ ok: true }));
   app.get("/api/preflight", async (_request, reply) => {

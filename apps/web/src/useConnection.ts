@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export function useConnection() {
   const [connected, setConnected] = useState(false);
   const socketRef = useRef<WebSocket>(null);
+  const [dashboardId] = useState(() => crypto.randomUUID());
   const listeners = useRef(new Set<(message: ServerMessage) => void>());
   const send = useCallback((message: ClientMessage) => {
     const socket = socketRef.current;
@@ -24,6 +25,7 @@ export function useConnection() {
   useEffect(() => {
     const url = new URL("/ws", window.location.href);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    url.searchParams.set("dashboard", dashboardId);
     let socket: WebSocket;
     let reconnect: number | undefined;
 
@@ -64,7 +66,7 @@ export function useConnection() {
       socket.close();
       socketRef.current = null;
     };
-  }, []);
+  }, [dashboardId]);
 
   return { connected, send, subscribe };
 }

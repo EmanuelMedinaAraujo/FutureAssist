@@ -32,7 +32,9 @@ export function useGarage(
   voice: VoiceControls,
   audio: AudioContext | null,
 ) {
-  const [player] = useState(() => new GaragePlayer(connection.send));
+  const [player] = useState(
+    () => new GaragePlayer(connection.send, connection.send),
+  );
   const [, refresh] = useState(0);
   const api = useRef(voice);
   api.current = voice;
@@ -64,6 +66,8 @@ export function useGarage(
             soundHorn(audio);
           player.receive(message);
           const call = api.current;
+          if (message.type === "session.drop")
+            void call.close("connection_lost");
           if (message.type === "scene.context")
             context.current = message.context;
           if (call.state === "listening" || call.state === "speaking") {
