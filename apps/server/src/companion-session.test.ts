@@ -247,6 +247,23 @@ describe("companion session", () => {
     expect(safety.connectionLost).not.toHaveBeenCalled();
   });
 
+  it("hands over an accepted call while its escalation remains active", () => {
+    const { accept, openDoor, session, state, messages, safety } = setup();
+    accept();
+    const { sessionId } = session.snapshot();
+    session.alertFriends("code_phrase");
+    session.escalate();
+    openDoor();
+    openDoor();
+    expect(state()).toBe("ESCALATING");
+    expect(session.snapshot()).toMatchObject({ sessionId, onPhone: true });
+    expect(messages.filter(({ type }) => type === "session.event")).toEqual([
+      { type: "session.event", event: "handover_to_phone" },
+    ]);
+    expect(safety.sessionStarted).toHaveBeenCalledOnce();
+    expect(safety.connectionLost).not.toHaveBeenCalled();
+  });
+
   it("denies a landmark-only tool request and allows one paired with a final microphone confirmation", async () => {
     const { accept, openDoor, session, state, safety, tick } = setup();
     accept();

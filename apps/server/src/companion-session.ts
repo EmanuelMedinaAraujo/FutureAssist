@@ -85,6 +85,7 @@ export function createCompanionSession({
   let frame: PerceptionFrame | undefined;
   let socketReady = false;
   let voiceReady = false;
+  let walkAccepted = false;
   let checkIns = 0;
   let silenceAt = Infinity;
   let locationAt = Infinity;
@@ -161,6 +162,7 @@ export function createCompanionSession({
     }
     if (!socketReady || !voiceReady) return;
     start();
+    walkAccepted = true;
     transition("COMPANION_CAR");
     resetSilence();
   }
@@ -172,9 +174,17 @@ export function createCompanionSession({
     const opened = next.driverDoor === "open" && signals?.driverDoor !== "open";
     signals = { ...next };
     frame = nextFrame;
-    if (session.state === "COMPANION_CAR" && opened) {
+    const followingUp =
+      session.state === "ESCALATING" || session.state === "RESOLVED";
+    if (
+      opened &&
+      !session.onPhone &&
+      walkAccepted &&
+      (session.state === "COMPANION_CAR" || (followingUp && voiceReady))
+    ) {
       session.onPhone = true;
-      transition("COMPANION_PHONE");
+      if (followingUp) publish();
+      else transition("COMPANION_PHONE");
       send({ type: "session.event", event: "handover_to_phone" });
       return;
     }
@@ -269,6 +279,7 @@ export function createCompanionSession({
       )
         send({ type: "session.close_voice" });
       session = fresh();
+      walkAccepted = false;
       signals = frame = lastLocation = undefined;
       locationAt = silenceAt = Infinity;
       seenTurns.clear();

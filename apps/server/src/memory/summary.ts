@@ -79,7 +79,8 @@ export function createSessionMemories(
       const ordinary = [...session.values()].filter(isOrdinary);
       if (!ordinary.length) return;
       processing.add(id);
-      const task = summarize(ordinary, controller.signal)
+      const task = Promise.resolve()
+        .then(() => summarize(ordinary, controller.signal))
         .then((bullets) => {
           if (controller.signal.aborted || !store.getProfile().optIn) return;
           const clean = [...new Set(bullets.map((bullet) => bullet.trim()))]

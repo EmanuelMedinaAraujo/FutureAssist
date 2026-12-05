@@ -213,6 +213,40 @@ it("generates one opted-in summary from ordinary user turns and rejects unsafe o
   }
 });
 
+it("keeps the recorded session outcome when summarization fails", async () => {
+  const store = createMemoryStore(":memory:");
+  const warn = vi.fn();
+  const summaries = createSessionMemories(
+    store,
+    () => {
+      throw new Error("Gemini failed");
+    },
+    warn,
+  );
+  try {
+    store.startSession("walk");
+    summaries.start("walk");
+    summaries.transcript("walk", {
+      type: "voice.transcript",
+      role: "user",
+      source: "microphone",
+      final: true,
+      turnId: "1",
+      text: "I like playing the cello.",
+    });
+    store.finishSession("walk", "user_request");
+    expect(() => summaries.finish("walk")).not.toThrow();
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledOnce());
+    expect(store.getSessions()[0]).toMatchObject({
+      outcome: "user_request",
+      summary: [],
+    });
+  } finally {
+    await summaries.stop();
+    store.close();
+  }
+});
+
 it("issues expiring link codes without disclosing chat IDs over REST", async () => {
   const app = Fastify();
   const store = createMemoryStore(":memory:");
