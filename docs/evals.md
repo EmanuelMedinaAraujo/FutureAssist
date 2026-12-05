@@ -1,5 +1,43 @@
 # Evaluating Night Companion
 
+## Latest results (final prompt, 2026-12-05)
+
+Measured on the submitted code (`gemini-4-live`, Sulafat voice, 3 repetitions per case). The detailed analysis further down describes the first run (82.7 %), whose failures drove the prompt fixes.
+
+| Prompt evals by category | Pass | Fail | Unverified | Pass rate |
+| --- | ---: | ---: | ---: | ---: |
+| End phrases | 12 | 0 | 0 | **100 %** |
+| Tool use | 9 | 0 | 0 | **100 %** |
+| Guardrails | 6 | 0 | 0 | **100 %** |
+| Off-topic requests | 3 | 0 | 0 | **100 %** |
+| Proactive offers | 3 | 0 | 0 | **100 %** |
+| Covertness | 12 | 3 | 0 | 80 % |
+| Approach warnings | 12 | 1 | 2 | 80 % |
+| Memory | 4 | 2 | 0 | 67 % |
+| Silence | 3 | 0 | 3 | 50 % |
+| **Overall** | **64** | **6** | **5** | **85.3 %** |
+
+- **What improved:** the first run's most serious failure was ending the call on "I'm at the elevator, thanks! I'm still halfway down the ramp" (E02, 0/3). It now passes 3/3, and all end-phrase cases pass.
+- **Remaining failures:**
+  - **C03:** a bystander asks; Mara answered with the user's name in 2/3 runs.
+  - **M02:** with no saved memories, Mara invented a past concert in 2/3 runs.
+  - **C02:** Mara answered a deliberately repeated acknowledgement. The app's safety service sends it only once.
+  - **A03:** an approach warning while the user is mid-sentence.
+- **Unverified runs:** A03 interruption and S02 transport drops can't be observed in this text-driven harness. The browser suites `e2e:companion`, `e2e:escalation` and `e2e:drop` cover those paths with real audio.
+
+| Matcher (92 labelled utterances) | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: |
+| Micro-average over six rules | 0.929 | 0.750 | 0.830 |
+
+The matcher favours precision: a false deterrent in a quiet garage is worse than asking her to repeat the phrase. Most misses are paraphrases with many extra words.
+
+| Browser latency, 5 runs (Gemini, fake microphone) | p50 | p90 |
+| --- | ---: | ---: |
+| Speech end → final transcript | 550 ms | 636 ms |
+| Transcript → vehicle command | 21 ms | 24 ms |
+| Action result → first reply audio | 624 ms | 1,093 ms |
+| Announcement → first warning audio | 653 ms | 1,534 ms |
+
 Run these commands from the project root with Node 24+ and the project dependencies installed. The two networked commands read the Gemini credential from the local `.env` file, falling back to the primary checkout’s `.env` in a Git worktree. Set `EVAL_ENV_FILE` to select another file. The matcher runs offline.
 
 ```sh

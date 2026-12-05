@@ -38,7 +38,7 @@ Gemini Live is the default. To switch, set `VOICE_PROVIDER` and the matching key
 
 | Decision | Why |
 | --- | --- |
-| Native speech-to-speech with Gemini Live | The Eleven Realtime Mini probe reached first audio in 639 ms after speech, compared with 2,147 ms in the Custom cascade turn that included a tool call. In a separate Gemini browser benchmark, median speech-end to final transcript was 536 ms and median action-result to first reply audio was 666 ms. These are different measurement intervals. [ElevenLabs spike](docs/voice-spike.md) · [Evaluation results](docs/evals.md#browser-latency) |
+| Native speech-to-speech with Gemini Live | The Eleven Realtime Mini probe reached first audio in 639 ms after speech, compared with 2,147 ms in the Custom cascade turn that included a tool call. In a separate Gemini browser benchmark, median speech-end to final transcript was 550 ms and median action-result to first reply audio was 624 ms. These are different measurement intervals. [ElevenLabs spike](docs/voice-spike.md) · [Evaluation results](docs/evals.md#browser-latency) |
 | Provider-neutral `VoiceProvider` | The browser uses one interface for calls, transcripts and announcements. Gemini uses a short-lived, scoped token and a WebSocket. The ElevenLabs and OpenAI adapters use WebRTC. |
 | Server-side transcript matcher | Realtime models skipped some tool calls. The server matches final microphone transcripts against code phrases and car commands and deduplicates effects. Mara is instructed to confirm ordinary vehicle actions only after `[ACTION_RESULT]`. |
 | Server-owned session and watchdog | The backend owns offer, handover, hangup and escalation state. Heartbeats, reconnect grace and missed check-ins drive the contact chain. |
@@ -75,7 +75,7 @@ Voice provider  <── live audio ──>  Browser (car display, garage, phone)
 
 - **137 unit tests** cover session transitions, watchdog and escalation timing, perception, transcript matching, adapters, and memory.
 - **Four browser suites** use Chromium with a fake microphone. `e2e:voice` covers mic-to-reply, vehicle command, approach warning and hangup. `e2e:companion` covers the offer through confirmed arrival. `e2e:escalation` covers the spoken alert, contact fallback and acknowledgement. `e2e:drop` covers disconnect and watchdog escalation.
-- **Prompt evals, matcher corpus and latency benchmark** report their methods, measurements and failure cases in the [evaluation notes](docs/evals.md). See the [manual test guide](docs/manual-test.md) for local checks and the [submission verifier](scripts/verify-submission.sh) for the ZIP smoke test.
+- **Prompt evals (85 % pass, 100 % on end phrases, tool use and guardrails), matcher corpus (F1 0.83) and latency benchmark** report their methods, measurements and failure cases in the [evaluation notes](docs/evals.md). See the [manual test guide](docs/manual-test.md) for local checks and the [submission verifier](scripts/verify-submission.sh) for the ZIP smoke test.
 
 From a Git checkout, `npx -y pnpm@10.34.9 package` archives the committed files into `dist-submission/`. To verify the ZIP with a key file and save screenshots, run `scripts/verify-submission.sh <zip> <env-file> <screenshot-directory>`.
 
