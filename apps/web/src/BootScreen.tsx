@@ -197,14 +197,34 @@ export function BootScreen({
     <main className="boot-screen">
       <div className="boot-content">
         <header className="boot-heading">
-          <div className="companion-mark" aria-hidden="true">
-            <span />
-          </div>
+          <p className="boot-kicker">BMW · Neue Klasse · voice companion</p>
           <h1>Night Companion</h1>
-          <p>Company for the walk after you park.</p>
+          <p>
+            It’s 23:47 and the garage is empty. Mara stays on the line from your
+            parking spot to the lift.
+          </p>
+          <ol className="boot-howto">
+            <li>
+              <b>Park.</b> Mara offers a call. Say <q>Yes, please</q>.
+            </li>
+            <li>
+              <b>
+                <kbd>E</kbd> get out, <kbd>W</kbd>
+                <kbd>A</kbd>
+                <kbd>S</kbd>
+                <kbd>D</kbd> walk
+              </b>{" "}
+              to the lift. <kbd>V</kbd> switches the camera.
+            </li>
+            <li>
+              <b>Secret phrases:</b> <q>I really want some cookies</q> flashes
+              the lights and honks. <q>I’d love a cup of tea</q> quietly alerts
+              a friend.
+            </li>
+          </ol>
         </header>
         <div className="boot-card">
-          <h2>Startup checks</h2>
+          <h2>Before you start</h2>
           <ol className="checklist" aria-live="polite">
             <CheckRow
               title="Connecting to car services"
@@ -227,7 +247,7 @@ export function BootScreen({
                   onStart();
                 }}
               >
-                Enter garage demo
+                Play without voice
               </button>
             )}
             {canRetry && (

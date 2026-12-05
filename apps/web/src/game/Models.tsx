@@ -308,6 +308,8 @@ function GltfCar({
         }
         if (/front_light/.test(mat.name)) carRig.headLamps.push(mat);
         if (/rear_light/.test(mat.name)) carRig.tailLamps.push(mat);
+        // Parked cars are switched off.
+        if (!detailed && /_light/.test(mat.name)) mat.emissiveIntensity = 0.04;
         cloned.set(m, mat);
         return mat;
       };

@@ -654,3 +654,90 @@ kbd {
     transition: none;
   }
 }
+
+/* Title screen: game-style, over a still of the garage. */
+.boot-screen {
+  place-items: end start;
+  padding: clamp(24px, 6vh, 72px) clamp(20px, 6vw, 96px);
+  background:
+    linear-gradient(90deg, #030405f2 0%, #030405c7 42%, #03040540 100%),
+    url("/title-bg.webp") center / cover no-repeat,
+    #030405;
+}
+.boot-content {
+  width: min(100%, 560px);
+}
+.boot-heading {
+  text-align: left;
+}
+.boot-heading .boot-kicker {
+  margin: 0 0 6px;
+  color: #ffcf3f;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.boot-heading h1 {
+  font-family: Anton, Impact, sans-serif;
+  font-size: clamp(52px, 8vw, 96px);
+  font-weight: 400;
+  letter-spacing: 0.005em;
+  line-height: 0.95;
+  text-transform: uppercase;
+  text-shadow: 0 4px 0 #000;
+}
+.boot-howto {
+  display: grid;
+  gap: 10px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.boot-howto li {
+  position: relative;
+  padding-left: 38px;
+  color: #d9e0e3;
+  font-size: 15px;
+  line-height: 1.5;
+  counter-increment: step;
+}
+.boot-howto li::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #ffcf3f;
+  color: #111;
+  font-weight: 800;
+  font-size: 13px;
+  content: counter(step);
+}
+.boot-howto q {
+  color: #ffcf3f;
+}
+.boot-howto kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.6em;
+  height: 1.6em;
+  margin: 0 1px;
+  padding: 0 0.3em;
+  border-radius: 4px;
+  background: #f4f4f0;
+  color: #111;
+  font:
+    800 0.75rem / 1 "Manrope Variable",
+    system-ui,
+    sans-serif;
+}
+.boot-card {
+  border-radius: 14px;
+  background: #0b0e12d9;
+  backdrop-filter: blur(6px);
+}

@@ -68,6 +68,14 @@ export function GameApp({
   const voiceApi = useRef(voice);
   voiceApi.current = voice;
   const viewport = useRef<HTMLDivElement>(null);
+  // Floor markings and signs are drawn with Anton, so load it before the scene.
+  const [fontsReady, setFontsReady] = useState(false);
+  useEffect(() => {
+    document.fonts
+      .load("110px Anton")
+      .catch(() => undefined)
+      .finally(() => setFontsReady(true));
+  }, []);
   window.__nightCompanion = { game };
 
   // Mission start and server events.
@@ -331,7 +339,7 @@ export function GameApp({
         <Suspense
           fallback={<div className="game-loading">Loading garage…</div>}
         >
-          <GameScene game={game} />
+          {fontsReady && <GameScene game={game} />}
         </Suspense>
       </div>
 
