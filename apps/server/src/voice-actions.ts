@@ -18,7 +18,10 @@ type VehicleRequest = {
   result: Promise<ActionStatus>;
 };
 
-export function createVoiceActions(send: (message: ServerMessage) => void) {
+export function createVoiceActions(
+  send: (message: ServerMessage) => void,
+  applyVehicle?: (actions: readonly VehicleAction[]) => void,
+) {
   const seenTurns = new Set<string>();
   const cooldowns = new Map<string, number>();
   const previous = new Map<string, VehicleRequest>();
@@ -33,6 +36,7 @@ export function createVoiceActions(send: (message: ServerMessage) => void) {
       function finish(status: ActionStatus) {
         clearTimeout(timer);
         pendingVehicle.delete(id);
+        if (status === "done") applyVehicle?.(actions);
         resolve(status);
       }
       const timer = setTimeout(() => finish("denied"), VEHICLE_TIMEOUT_MS);

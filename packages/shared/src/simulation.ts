@@ -1,0 +1,81 @@
+import { z } from "zod";
+import type { AnnounceEvent, SceneContext, Urgency } from "./voice.js";
+
+export const directions = [
+  "ahead",
+  "ahead_right",
+  "right",
+  "behind_right",
+  "behind",
+  "behind_left",
+  "left",
+  "ahead_left",
+] as const;
+export const cameras = ["front", "right", "rear", "left"] as const;
+
+export const vehicleSettings = z.strictObject({
+  gear: z.enum(["P", "D", "R"]),
+  ignition: z.boolean(),
+  driverDoor: z.enum(["open", "closed"]),
+  headlights: z.boolean(),
+  locked: z.boolean(),
+  ambientLux: z.number().min(0).max(1000),
+  hour: z.int().min(0).max(23),
+  location: z.enum(["garage", "street", "remote"]),
+  interiorOccupancy: z.int().min(0).max(5),
+});
+export type VehicleSettings = z.infer<typeof vehicleSettings>;
+export interface VehicleSignals extends VehicleSettings {
+  flashing: boolean;
+  horn: boolean;
+  exteriorPersonCount: number;
+}
+export const parkedSignals: VehicleSignals = {
+  gear: "P",
+  ignition: false,
+  driverDoor: "closed",
+  headlights: false,
+  locked: false,
+  ambientLux: 8,
+  hour: 23,
+  location: "garage",
+  interiorOccupancy: 1,
+  exteriorPersonCount: 0,
+  flashing: false,
+  horn: false,
+};
+
+const detection = z.object({
+  trackId: z.string().min(1).max(40),
+  camera: z.enum(cameras),
+  distance: z.number().min(0).max(150),
+  distance_m: z.int().min(0).max(150),
+  direction: z.enum(directions),
+  approaching: z.boolean(),
+  receding: z.boolean(),
+});
+export type Detection = z.infer<typeof detection>;
+export const simulationInput = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("simulation.reset") }),
+  z.object({ type: z.literal("simulation.drop") }),
+  z.object({ type: z.literal("simulation.deterrent") }),
+  z.object({
+    type: z.literal("vehicle.set"),
+    patch: vehicleSettings.partial(),
+  }),
+  z.object({
+    type: z.literal("perception.frame"),
+    detections: z.array(detection).max(128),
+    landmarkDistance: z.number().min(0).max(150),
+  }),
+]);
+export type SimulationInput = z.infer<typeof simulationInput>;
+export type PerceptionFrame = Extract<
+  SimulationInput,
+  { type: "perception.frame" }
+>;
+export type SimulationOutput =
+  | { type: "vehicle.signals"; signals: VehicleSignals }
+  | { type: "scene.context"; context: SceneContext }
+  | { type: "scene.announce"; event: AnnounceEvent; urgency: Urgency }
+  | { type: "session.drop" };

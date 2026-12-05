@@ -218,6 +218,18 @@ export function BootScreen({
             <CheckRow title="Microphone access" state={mic} />
           </ol>
           <div className="boot-actions">
+            {checks.server.status === "ok" && !ready && (
+              <button
+                className="button secondary-button"
+                type="button"
+                onClick={() => {
+                  unlockAudio();
+                  onStart();
+                }}
+              >
+                Enter garage demo
+              </button>
+            )}
             {canRetry && (
               <button
                 className="button secondary-button"

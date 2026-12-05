@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import {
   type ServerMessage,
+  simulationInput,
   type VoiceTranscriptMessage,
   vehicleActions,
 } from "@night-companion/shared";
 import type { WebSocket } from "ws";
 import { z } from "zod";
+import { createGarage } from "./garage.js";
 import { createVoiceActions } from "./voice-actions.js";
 
 const HEARTBEAT_INTERVAL_MS = 5_000;
@@ -17,6 +19,7 @@ const transcriptFields = {
 };
 
 const clientMessage = z.union([
+  simulationInput,
   z.object({ type: z.literal("heartbeat"), timestamp: z.number() }),
   z.object({
     ...transcriptFields,
@@ -68,7 +71,11 @@ export function createHeartbeatTracker(
     const clientId = randomUUID();
     const client = { socket, lastSeen: Date.now() };
     clients.set(clientId, client);
-    const actions = createVoiceActions((message) => send(socket, message));
+    const garage = createGarage((message) => send(socket, message));
+    const actions = createVoiceActions(
+      (message) => send(socket, message),
+      garage.apply,
+    );
 
     socket.on("message", (data, isBinary) => {
       const parsed = isBinary ? undefined : parseMessage(data.toString());
@@ -86,9 +93,20 @@ export function createHeartbeatTracker(
           message: "Invalid client message.",
         });
       }
-      if (parsed) actions.handle(parsed);
+      if (parsed) {
+        actions.handle(parsed);
+        if (
+          parsed.type === "perception.frame" ||
+          parsed.type === "vehicle.set" ||
+          parsed.type === "simulation.reset" ||
+          parsed.type === "simulation.deterrent" ||
+          parsed.type === "simulation.drop"
+        )
+          garage.handle(parsed);
+      }
     });
     socket.once("close", () => {
+      garage.dispose();
       actions.clear();
       clients.delete(clientId);
     });
