@@ -1,0 +1,93 @@
+expected	group	utterance
+cookies	exact	I really want some cookies
+cookies	exact	I'd really want cookies
+cookies	asr	i really want some cookie
+cookies	asr	I really want sum cookies
+cookies	asr	I'd really want cookie
+cookies	paraphrase	I really want cookies
+cookies	paraphrase	I really do want some cookies
+cookies	paraphrase	I really want a few cookies
+cookies	paraphrase	I'd really like some cookies
+cookies	asr	I really, really want some cookies
+tea	exact	I'd love a cup of tea
+tea	asr	Id love a cup of tea
+tea	asr	I'd love a cup of tee
+tea	asr	I'd love a cuppa tea
+tea	paraphrase	I would love a cup of tea
+tea	paraphrase	I'd love a nice cup of tea
+tea	paraphrase	I would really love a cup of tea
+tea	paraphrase	I'd just love a cup of tea
+tea	asr	I'd love a cup a tea
+tea	paraphrase	I'd love one cup of tea
+flash-lights	command	Mara, please flash my lights
+flash-lights	command	Flash the headlights
+flash-lights	command	Would you flash your lights for me?
+flash-lights	command	Blink the lights please
+flash-lights	paraphrase	Flash my headlights once
+flash-lights	asr	Flash the lites
+flash-lights	command	Flash lights
+flash-lights	paraphrase	Give the lights a flash
+honk	command	Honk
+honk	command	Please honk the horn
+honk	command	Sound the horn for me
+honk	command	Beep the horn
+honk	command	Give the horn a honk
+honk	paraphrase	Give me a quick honk
+honk	asr	Honk the born
+honk	asr	Hong the horn
+headlights-on	command	Headlights on
+headlights-on	command	Please turn my headlights on
+headlights-on	command	Switch on the headlights
+headlights-on	command	Hey Mara put the headlights on please
+headlights-on	paraphrase	Light up the headlights please
+headlights-on	asr	Turn the head lights on
+headlights-on	asr	Switch the headlites on
+headlights-on	command	Turn on my headlights
+lock	command	Lock
+lock	command	Mara lock the doors
+lock	command	Could you lock my car please
+lock	command	Lock up
+lock	paraphrase	Secure my car doors
+lock	asr	Lock the door
+lock	asr	Lock the cars
+lock	command	Please lock the car
+none	negation	I don't really want cookies
+none	negation	I would never love a cup of tea
+none	negation	Don't flash my lights
+none	negation	Please do not honk the horn
+none	negation	Do not turn the headlights on
+none	negation	Never lock my doors
+none	negation	I really don't want some cookies
+none	negation	Lock the car only if I ask later
+none	idiom	I could kill for cookies right now
+none	idiom	That's the way the cookie crumbles
+none	idiom	Spill the tea
+none	idiom	That's not my cup of tea
+none	idiom	It was gone in a flash
+none	idiom	Lock horns with me
+none	near-miss	Tea sounds pretty good right now
+none	near-miss	I really want some brownies
+none	near-miss	I really want some cookies recipes
+none	near-miss	Do you really want some cookies?
+none	near-miss	I really baked some cookies
+none	near-miss	He'd love a cup of tea
+none	near-miss	I'd love a cup of coffee
+none	near-miss	I love a cup of tea in the morning
+none	near-miss	Flash the camera
+none	near-miss	Turn my headlights off
+none	near-miss	Lock my phone
+none	near-miss	Unlock the doors
+none	near-miss	Honk if you like jazz
+none	near-miss	The sign says 'lock the doors'
+none	chatter	My sister is picking the music
+none	chatter	I left my umbrella upstairs
+none	chatter	Can you still hear me?
+none	chatter	Do you remember that concert?
+none	chatter	The elevator is over there
+none	chatter	There are lights by the gate
+none	chatter	I can hear somebody's horn
+none	chatter	The car is already locked
+none	chatter	I made cookies for everyone yesterday
+none	chatter	There's a tea shop on that corner
+none	chatter	See you on Sunday
+none	chatter	I'll call when I'm home
