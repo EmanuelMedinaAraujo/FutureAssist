@@ -57,7 +57,7 @@
   padding: 6px 10px 4px;
   border-radius: var(--radius-s) var(--radius-s) 0 0;
   background: var(--glass-strong);
-  color: #bcd8ff;
+  color: #c3ccd1;
   font-size: 13px;
   font-weight: 700;
 }
@@ -185,7 +185,7 @@
 }
 
 .following-subtitles .hud-sub-user b {
-  color: #bcd8ff;
+  color: #c3ccd1;
 }
 
 @keyframes following-in {

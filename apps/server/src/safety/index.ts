@@ -84,7 +84,19 @@ export function createSafetyService({
     firstName?: string,
   ) {
     const walk = walks.get(sessionId);
-    if (!walk || walk.incident) return;
+    if (!walk) return;
+    const spoken = reason === "code_phrase" || reason === "explicit_request";
+    if (walk.incident?.status === "alerting") {
+      // Contacts are already being alerted. A secret phrase said now still
+      // counts: the acknowledgement must come back covertly.
+      if (spoken && walk.incident.reason !== reason) {
+        walk.incident.reason = reason;
+        record(structuredClone(walk.incident));
+      }
+      return;
+    }
+    // After an earlier alert was answered, only the user can start another.
+    if (walk.incident && !spoken) return;
     walk.stopGrace?.();
     walk.stopGrace = undefined;
     const incident: EscalationIncident = {
@@ -154,7 +166,7 @@ export function createSafetyService({
           incident.status = "acknowledged";
           cancelAttempt(walk, "acknowledged", channel.name);
           log(incident, "acknowledged", contact.firstName, channel.name);
-          if (reason === "code_phrase") {
+          if (incident.reason === "code_phrase") {
             notify(sessionId, {
               type: "covert",
               text: formatCovertAction({
@@ -163,7 +175,7 @@ export function createSafetyService({
                 status: "acknowledged",
               }),
             });
-          } else if (reason === "explicit_request") {
+          } else if (incident.reason === "explicit_request") {
             notify(sessionId, {
               type: "open",
               text: `${contact.firstName} acknowledged your request.`,

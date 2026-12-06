@@ -108,8 +108,10 @@
   gap: 0.6em;
   margin: 0;
   padding: 0.55rem 1rem 0.4rem;
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--plate-edge);
   border-radius: var(--radius-s);
-  background: rgba(22, 63, 143, 0.88);
+  background: rgba(24, 34, 43, 0.92);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
   font-size: clamp(1rem, 1.5vw, 1.2rem);
   font-weight: 700;
@@ -128,6 +130,98 @@
 }
 .hud-objective q {
   color: #ffd79a;
+}
+
+/* ------------------------------------------------------ Mara's lamp */
+.mara-bubble {
+  position: absolute;
+  top: 36%;
+  left: 50%;
+  z-index: 3;
+  display: grid;
+  justify-items: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: fade-in 0.5s ease both;
+}
+.mara-orb {
+  --level: 0;
+  --user: 0;
+  position: relative;
+  width: clamp(92px, 10vw, 140px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 50% 46%,
+    #fff4dc 0%,
+    #ffd089 22%,
+    rgba(255, 181, 71, 0.92) 46%,
+    rgba(255, 150, 40, 0.45) 66%,
+    rgba(255, 140, 30, 0) 71%
+  );
+  box-shadow: 0 0 calc(30px + var(--level) * 100px)
+    rgba(255, 181, 71, calc(0.22 + var(--level) * 0.5));
+  transform: scale(calc(0.94 + var(--level) * 0.24));
+  transition: transform 90ms linear;
+}
+/* Your voice: a cool lamp-white halo around her. */
+.mara-orb::after {
+  position: absolute;
+  inset: -12px;
+  border: 2px solid rgba(238, 243, 245, calc(var(--user) * 0.9));
+  border-radius: 50%;
+  content: "";
+  transform: scale(calc(1 + var(--user) * 0.12));
+}
+.mara-ring {
+  position: absolute;
+  inset: 0;
+  border: 2px solid rgba(255, 181, 71, 0.7);
+  border-radius: 50%;
+  opacity: 0;
+}
+.mara-bubble[data-state="speaking"] .mara-ring {
+  animation: mara-ripple 1.6s ease-out infinite;
+}
+.mara-bubble[data-state="speaking"] .mara-ring + .mara-ring {
+  animation-delay: 0.8s;
+}
+.mara-bubble[data-state="listening"] .mara-orb {
+  animation: mara-breathe 3.2s ease-in-out infinite;
+}
+.mara-bubble[data-state="connecting"] .mara-orb {
+  opacity: 0.6;
+  animation: mara-breathe 1.2s ease-in-out infinite;
+}
+.mara-name {
+  margin: 0.9rem 0 0;
+  font-size: clamp(1.4rem, 2vw, 1.9rem);
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);
+}
+.mara-state {
+  margin: 0.35rem 0 0;
+  color: var(--sodium);
+  font-size: 1rem;
+  font-weight: 750;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
+}
+@keyframes mara-ripple {
+  from {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+@keyframes mara-breathe {
+  50% {
+    filter: brightness(0.82);
+  }
 }
 
 /* ------------------------------------------------ subtitles and ribbon */
@@ -174,7 +268,7 @@
   font-size: clamp(0.92rem, 1.3vw, 1.1rem);
 }
 .hud-sub-user b {
-  color: #bcd8ff;
+  color: #c3ccd1;
   font-weight: 800;
 }
 .hud-prompts {
@@ -250,7 +344,7 @@
   left: 50%;
   bottom: -1.35rem;
   transform: translateX(-50%);
-  color: #bcd8ff;
+  color: #c3ccd1;
   font-size: 0.75rem;
   font-weight: 700;
   white-space: nowrap;
@@ -271,7 +365,7 @@
   padding: 0;
 }
 .hud-notes li {
-  --tone: #bcd8ff;
+  --tone: #c3ccd1;
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -426,7 +520,7 @@
   opacity: 1;
 }
 .hud-phone-wave[data-state="listening"] span {
-  background: #bcd8ff;
+  background: #c3ccd1;
 }
 .hud-phone-codes {
   width: 100%;

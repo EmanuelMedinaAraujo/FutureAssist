@@ -10,6 +10,9 @@ import {
   type VehicleSignals,
 } from "@night-companion/shared";
 
+/** Hazard flashing: about ten flashes, long enough to be noticed. */
+export const FLASH_MS = 6000;
+
 export function createGarage(
   send: (message: SimulationOutput) => void,
   companion?: {
@@ -92,7 +95,8 @@ export function createGarage(
         type: "approach",
         direction: person.direction,
         distance_m: person.distance_m,
-        behaviour: urgency === "high" ? "closing quickly" : "walking your way",
+        behaviour:
+          urgency === "high" ? "coming towards you" : "walking your way",
         landmark: "elevator",
         landmark_distance_m: Math.round(landmarkDistance),
       },
@@ -110,7 +114,7 @@ export function createGarage(
         flashTimer = setTimeout(() => {
           signals.flashing = false;
           publish();
-        }, 2400);
+        }, FLASH_MS);
       }
       if (action === "honk") {
         signals.horn = true;

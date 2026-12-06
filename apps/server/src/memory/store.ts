@@ -111,6 +111,13 @@ export function createMemoryStore(path = resolve("data/night-companion.db")) {
     }
     addPhrase.run("end", demo.end_phrase_hint, null);
   });
+  // Older demo databases carry a morning memory that sounded odd at midnight.
+  db.prepare(
+    "UPDATE memories SET text = ? WHERE source = 'demo' AND text = ?",
+  ).run(
+    "She is halfway through a mystery novel and reads a chapter before bed.",
+    "She likes doing the Sunday crossword over breakfast.",
+  );
 
   const profileQuery = db.prepare(
     "SELECT name, opt_in FROM profile WHERE id = 1",

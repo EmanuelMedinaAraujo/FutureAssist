@@ -20,6 +20,7 @@ import { GameAudio } from "./audio";
 import { Game } from "./game";
 import {
   KeyPrompt,
+  MaraBubble,
   Notifications,
   Phone,
   Radar,
@@ -55,9 +56,12 @@ declare global {
 export function GameApp({
   audio,
   onQuit,
+  voiceEnabled = true,
 }: {
   audio: AudioContext | null;
   onQuit: () => void;
+  /** False after "Play without voice": the car still works, Mara stays off. */
+  voiceEnabled?: boolean;
 }) {
   const connection = useConnection();
   const [game] = useState(() => new Game(connection.send));
@@ -121,6 +125,7 @@ export function GameApp({
   const stage = session?.state;
   useEffect(() => {
     if (
+      !voiceEnabled ||
       stage !== "GUARD_MODE" ||
       !sessionId ||
       startedOffer.current === sessionId
@@ -128,7 +133,7 @@ export function GameApp({
       return;
     startedOffer.current = sessionId;
     void voiceApi.current.start();
-  }, [sessionId, stage]);
+  }, [sessionId, stage, voiceEnabled]);
 
   useEffect(() => {
     if (stage === "ENDED_SAFE") sound.current.chime();
@@ -179,6 +184,12 @@ export function GameApp({
 
   const callActive = session ? isCompanionActive(session.state) : false;
   const callLive = voice.state === "listening" || voice.state === "speaking";
+  game.voiceState =
+    voice.state === "listening" ||
+    voice.state === "speaking" ||
+    voice.state === "connecting"
+      ? voice.state
+      : "off";
   const respond = useCallback(
     (accept: boolean) =>
       connection.send({ type: "session.offer_response", accept }),
@@ -306,19 +317,24 @@ export function GameApp({
 
   let objective: React.ReactNode = null;
   let prompt: React.ReactNode = null;
+  const offerPrompts = (
+    <>
+      <KeyPrompt keys={["🎙"]}>
+        Say <q>Yes, please</q> or <q>No, thanks</q>
+      </KeyPrompt>
+      <KeyPrompt keys={["Y", "N"]}>Answer with the keyboard</KeyPrompt>
+    </>
+  );
   if (game.phase === "intro") {
-    prompt = <KeyPrompt keys={["Space"]}>Skip</KeyPrompt>;
+    // Mara can ask while the car is still reversing into the bay.
+    if (state === "OFFERED") {
+      objective = <>Mara is offering to stay on the line while you walk.</>;
+      prompt = offerPrompts;
+    } else prompt = <KeyPrompt keys={["Space"]}>Skip</KeyPrompt>;
   } else if (!onFoot) {
     if (state === "OFFERED") {
       objective = <>Mara is offering to stay on the line while you walk.</>;
-      prompt = (
-        <>
-          <KeyPrompt keys={["🎙"]}>
-            Say <q>Yes, please</q> or <q>No, thanks</q>
-          </KeyPrompt>
-          <KeyPrompt keys={["Y", "N"]}>Answer with the keyboard</KeyPrompt>
-        </>
-      );
+      prompt = offerPrompts;
     } else if (
       state === "COMPANION_CAR" ||
       state === "ENDED_BY_USER" ||
@@ -397,6 +413,9 @@ export function GameApp({
       <div className="hud-top">
         {objective && <p className="hud-objective">{objective}</p>}
       </div>
+      {!onFoot && (callLive || voice.state === "connecting") && (
+        <MaraBubble voice={voice} />
+      )}
       <Notifications voice={voice} alerts={alerts} />
       <Radar game={game} />
       <div className="hud-bottom">

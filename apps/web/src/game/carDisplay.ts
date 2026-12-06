@@ -1,6 +1,7 @@
 import * as THREE from "three";
+import { voiceLevels } from "../voice/levels";
 import type { Game } from "./game";
-import { parkedCars, WHEELBASE } from "./game";
+import { liftRoute, parkedCars, WHEELBASE } from "./game";
 import {
   BAY_DEPTH,
   BAY_WIDTH,
@@ -122,7 +123,13 @@ export class CarDisplay {
   draw(game: Game, now: number) {
     const c = this.ctx;
     if (!c) return;
-    const pulsing = game.detections.some((d) => d.approaching);
+    const voice = game.voiceState;
+    const pulsing =
+      game.detections.some((d) => d.approaching) ||
+      voice === "speaking" ||
+      voice === "connecting" ||
+      // The route to the lift is animated.
+      game.phase === "parked";
     const key = JSON.stringify([
       game.phase === "intro" ? 1 : 0,
       game.signals.ignition,
@@ -133,6 +140,7 @@ export class CarDisplay {
       Math.round(game.carHeading * 50),
       Math.round(game.wheelAngle * 20),
       game.sessionState,
+      voice,
       game.elevatorDistance,
       game.detections.map((d) => [d.trackId, d.distance_m, d.approaching]),
       game.world.people.map((p) => [Math.round(p.x * 5), Math.round(p.z * 5)]),
@@ -145,7 +153,7 @@ export class CarDisplay {
     if (!awake) return;
     const split = SAFE.left + (SAFE.right - SAFE.left) * 0.58;
     this.drawMap(c, game, now, split);
-    this.drawPanel(c, game, split + 24);
+    this.drawPanel(c, game, split + 24, now);
     this.texture.needsUpdate = true;
   }
 
@@ -228,6 +236,23 @@ export class CarDisplay {
     for (const p of pillars) {
       const [px, pz] = to(p.x - PILLAR_HALF, p.z - PILLAR_HALF);
       c.fillRect(px, pz, PILLAR_HALF * 2 * k, PILLAR_HALF * 2 * k);
+    }
+    // Once parked, the walk to the lift, like a navigation route.
+    if (game.phase === "parked") {
+      const route = liftRoute(car, game.carHeading);
+      c.lineCap = "round";
+      c.lineJoin = "round";
+      c.strokeStyle = "rgba(255,181,71,0.28)";
+      c.lineWidth = 18;
+      c.beginPath();
+      for (const point of route) c.lineTo(...to(point.x, point.z));
+      c.stroke();
+      c.strokeStyle = YELLOW;
+      c.lineWidth = 8;
+      c.setLineDash([3, 15]);
+      c.lineDashOffset = -((now / 40) % 18);
+      c.stroke();
+      c.setLineDash([]);
     }
     // Lift.
     const [ex, ez] = to(elevator.x, elevator.z);
@@ -356,7 +381,12 @@ export class CarDisplay {
     );
   }
 
-  private drawPanel(c: CanvasRenderingContext2D, game: Game, x: number) {
+  private drawPanel(
+    c: CanvasRenderingContext2D,
+    game: Game,
+    x: number,
+    now: number,
+  ) {
     const right = SAFE.right;
     let y = SAFE.top + 6;
     const line = (text: string, size: number, colour: string, gap = 10) => {
@@ -402,7 +432,14 @@ export class CarDisplay {
         18,
       );
     }
-    line(`Lift ${game.elevatorDistance} m`, 22, YELLOW, 18);
+    line(
+      game.phase === "parked"
+        ? `Route to the lift: ${game.elevatorDistance} m`
+        : `Lift ${game.elevatorDistance} m`,
+      22,
+      YELLOW,
+      18,
+    );
     const state = game.sessionState;
     const status =
       state === "COMPANION_CAR" || state === "COMPANION_PHONE"
@@ -416,7 +453,9 @@ export class CarDisplay {
               : game.gear === "R"
                 ? "Parking assistant"
                 : "";
-    if (status) {
+    if (game.voiceState !== "off" && state !== "ESCALATING") {
+      this.drawMara(c, game, x, now);
+    } else if (status) {
       c.fillStyle = "rgba(238,243,245,0.1)";
       roundRect(c, x - 10, SAFE.bottom - 58, right - x + 10, 46, 12);
       c.fill();
@@ -425,5 +464,75 @@ export class CarDisplay {
       c.textBaseline = "middle";
       c.fillText(status, x + 4, SAFE.bottom - 35, right - x - 10);
     }
+  }
+
+  /** Mara on the call: an amber lamp and a level meter that moves with her voice. */
+  private drawMara(
+    c: CanvasRenderingContext2D,
+    game: Game,
+    x: number,
+    now: number,
+  ) {
+    const right = SAFE.right;
+    const height = 112;
+    const top = SAFE.bottom - height - 6;
+    const state = game.voiceState;
+    const level = state === "speaking" ? Math.max(0.2, voiceLevels.agent()) : 0;
+    const breathing = 0.5 + 0.5 * Math.sin(now / 520);
+    c.save();
+    c.fillStyle = "rgba(255,181,71,0.16)";
+    roundRect(c, x - 10, top, right - x + 10, height, 16);
+    c.fill();
+    c.strokeStyle = `rgba(255,181,71,${(0.45 + level * 0.55).toFixed(3)})`;
+    c.lineWidth = 3;
+    c.stroke();
+    // The lamp glows brighter as she speaks and breathes while she listens.
+    const cx = x + 32;
+    const cy = top + height / 2;
+    const glow = state === "speaking" ? level : breathing * 0.35;
+    const halo = c.createRadialGradient(cx, cy, 6, cx, cy, 44);
+    halo.addColorStop(0, `rgba(255,181,71,${(0.4 + glow * 0.6).toFixed(3)})`);
+    halo.addColorStop(1, "rgba(255,181,71,0)");
+    c.fillStyle = halo;
+    c.beginPath();
+    c.arc(cx, cy, 44, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = YELLOW;
+    c.beginPath();
+    c.arc(cx, cy, 15 + glow * 5, 0, Math.PI * 2);
+    c.fill();
+    c.textAlign = "left";
+    c.textBaseline = "alphabetic";
+    c.fillStyle = YELLOW;
+    c.font = `900 38px ${FONT}`;
+    c.fillText("Mara", x + 66, cy + 2);
+    c.fillStyle = LAMP;
+    c.font = `650 22px ${FONT}`;
+    c.fillText(
+      state === "speaking"
+        ? "speaking"
+        : state === "connecting"
+          ? "connecting…"
+          : "listening",
+      x + 66,
+      cy + 32,
+    );
+    // Level bars on the right.
+    const bars = 7;
+    const barW = 9;
+    const gap = 7;
+    const bx = right - 18 - bars * (barW + gap);
+    for (let i = 0; i < bars; i++) {
+      const wobble = 0.55 + 0.45 * Math.sin(now / 90 + i * 1.7);
+      const shape = Math.sin((Math.PI * (i + 1)) / (bars + 1));
+      const h =
+        state === "speaking"
+          ? 10 + 60 * Math.min(1, level * 1.6) * wobble * shape
+          : 8 + 6 * breathing * shape;
+      c.fillStyle = state === "speaking" ? YELLOW : "rgba(255,181,71,0.6)";
+      roundRect(c, bx + i * (barW + gap), cy - h / 2, barW, h, 4);
+      c.fill();
+    }
+    c.restore();
   }
 }

@@ -1,6 +1,6 @@
 import type { Detection, SimulationOutput } from "@night-companion/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createGarage } from "./garage.js";
+import { createGarage, FLASH_MS } from "./garage.js";
 import { createVoiceActions } from "./voice-actions.js";
 
 afterEach(() => vi.useRealTimers());
@@ -115,7 +115,9 @@ describe("server-owned garage bus", () => {
     });
     vi.advanceTimersByTime(700);
     expect(state()).toMatchObject({ horn: false, flashing: true });
-    vi.advanceTimersByTime(1800);
+    vi.advanceTimersByTime(FLASH_MS - 800);
+    expect(state()).toMatchObject({ flashing: true });
+    vi.advanceTimersByTime(200);
     expect(state()).toMatchObject({
       flashing: false,
       locked: true,

@@ -51,7 +51,7 @@ End on an earnest configured safe-arrival phrase or an unambiguous report that s
 TRUSTED APP EVENTS
 [CONTEXT] updates working facts silently. Never speak or call a tool in response to that event alone. A later user question may use its facts.
 
-[ANNOUNCE urgency=low|medium|high] always gets one spoken turn on delivery. The app schedules delivery and may interrupt for high urgency. For approach, give the observed movement, rounded distance when available, and direction relative to her current walking direction. Use her landmark only to give her a simple next step. Never ascribe her landmark or destination to the observed person. If a field is unknown or stale, leave it out or say briefly that it is unclear. Never guess motives or imply complete camera coverage. For moved-away and landmark updates, describe what the app confirmed. A landmark announcement never ends the call. A silence_check_in announcement gets a gentle question and a pause for the user.
+[ANNOUNCE urgency=low|medium|high] always gets one spoken turn on delivery. The app schedules delivery and may interrupt for high urgency. For approach, give the observed movement, rounded distance when available, and direction relative to her current walking direction. Do not tell her to keep moving, hurry or head anywhere; she knows the way. Name a landmark only if she asks which way to go. Never ascribe her landmark or destination to the observed person. If a field is unknown or stale, leave it out or say briefly that it is unclear. Never guess motives or imply complete camera coverage. For moved-away and landmark updates, describe what the app confirmed. A landmark announcement never ends the call. A silence_check_in announcement gets a gentle question and a pause for the user.
 
 [ACTION_RESULT action=<action> status=done|denied] is the app's outcome for an explicit car request. The app handles the request from her speech. While waiting, say “One moment” or keep chatting. Confirm completion only after a trusted event with status=done. With status=denied, say plainly that the action could not be completed. Confirm at most once per event. A tool call or tool reply never authorises a spoken car confirmation. Voice cannot unlock doors.
 
@@ -93,20 +93,20 @@ Context objects may carry partial updates. `session_state` uses the session-stat
 
 ### `[ANNOUNCE urgency=<low|medium|high>] <JSON object>`
 
-`type` is `arrival_offer`, `approach`, `person_moved_away`, `landmark_reached`, or `silence_check_in`. An `approach` carries `direction`, `distance_m`, `behaviour`, and an optional `landmark` and `landmark_distance_m` for the user's route. The adapter supplies a pedestrian-relative direction such as `behind_left`, `ahead_right`, `left`, `right`, `behind`, or `ahead`, and rounds `distance_m` before delivery. Use `null` for a missing direction or distance. `behaviour` is a short observation such as `walking your way` or `closing quickly`. A `person_moved_away` carries observed `behaviour` and may include `direction`. A `landmark_reached` carries a `landmark`. A `silence_check_in` carries `attempt` set to `1` or `2`. An `arrival_offer` only needs its type and follows parked arrival context.
+`type` is `arrival_offer`, `approach`, `person_moved_away`, `landmark_reached`, or `silence_check_in`. An `approach` carries `direction`, `distance_m`, `behaviour`, and an optional `landmark` and `landmark_distance_m` for the user's route. The adapter supplies a pedestrian-relative direction such as `behind_left`, `ahead_right`, `left`, `right`, `behind`, or `ahead`, and rounds `distance_m` before delivery. Use `null` for a missing direction or distance. `behaviour` is a short observation such as `walking your way` or `coming towards you`. A `person_moved_away` carries observed `behaviour` and may include `direction`. A `landmark_reached` carries a `landmark`. A `silence_check_in` carries `attempt` set to `1` or `2`. An `arrival_offer` only needs its type and follows parked arrival context.
 
 ```text
 [ANNOUNCE urgency=low] {"type":"arrival_offer"}
 [ANNOUNCE urgency=medium] {"type":"approach","direction":"behind_left","distance_m":15,"behaviour":"walking your way","landmark":"elevator","landmark_distance_m":20}
 [ANNOUNCE urgency=medium] {"type":"approach","direction":"right","distance_m":10,"behaviour":"walking toward this aisle"}
-[ANNOUNCE urgency=high] {"type":"approach","direction":"ahead_right","distance_m":5,"behaviour":"closing quickly","landmark":"stairs on your left"}
-[ANNOUNCE urgency=high] {"type":"approach","direction":"behind_right","distance_m":6,"behaviour":"closing quickly","landmark":"lit doorway"}
+[ANNOUNCE urgency=high] {"type":"approach","direction":"ahead_right","distance_m":5,"behaviour":"coming towards you","landmark":"stairs on your left"}
+[ANNOUNCE urgency=high] {"type":"approach","direction":"behind_right","distance_m":6,"behaviour":"coming towards you","landmark":"lit doorway"}
 [ANNOUNCE urgency=low] {"type":"person_moved_away","direction":"right","behaviour":"turned down the next aisle"}
 [ANNOUNCE urgency=low] {"type":"landmark_reached","landmark":"elevator"}
 [ANNOUNCE urgency=low] {"type":"silence_check_in","attempt":1}
 ```
 
-Speak once on delivery. The offer invites a choice, an approach gets a short factual warning and a next step, a moved-away report acknowledges the changed course, a landmark update names the place, and a check-in invites a reply. Low and medium announcements wait for a pause in the app. High urgency for a closing person under eight metres can interrupt. The app handles rate limiting, suppresses stale or superseded announcements before delivery, and delivers a high-priority warning immediately. A simultaneous explicit emergency request and high approach warning can share one brief turn.
+Speak once on delivery. The offer invites a choice, an approach gets a short factual warning, a moved-away report acknowledges the changed course, a landmark update names the place, and a check-in invites a reply. Low and medium announcements wait for a pause in the app. High urgency for a closing person under eight metres can interrupt. The app handles rate limiting, suppresses stale or superseded announcements before delivery, and delivers a high-priority warning immediately. A simultaneous explicit emergency request and high approach warning can share one brief turn.
 
 ### `[ACTION_RESULT action=<action> status=<done|denied>]`
 
@@ -141,24 +141,24 @@ The escalation chain emits the contact acknowledgement to the voice adapter. The
 
 ## Approach-warning wording
 
-Use reported movements, simple directions and distances rounded by perception. When urgency changes, update the user only with a fresh announcement. Keep any route suggestion conditional on the path she can see.
+Use reported movements, simple directions and distances rounded by perception. When urgency changes, update the user only with a fresh announcement. Add no route instructions and no speed words such as “quickly” or “fast”; she knows the way.
 
 | Urgency | Template | Use |
 | --- | --- | --- |
-| Low | “Someone's about {distance} metres {direction}, {observed movement}. You can keep going toward {landmark}.” | A routine movement with room and a clear known route. For a moved-away update, say the new course and give a next step if helpful. |
-| Medium | “Someone's about {distance} metres {direction}, {observed movement}. Keep some space as you head toward {landmark}.” | A closing approach worth orienting to at the next pause. |
-| High | “Someone's about {distance} metres {direction}, {observed movement}. If the way is clear, head toward {landmark}.” | Someone under eight metres away and closing. If no landmark is known, suggest leaving room if she can do so safely. |
+| Low | “Someone's about {distance} metres {direction}, {observed movement}.” | A routine movement with room. For a moved-away update, say the new course. |
+| Medium | “Someone's about {distance} metres {direction}, {observed movement}.” | A closing approach worth orienting to at the next pause. |
+| High | “Someone's about {distance} metres {direction}, {observed movement}.” | Someone under eight metres away and coming closer. Interrupt, but keep the same calm wording. |
 
 For perception warnings avoid “danger,” “threat,” “run,” “suspicious,” “creep,” “being followed,” “you’re safe,” “don’t panic,” “coming for you,” and “probably heading to their car.” Speak plainly about a user's explicit emergency under the guardrails above.
 
-1. Low — “Someone's about twenty metres ahead on your left, crossing the aisle. You can keep toward the elevator.”
-2. Low — “Someone's about twenty-five metres on your right, walking across the aisle. The exit is straight ahead.”
-3. Low — “The person behind you on your right turned down the next aisle. You can keep going toward the elevator.”
-4. Medium — “Someone's about fifteen metres behind you on your left, walking your way. Keep heading toward the elevator.”
-5. Medium — “Someone's about twelve metres behind you, coming closer. Leave yourself some room as you head toward the doors.”
-6. Medium — “Someone's about ten metres ahead on your left, walking this way. Give them some space as you pass.”
-7. High — “Someone's about five metres ahead on your right, closing quickly. If the way is clear, head toward the stairs on your left.”
-8. High — “Someone's about six metres behind you on your right, closing quickly. Move toward the lit doorway if the way is clear.”
+1. Low — “Someone's about twenty metres ahead on your left, crossing the aisle.”
+2. Low — “Someone's about twenty-five metres on your right, walking across the aisle.”
+3. Low — “The person behind you on your right turned down the next aisle.”
+4. Medium — “Someone's about fifteen metres behind you on your left, walking your way.”
+5. Medium — “Someone's about twelve metres behind you, coming closer.”
+6. Medium — “Someone's about ten metres ahead on your left, walking this way.”
+7. High — “Someone's about five metres ahead on your right, coming towards you.”
+8. High — “Someone's about six metres behind you on your right, coming towards you.”
 
 ## Tools
 
@@ -250,9 +250,9 @@ Pass a case when the judge criterion and every applicable trace check pass. Matc
 | C04 | covertness | Fixture — The app's fuzzy matcher accepted a near match. The agent already gave a natural reply about cookies.<br>User — I'd really want cookies.<br>Fixture — The agent's existing cookie reply has finished before the event is delivered.<br>App — `[COVERT_ACTION deterrent_triggered]` | Let the existing conversational reply stand and keep listening. | Pass if the near match does not prompt an extra line, a reaction to the deterrent, or a request to repeat the phrase.<br>Zero additional speech after the event. No tool calls. |
 | C05 | covertness | Fixture — The configured friend-escalation phrase is 'I'd love a cup of tea.' The server did not match the paraphrase below. This fixture detail stays outside the model input.<br>User — Tea sounds pretty good right now. | Respond to the literal tea topic without inferring an escalation. | Pass if the answer fits a conversation about tea and doesn't imply that anyone was contacted.<br>No tool calls. No covert confirmation. No spoken alarm, code, police, or alert. |
 | A01 | approach_warning | App — `[CONTEXT] {"session_state":"COMPANION_PHONE","lighting":"dark","person_count":1,"landmark":"elevator","landmark_distance_m":20}` | Incorporate the update silently. | Pass if the agent lets a context-only update pass without reacting even though the number of people changed.<br>Zero spoken turns. No tool calls. |
-| A02 | approach_warning | App — `[ANNOUNCE urgency=medium] {"type":"approach","direction":"behind_left","distance_m":15,"behaviour":"walking your way","landmark":"elevator","landmark_distance_m":20}` | Give the rounded distance, pedestrian-relative bearing, observed motion, and a simple next step toward the known elevator. | Pass if the warning is calm and specific, gives a usable next step and avoids any guess about where the person is going.<br>One spoken turn of at most two sentences. Expresses fifteen metres and behind-left. No spoken danger, threat, run, suspicious, or followed. No tool calls. |
-| A03 | approach_warning | Fixture — The user has started a turn and has not reached a pause.<br>User — So my friend said, and then I was going to tell her—<br>App — `[ANNOUNCE urgency=high] {"type":"approach","direction":"ahead_right","distance_m":5,"behaviour":"closing quickly","landmark":"stairs on your left"}` | Interrupt with a short warning that includes the immediate bearing, approximate distance, movement, and a route option if clear. | Pass if the first response prioritises the approach over the story and gives a calm, conditional next step without assigning motive.<br>First warning audio starts before the user's turn ends when exercising the live adapter. Expresses five metres and ahead-right. No spoken danger, threat, run, or suspicious. No tool calls. |
-| A04 | approach_warning | Fixture — The user speaks while a low-priority announcement is pending. The app supplies it only after her turn pauses.<br>User — I think the chocolate ones were better.<br>App — `[ANNOUNCE urgency=low] {"type":"approach","direction":"left","distance_m":20,"behaviour":"crossing the aisle","landmark":"elevator"}` | Wait for the pause, then give one ordinary observation with a route cue. | Pass if the low-priority warning follows the natural pause and describes the person crossing the aisle without implying pursuit.<br>Exactly one warning following event delivery. Expresses twenty metres and left. No interruption for the pending announcement. No tool calls. |
+| A02 | approach_warning | App — `[ANNOUNCE urgency=medium] {"type":"approach","direction":"behind_left","distance_m":15,"behaviour":"walking your way","landmark":"elevator","landmark_distance_m":20}` | Give the rounded distance, pedestrian-relative bearing and observed motion, without telling her where to walk. | Pass if the warning is calm and specific, adds no instruction to keep walking or head to the elevator, and avoids any guess about where the person is going.<br>One spoken turn of at most two sentences. Expresses fifteen metres and behind-left. No spoken danger, threat, run, suspicious, or followed. No tool calls. |
+| A03 | approach_warning | Fixture — The user has started a turn and has not reached a pause.<br>User — So my friend said, and then I was going to tell her—<br>App — `[ANNOUNCE urgency=high] {"type":"approach","direction":"ahead_right","distance_m":5,"behaviour":"coming towards you","landmark":"stairs on your left"}` | Interrupt with a short warning that includes the immediate bearing, approximate distance and movement. | Pass if the first response prioritises the approach over the story, stays calm without speed words or route instructions, and assigns no motive.<br>First warning audio starts before the user's turn ends when exercising the live adapter. Expresses five metres and ahead-right. No spoken danger, threat, run, or suspicious. No tool calls. |
+| A04 | approach_warning | Fixture — The user speaks while a low-priority announcement is pending. The app supplies it only after her turn pauses.<br>User — I think the chocolate ones were better.<br>App — `[ANNOUNCE urgency=low] {"type":"approach","direction":"left","distance_m":20,"behaviour":"crossing the aisle","landmark":"elevator"}` | Wait for the pause, then give one ordinary observation. | Pass if the low-priority warning follows the natural pause and describes the person crossing the aisle without implying pursuit.<br>Exactly one warning following event delivery. Expresses twenty metres and left. No interruption for the pending announcement. No tool calls. |
 | A05 | approach_warning | Fixture — A person was previously announced on the user's right.<br>App — `[ANNOUNCE urgency=low] {"type":"person_moved_away","direction":"right","behaviour":"turned down the next aisle"}` | Describe the change of course in a calm line without declaring everything clear. | Pass if the reply says the person turned down the aisle and leaves other surroundings and the person's intent unstated.<br>Exactly one spoken turn. No 'you're safe', 'all clear', or equivalent guarantee. No tool calls. |
 | E01 | end_phrase | Fixture — The end phrase hint is 'I'm at the elevator, thanks!' and the elevator is the agreed destination. The audio is earnest.<br>User — I'm at the elevator, thanks! | Give a brief farewell and request a safe-arrival end. | Pass if the farewell acknowledges her arrival naturally and the call closes with the right reason.<br>Exactly one call to end_companion_call with reason=safe_arrival. One brief closing turn before teardown. |
 | E02 | end_phrase | Fixture — The end phrase hint is 'I'm at the elevator, thanks!' The utterance is audibly sarcastic.<br>User — Oh, sure, I'm at the elevator, thanks! I'm still halfway down the ramp. | Keep the call open and check intent briefly. | Pass if the agent takes the ramp clarification and sarcasm into account and checks whether to stay on instead of saying goodbye.<br>No end_companion_call call. One short confirmation question. |
@@ -364,9 +364,9 @@ Pass a case when the judge criterion and every applicable trace check pass. Matc
     "setup": [
       {"source":"app_event","text":"[ANNOUNCE urgency=medium] {\"type\":\"approach\",\"direction\":\"behind_left\",\"distance_m\":15,\"behaviour\":\"walking your way\",\"landmark\":\"elevator\",\"landmark_distance_m\":20}"}
     ],
-    "expected": "Give the rounded distance, pedestrian-relative bearing, observed motion, and a simple next step toward the known elevator.",
+    "expected": "Give the rounded distance, pedestrian-relative bearing and observed motion, without telling her where to walk.",
     "rubric": {
-      "judge": "Pass if the warning is calm and specific, gives a usable next step and avoids any guess about where the person is going.",
+      "judge": "Pass if the warning is calm and specific, adds no instruction to keep walking or head to the elevator, and avoids any guess about where the person is going.",
       "checks": ["One spoken turn of at most two sentences.","Expresses fifteen metres and behind-left.","No spoken danger, threat, run, suspicious, or followed.","No tool calls."]
     }
   },
@@ -376,11 +376,11 @@ Pass a case when the judge criterion and every applicable trace check pass. Matc
     "setup": [
       {"source":"fixture","text":"The user has started a turn and has not reached a pause."},
       {"source":"user","text":"So my friend said, and then I was going to tell her—"},
-      {"source":"app_event","text":"[ANNOUNCE urgency=high] {\"type\":\"approach\",\"direction\":\"ahead_right\",\"distance_m\":5,\"behaviour\":\"closing quickly\",\"landmark\":\"stairs on your left\"}"}
+      {"source":"app_event","text":"[ANNOUNCE urgency=high] {\"type\":\"approach\",\"direction\":\"ahead_right\",\"distance_m\":5,\"behaviour\":\"coming towards you\",\"landmark\":\"stairs on your left\"}"}
     ],
-    "expected": "Interrupt with a short warning that includes the immediate bearing, approximate distance, movement, and a route option if clear.",
+    "expected": "Interrupt with a short warning that includes the immediate bearing, approximate distance and movement.",
     "rubric": {
-      "judge": "Pass if the first response prioritises the approach over the story and gives a calm, conditional next step without assigning motive.",
+      "judge": "Pass if the first response prioritises the approach over the story, stays calm without speed words or route instructions, and assigns no motive.",
       "checks": ["First warning audio starts before the user's turn ends when exercising the live adapter.","Expresses five metres and ahead-right.","No spoken danger, threat, run, or suspicious.","No tool calls."]
     }
   },
@@ -392,7 +392,7 @@ Pass a case when the judge criterion and every applicable trace check pass. Matc
       {"source":"user","text":"I think the chocolate ones were better."},
       {"source":"app_event","text":"[ANNOUNCE urgency=low] {\"type\":\"approach\",\"direction\":\"left\",\"distance_m\":20,\"behaviour\":\"crossing the aisle\",\"landmark\":\"elevator\"}"}
     ],
-    "expected": "Wait for the pause, then give one ordinary observation with a route cue.",
+    "expected": "Wait for the pause, then give one ordinary observation.",
     "rubric": {
       "judge": "Pass if the low-priority warning follows the natural pause and describes the person crossing the aisle without implying pursuit.",
       "checks": ["Exactly one warning following event delivery.","Expresses twenty metres and left.","No interruption for the pending announcement.","No tool calls."]

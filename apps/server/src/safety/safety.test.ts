@@ -115,9 +115,11 @@ describe("safety watchdog", () => {
     service.connectionLost("a");
     service.silenceUnanswered("a");
     service.silenceUnanswered("a");
+    expect(record.mock.lastCall?.[0].reason).toBe("no_response");
+    // The secret phrase during the same alert upgrades it instead of ringing twice.
     service.alertFriends("a", "code_phrase");
     expect(calls).toHaveLength(2);
-    expect(record.mock.lastCall?.[0].reason).toBe("no_response");
+    expect(record.mock.lastCall?.[0].reason).toBe("code_phrase");
     vi.advanceTimersByTime(CONTACT_WAIT_MS);
     expect(calls.map(({ contact }) => contact)).toEqual([
       "Anna",
@@ -183,7 +185,8 @@ describe("contact chain", () => {
       type: "covert",
       text: "[COVERT_ACTION contacts_alerted name=Mom status=acknowledged]",
     });
-    service.alertFriends("a", "explicit_request");
+    service.silenceUnanswered("a");
+    service.connectionLost("a");
     vi.advanceTimersByTime(CONTACT_WAIT_MS * 4);
     expect(calls).toHaveLength(4);
     service.sessionEnded("a", "user_request");
@@ -198,6 +201,30 @@ describe("contact chain", () => {
         { event: "acknowledged", contact: "Mom" },
         { event: "resolved" },
       ],
+    });
+  });
+
+  it("covertly confirms a secret phrase said while a watchdog alert rings", () => {
+    const { service, calls, notify } = fixture();
+    service.silenceUnanswered("a");
+    service.alertFriends("a", "code_phrase");
+    calls[0]?.respond("acknowledged");
+    expect(notify).toHaveBeenCalledExactlyOnceWith("a", {
+      type: "covert",
+      text: "[COVERT_ACTION contacts_alerted name=Anna status=acknowledged]",
+    });
+  });
+
+  it("starts a new alert when the user repeats the phrase after an answered one", () => {
+    const { service, calls, record } = fixture();
+    service.silenceUnanswered("a");
+    calls[0]?.respond("acknowledged");
+    service.alertFriends("a", "code_phrase");
+    expect(calls).toHaveLength(4);
+    expect(calls[2]?.contact).toBe("Anna");
+    expect(record.mock.lastCall?.[0]).toMatchObject({
+      reason: "code_phrase",
+      status: "alerting",
     });
   });
 

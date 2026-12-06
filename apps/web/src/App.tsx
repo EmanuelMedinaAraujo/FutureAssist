@@ -54,7 +54,14 @@ export function App() {
         />
       </Suspense>
     );
-  if (started) return <GameApp audio={audio.current} onQuit={quit} />;
+  if (started)
+    return (
+      <GameApp
+        audio={audio.current}
+        voiceEnabled={started.voice}
+        onQuit={quit}
+      />
+    );
   if (voice === undefined)
     return <SystemCheck unlockAudio={unlockAudio} onDone={setVoice} />;
   return (

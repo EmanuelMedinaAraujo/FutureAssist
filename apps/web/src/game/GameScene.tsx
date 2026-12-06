@@ -21,7 +21,7 @@ import * as THREE from "three";
 import { CarDisplay } from "./carDisplay";
 import { Garage3D } from "./Garage3D";
 import type { Game } from "./game";
-import { parkedCars } from "./game";
+import { liftRoute, parkedCars } from "./game";
 import { elevator, GARAGE } from "./layout";
 import {
   BlobShadow,
@@ -173,6 +173,7 @@ function PlayerCar({ game }: { game: Game }) {
   const reverse = useRef<THREE.PointLight>(null);
   const display = useMemo(() => new CarDisplay(), []);
   const nextDraw = useRef(0);
+  const flashStart = useRef<number | undefined>(undefined);
   useEffect(() => () => display.dispose(), [display]);
   const targets = useMemo(
     () =>
@@ -204,7 +205,12 @@ function PlayerCar({ game }: { game: Game }) {
     const { car } = game.world;
     root.current?.position.set(car.x, 0, car.z);
     if (root.current) root.current.rotation.y = Math.PI - game.carHeading;
-    const blink = s.flashing && clock.elapsedTime % 0.5 < 0.27;
+    // Start each flash sequence on a lit phase: 0.6 s per flash.
+    if (!s.flashing) flashStart.current = undefined;
+    else flashStart.current ??= clock.elapsedTime;
+    const blink =
+      flashStart.current !== undefined &&
+      (clock.elapsedTime - flashStart.current) % 0.6 < 0.32;
     const beams = s.headlights || blink;
     for (const light of heads.current) light.intensity = beams ? 150 : 0;
     const braking = game.phase === "intro" && game.braking;
@@ -213,7 +219,10 @@ function PlayerCar({ game }: { game: Game }) {
     if (clock.elapsedTime >= nextDraw.current) {
       // On foot the display is rarely in view: refresh it slowly.
       const onFoot = game.phase === "walking" || game.phase === "exiting";
-      nextDraw.current = clock.elapsedTime + (onFoot ? 1 : 0.15);
+      // While Mara speaks, her level meter on the display needs more frames.
+      const talking = !onFoot && game.voiceState === "speaking";
+      nextDraw.current =
+        clock.elapsedTime + (onFoot ? 1 : talking ? 1 / 15 : 0.15);
       display.draw(game, performance.now());
     }
     const r = rig.current;
@@ -342,6 +351,116 @@ function ParkedCars({ game }: { game: Game }) {
 }
 
 /** A soft pulsing marker over the lift, like a GTA objective blip. */
+const ROUTE_STEP = 0.75;
+const chevron = (() => {
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.32, -0.1);
+  shape.lineTo(0, 0.2);
+  shape.lineTo(0.32, -0.1);
+  shape.lineTo(0.32, -0.26);
+  shape.lineTo(0, 0.04);
+  shape.lineTo(-0.32, -0.26);
+  shape.closePath();
+  const geometry = new THREE.ShapeGeometry(shape);
+  // Lie flat, pointing north (-z) before each instance turns it.
+  geometry.rotateX(-Math.PI / 2);
+  return geometry;
+})();
+
+/**
+ * The way to the lift, painted on the floor like a car's AR navigation:
+ * amber chevrons from the driver door, with a pulse running towards the lift.
+ */
+function LiftRoute({ game }: { game: Game }) {
+  const mesh = useRef<THREE.InstancedMesh>(null);
+  const marks = useRef<{ s: number }[]>([]);
+  const builtFor = useRef("");
+  const colour = useMemo(() => new THREE.Color(), []);
+  useFrame(({ clock }) => {
+    const m = mesh.current;
+    if (!m) return;
+    m.visible =
+      (game.phase === "parked" ||
+        game.phase === "exiting" ||
+        game.phase === "walking") &&
+      !game.arrived;
+    if (!m.visible || !m.instanceColor) return;
+    // Lay the chevrons once the car stands still in its bay.
+    const { car } = game.world;
+    const key = `${car.x.toFixed(2)},${car.z.toFixed(2)},${game.carHeading.toFixed(2)}`;
+    if (builtFor.current !== key) {
+      builtFor.current = key;
+      const route = liftRoute(car, game.carHeading);
+      const o = new THREE.Object3D();
+      const placed: { s: number }[] = [];
+      let travelled = 0;
+      let next = 0.6;
+      for (let i = 1; i < route.length; i++) {
+        const a = route[i - 1];
+        const b = route[i];
+        if (!a || !b) continue;
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const length = Math.hypot(dx, dz);
+        while (next <= travelled + length && placed.length < 64) {
+          const d = next - travelled;
+          o.position.set(
+            a.x + (dx * d) / length,
+            0.025,
+            a.z + (dz * d) / length,
+          );
+          o.rotation.set(0, Math.atan2(-dx, -dz), 0);
+          o.updateMatrix();
+          m.setMatrixAt(placed.length, o.matrix);
+          placed.push({ s: next });
+          next += ROUTE_STEP;
+        }
+        travelled += length;
+      }
+      marks.current = placed;
+      m.count = placed.length;
+      m.instanceMatrix.needsUpdate = true;
+    }
+    // A pulse runs along the route towards the lift.
+    const head = (clock.elapsedTime * 7) % 34;
+    marks.current.forEach((mark, i) => {
+      const behind = head - mark.s;
+      const pulse = behind >= 0 && behind < 3.5 ? 1 - behind / 3.5 : 0;
+      colour.setRGB(
+        0.45 + pulse * 0.55,
+        0.27 + pulse * 0.45,
+        0.05 + pulse * 0.25,
+      );
+      m.setColorAt(i, colour);
+    });
+    m.instanceColor.needsUpdate = true;
+  });
+  return (
+    <instancedMesh
+      ref={(m) => {
+        mesh.current = m;
+        // Allocate per-instance colours before the first frame.
+        if (m && !m.instanceColor) {
+          m.setColorAt(0, new THREE.Color("#ffb547"));
+          m.count = 0;
+        }
+      }}
+      args={[chevron, undefined, 64]}
+      frustumCulled={false}
+      renderOrder={2}
+    >
+      <meshBasicMaterial
+        toneMapped={false}
+        transparent
+        opacity={0.9}
+        depthWrite={false}
+        polygonOffset
+        polygonOffsetFactor={-2}
+      />
+    </instancedMesh>
+  );
+}
+
 function ObjectiveMarker({ game }: { game: Game }) {
   const ref = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
@@ -536,6 +655,7 @@ export function GameScene({
           />
         ))}
         <ObjectiveMarker game={game} />
+        <LiftRoute game={game} />
         <CameraRig game={game} />
         {quality === "high" && (
           <EffectComposer multisampling={4}>

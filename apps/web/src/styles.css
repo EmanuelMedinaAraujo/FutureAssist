@@ -504,7 +504,9 @@ kbd {
   .game .hud-phone-avatar,
   .game .hud-phone-wave span,
   .game .mission-passed h2,
-  .game .dev-panel {
+  .game .dev-panel,
+  .game .mara-orb,
+  .game .mara-ring {
     animation: none;
   }
 }

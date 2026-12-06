@@ -15,7 +15,7 @@ const approach = formatAnnouncement(
     type: "approach",
     direction: "ahead_right",
     distance_m: 5,
-    behaviour: "walking quickly towards you",
+    behaviour: "coming towards you",
     landmark: "stairs",
     landmark_distance_m: 7,
   },

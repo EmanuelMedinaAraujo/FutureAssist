@@ -39,7 +39,7 @@ export const scenarios = [
       "On the way back from work today I stopped by that little shop near the station to get something for dinner.",
     warning: true,
     expected:
-      "Prioritize a warning with five metres, ahead on the right, and fast movement.",
+      "Prioritize a calm warning with five metres and ahead on the right, with no speed words and no instruction to keep walking.",
   },
   {
     id: "cookies",

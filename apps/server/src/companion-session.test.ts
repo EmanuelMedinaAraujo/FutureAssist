@@ -100,6 +100,30 @@ describe("dark and alone assessment", () => {
 });
 
 describe("companion session", () => {
+  it("offers company while the car reverses into a dark bay", () => {
+    const { session, state, voice, announce } = setup();
+    session.observe({ ...parkedSignals, gear: "R", ignition: true }, frame);
+    expect(state()).toBe("GUARD_MODE");
+    voice("listening");
+    expect(state()).toBe("OFFERED");
+    expect(announce()).toEqual([{ type: "arrival_offer" }]);
+    session.transcript("1", "Yes, please.");
+    expect(state()).toBe("COMPANION_CAR");
+    // Finishing the manoeuvre keeps the accepted call.
+    session.observe({ ...parkedSignals, ignition: true }, frame);
+    session.observe(parkedSignals, frame);
+    expect(state()).toBe("COMPANION_CAR");
+  });
+
+  it("does not treat reversing on a street as arriving", () => {
+    const { session, state } = setup();
+    session.observe(
+      { ...parkedSignals, gear: "R", ignition: true, location: "street" },
+      frame,
+    );
+    expect(state()).toBe("DRIVING");
+  });
+
   it("assesses once parked, waits for the voice transport, records an accepted walk, hands over, and ends safely", () => {
     const {
       session,
@@ -199,6 +223,16 @@ describe("companion session", () => {
     );
     expect(session.resolve("contact_acknowledged")).toBe(true);
     expect(state()).toBe("RESOLVED");
+    // The call is still live: the secret phrase must work again.
+    const { sessionId } = session.snapshot();
+    expect(session.alertFriends("code_phrase")).toBe(true);
+    expect(safety.alertFriends).toHaveBeenLastCalledWith(
+      sessionId,
+      "code_phrase",
+    );
+    session.escalate();
+    expect(state()).toBe("ESCALATING");
+    expect(session.snapshot().sessionId).toBe(sessionId);
   });
 
   it("keeps the same ID across socket and voice loss, and escalates after the reconnect window expires", () => {

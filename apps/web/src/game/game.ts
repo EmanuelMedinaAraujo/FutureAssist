@@ -5,6 +5,7 @@ import {
   type SimulationInput,
   type SimulationOutput,
   type VehicleSignals,
+  type VoiceState,
 } from "@night-companion/shared";
 import {
   distance,
@@ -45,6 +46,31 @@ const clamp = (n: number, min: number, max: number) =>
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Catmull-Rom position and tangent along the forward part of the drive-in. */
+/** Where Lena stands after getting out: beside the driver door, on the car's left. */
+export function exitPoint(car: { x: number; z: number }, heading: number) {
+  const left = heading - Math.PI / 2;
+  return {
+    x: car.x + Math.sin(left) * 1.35 - Math.sin(heading) * 0.3,
+    z: car.z - Math.cos(left) * 1.35 + Math.cos(heading) * 0.3,
+  };
+}
+
+/** The walk from the driver door to the lift: out to the aisle, then north. */
+export function liftRoute(
+  car: { x: number; z: number },
+  heading: number,
+): { x: number; z: number }[] {
+  const start = exitPoint(car, heading);
+  const lane = 1.2;
+  return [
+    start,
+    { x: lane + 1.4, z: start.z },
+    { x: lane, z: start.z - 1.4 },
+    { x: lane, z: elevator.z + 2.6 },
+    { x: elevator.x, z: elevator.z + 0.7 },
+  ];
+}
+
 function forwardPose(f: number) {
   const pts = forwardPath;
   const n = pts.length - 1;
@@ -254,6 +280,8 @@ export class Game {
   /** First person in the car, over the shoulder on foot; V toggles. */
   view: View = "first";
   sessionState: SessionState = "DRIVING";
+  /** Mara's call state, for the car's centre display. */
+  voiceState: VoiceState | "off" = "off";
   signals: VehicleSignals = { ...parkedSignals };
   world: World = this.freshWorld();
   carHeading = 0;
@@ -366,17 +394,11 @@ export class Game {
     if (!this.canExit) return false;
     this.phase = "exiting";
     // The driver door is on the car's left; Lena steps out beside it.
-    const left = this.carHeading - Math.PI / 2;
+    const step = exitPoint(this.world.car, this.carHeading);
     this.world.lena = {
       id: "Lena",
-      x:
-        this.world.car.x +
-        Math.sin(left) * 1.35 -
-        Math.sin(this.carHeading) * 0.3,
-      z:
-        this.world.car.z -
-        Math.cos(left) * 1.35 +
-        Math.cos(this.carHeading) * 0.3,
+      x: step.x,
+      z: step.z,
       // Reversed in, so the aisle is ahead of the car.
       heading: this.carHeading,
       moving: false,

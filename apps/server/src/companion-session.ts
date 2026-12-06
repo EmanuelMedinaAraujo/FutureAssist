@@ -222,12 +222,16 @@ export function createCompanionSession({
       return;
     }
     if (!["DRIVING", "ARRIVED", "ASSESSING"].includes(session.state)) return;
-    if (next.gear !== "P") {
+    // Reversing into a bay counts as arriving: Mara can offer company while
+    // the car parks instead of only after the engine is off.
+    const parking = next.gear === "R" && next.location !== "street";
+    if (next.gear !== "P" && !parking) {
       transition("DRIVING");
       return;
     }
     if (session.state === "DRIVING") transition("ARRIVED");
-    if (next.ignition || next.interiorOccupancy !== 1 || !frame) return;
+    if ((next.ignition && !parking) || next.interiorOccupancy !== 1 || !frame)
+      return;
     transition("ASSESSING");
     const assessment = assessArrival(
       next,
@@ -399,13 +403,13 @@ export function createCompanionSession({
       trigger: "code_phrase" | "explicit_request",
       firstName?: string,
     ) {
-      if (
-        !socketReady ||
-        !voiceReady ||
-        session.endedAt !== undefined ||
-        session.state === "ESCALATING"
-      )
-        return false;
+      if (!socketReady || !voiceReady) return false;
+      if (session.state === "RESOLVED") {
+        // An earlier alert was answered, but the call is still live: the
+        // secret phrase must work again, so the walk reopens.
+        session.endedAt = undefined;
+        session.startedAt = undefined;
+      } else if (session.endedAt !== undefined) return false;
       start();
       reportLocation(Date.now());
       if (firstName === undefined)

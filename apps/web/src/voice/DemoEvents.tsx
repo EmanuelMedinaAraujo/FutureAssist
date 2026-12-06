@@ -134,7 +134,7 @@ export function DemoEvents({
           direction: relativeDirection(lena, lena.heading, visitor),
           distance_m: Math.round(distance(lena, visitor)),
           behaviour:
-            urgency === "high" ? "closing quickly" : "walking your way",
+            urgency === "high" ? "coming towards you" : "walking your way",
           landmark: "elevator",
           landmark_distance_m: game.elevatorDistance,
         },

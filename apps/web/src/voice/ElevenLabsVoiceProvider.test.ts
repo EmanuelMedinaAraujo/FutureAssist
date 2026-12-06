@@ -12,7 +12,7 @@ const urgent = {
   type: "approach",
   direction: "ahead_right",
   distance_m: 5,
-  behaviour: "closing quickly",
+  behaviour: "coming towards you",
 } as const;
 const sdk = {
   endSession: vi.fn(async () => undefined),

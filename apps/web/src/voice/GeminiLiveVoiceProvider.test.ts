@@ -12,7 +12,7 @@ const approach = {
   type: "approach",
   distance_m: 5,
   direction: "ahead_right",
-  behaviour: "closing quickly",
+  behaviour: "coming towards you",
 } as const;
 
 const medium = { ...approach, distance_m: 15, behaviour: "walking your way" };

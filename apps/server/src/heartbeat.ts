@@ -184,7 +184,12 @@ export function createHeartbeatTracker(
           log("voice.code_phrase", { rule: rule.id, kind: rule.kind });
         return rule;
       },
-      alertFriends: () => companion.alertFriends("code_phrase"),
+      alertFriends() {
+        if (!companion.alertFriends("code_phrase"))
+          log("voice.code_phrase_ignored", {
+            state: companion.snapshot().state,
+          });
+      },
       onResult(id, actions, status) {
         log("vehicle.result", {
           command: id,

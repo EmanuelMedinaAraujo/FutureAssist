@@ -257,6 +257,53 @@ export function Phone({
  * It swells with her real output level, carries a cooler trace of your
  * microphone, and runs a spark along itself while the call connects.
  */
+/**
+ * Mara in the car: a lamp in the middle of the windscreen that swells with
+ * her voice, so it is obvious the companion is there and working.
+ */
+export function MaraBubble({ voice }: { voice: VoiceControls }) {
+  const orb = useRef<HTMLDivElement>(null);
+  const mutedRef = useRef(voice.muted);
+  mutedRef.current = voice.muted;
+  useEffect(() => {
+    let id = 0;
+    let last = 0;
+    let agent = 0;
+    let user = 0;
+    const step = (now: number) => {
+      id = requestAnimationFrame(step);
+      if (now - last < 33) return;
+      last = now;
+      agent += (voiceLevels.agent() - agent) * 0.4;
+      user += ((mutedRef.current ? 0 : voiceLevels.user()) - user) * 0.4;
+      orb.current?.style.setProperty("--level", agent.toFixed(3));
+      orb.current?.style.setProperty("--user", user.toFixed(3));
+    };
+    id = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(id);
+  }, []);
+  const label = voice.muted
+    ? "Muted"
+    : voice.state === "speaking"
+      ? "Speaking"
+      : voice.state === "connecting"
+        ? "Connecting…"
+        : "Listening";
+  return (
+    <div className="mara-bubble" data-state={voice.state}>
+      <div className="mara-orb" ref={orb} aria-hidden="true">
+        <span className="mara-ring" />
+        <span className="mara-ring" />
+      </div>
+      <p className="mara-name">Mara</p>
+      <p className="mara-state" role="status">
+        <span className="sr-only">Mara is </span>
+        {label}
+      </p>
+    </div>
+  );
+}
+
 export function VoiceRibbon({ voice }: { voice: VoiceControls }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef(voice.state);
