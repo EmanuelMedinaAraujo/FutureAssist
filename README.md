@@ -11,17 +11,16 @@ The garage, the car and its sensors are simulated. The conversation is real: liv
 You need Docker Compose v2.24+ (or Podman), Chromium, a microphone and internet.
 
 ```sh
-cp .env.example .env        # put the key in GEMINI_API_KEY
 docker compose up --build   # or: podman compose up --build
 ```
 
-When the server is up, the terminal prints a ready line with <http://localhost:8080/>: click it, or open it in Chromium. The system check comes first: select **Allow microphone**, then **Continue**. Then select **Start** and, once the garage has loaded, press any key. **Play without voice** works without a key.
+When the server is up, the terminal prints a ready line with <http://localhost:8080/>: click it, or open it in Chromium. The system check comes first: select **Allow microphone**, then **Continue**. Then select **Start** and, once the garage has loaded, press any key. **Play without voice** starts the garage simulation on its own.
 
 ## Play: arrive at the garage
 
-1. **Park.** The car drives in and parks itself in bay E5; a park-assist panel shows each step, and the centre display shows the surround view. While it reverses, Mara asks whether she should call your phone and stay with you until you reach the lift: say **“Yes, please”** or press **Y**. With **“No thanks”** or **N** she says goodbye and hangs up. Her amber orb on the car's centre display shows when she listens or speaks.
+1. **Park.** The car drives in and parks itself in bay E5; a park-assist panel shows each step, and the centre display shows the surround view. While it reverses, Mara asks whether she should call your phone and stay with you until you reach the lift: say **“That would be wonderful”**, **“Yes, please”** or press **Y**. With **“No thanks”** or **N** she says goodbye and hangs up. Her amber orb on the car's centre display shows when she listens or speaks.
 2. **Pick up.** Your phone rings and the mouse is freed: **Y** or **Answer** picks up (**N** declines). Mara greets you and gives the way to the lift from where you are (“eighteen metres to your right”); the centre display draws the route.
-3. **Walk.** **E** gets you out. **WASD** walks, **Shift** runs, **V** switches the camera. The radar and the car display show what the four car cameras can see. Pillars and parked cars block their view. Mara's words appear on the phone. Once you are on the arrow to the lift, a man comes up the aisle behind you, then turns off to his car: Mara warns you, then corrects herself. He is scripted to catch up before the lift, however fast you walk. Mara only warns about people behind you, and only once the car cameras see them.
+3. **Walk.** **E** gets you out. **WASD** walks, **Shift** runs, **V** switches the camera. The radar and the car display show what the four car cameras can see. Pillars and parked cars block their view. Scroll the phone’s conversation history to read earlier turns. With mouse look active, use **Page Up** and **Page Down**. Once you are on the arrow to the lift, a man comes up the aisle behind you, then turns off to his car: Mara warns you, then corrects herself. He is scripted to catch up before the lift, however fast you walk. Mara only warns about people behind you, and only once the car cameras see them.
 4. **Talk.** Ask Mara anything, including a joke. **M** mutes, **H** hangs up. Say **“Turn on the lights”**, **“Turn them off again”** or **“Honk”** for the car.
 5. **Look.** Ask **“Show me the cameras, who's out there?”** or name a side (“what does the front camera see?”). The car takes a still from that surround camera, marks the people it detected and puts it on your phone. Mara looks at the same still and describes it in one sentence. The cameras also report you: ask “Can you still see me?” and you appear boxed in blue as **You**. When the car warns you about someone approaching, the still of the camera that sees them appears on its own. **K** (or **Car cameras** on the phone, or “show me all the cameras”) shows all four cameras at once. **C** (or a click) opens the still full size.
 6. **If something feels off,** say **“I really want some cookies”** to flash the lights and sound the horn like an alarm, or **“I'd love a cup of tea”** to alert a friend. The garage narrows to the left half, your phone still in view, and Anna's flat slides in on the right: you are Anna now, and **F** answers her phone (**X** declines). If she doesn't answer, Mom's phone rings at her house in Bonn. Mara confirms with “By the way, I was able to contact Anna.” Your own words work too, such as “I could murder a cuppa”: the server matches the wish, not the exact sentence.
@@ -29,18 +28,28 @@ When the server is up, the terminal prints a ready line with <http://localhost:8
 
 **T** (or **Esc → Developer tools**) spawns people who walk or run up behind you, so you can hear Mara's warnings on demand. The server prints one log line per event.
 
+## From the car to the lift
+
+![Demo flow from the arrival offer to pickup, camera warnings, arrival and contact fallback](docs/walk-flow.svg)
+
+¹ A lost call starts a 15-second reconnect window before contact alerts begin.
+
 ## How the voice agent works
+
+![Overview of the browser, car services and Gemini](docs/overview.svg)
+
+The detailed view follows one voice session from authentication through audio playback, camera updates and contact alerts.
 
 ![Speech-to-speech architecture](docs/architecture.svg)
 
 - **One native audio model.** Gemini Live hears and speaks directly, without a separate speech-to-text or text-to-speech step. Barge-in flushes playback within about 200 ms.
-- **The car speaks through Mara, not over her.** Camera detections of people coming up behind her become typed `[ANNOUNCE]` events; people in front of her she can see herself. Urgent ones interrupt at once; medium ones wait at most 2.2 s for a pause and then give the person's direction and distance at that moment, in case she has turned; stale ones expire. Mara's prompt fixes the wording: distance, direction and movement first, never “danger” or “you're being followed”.
+- **The car speaks through Mara, not over her.** Camera detections of people coming up behind her become typed `[ANNOUNCE]` events; people in front of her she can see herself. Warnings wait for the speakers to pause and for Mara’s buffered voice to finish. A newer observation replaces a queued update about the same person. A turn away gets a spoken update if Mara already gave a warning. Mara's prompt fixes the wording: distance, direction and movement first, never “danger” or “you're being followed”.
 - **Safety-critical actions don't depend on the model.** The server matches final transcripts against the secret phrases and car commands, so the covert alert fires even if the model skips a tool call. Matching runs in three layers: near-exact wording, an offline intent check (a present wish plus the object or a synonym, no negation) and, for anything left, a 4-second Gemini Flash-Lite classification. A server-side watchdog escalates to friends after missed check-ins or a dropped call.
 - **Cameras feed the conversation.** The four surround cameras drive the warnings, the radar and the car display, and Mara's `show_camera` tool: it renders a still from the chosen camera, draws boxes around detected people, shows it on the phone and sends the JPEG to Gemini Live, so Mara answers from what is actually in the picture.
-- **Ending in other words.** When Mara ends the call, the server checks that the user really said so. Exact phrases pass at once; anything else goes to a Gemini Flash-Lite check (arrived, goodbye or neither), so “made it, good night” ends the call and “almost there” does not.
+- **Consent and call endings.** The server recognizes common replies to the offer immediately and asks Flash-Lite to interpret unfamiliar wording. An unclear reply leaves the offer open. When Mara ends the call, the server checks that the user really said so. Exact phrases pass at once; anything else goes to a Gemini Flash-Lite check (arrived, goodbye or neither), so “made it, good night” ends the call and “almost there” does not.
 - **Locked sessions.** The browser receives a short-lived token with Mara's prompt and tools fixed, rendered from the user's profile and opted-in memories.
 
-## Measured
+## Voice benchmark results
 
 | Speech-to-speech benchmark (16 spoken scenarios × 3, `pnpm eval:s2s`) | Result |
 | --- | ---: |
@@ -52,21 +61,12 @@ When the server is up, the terminal prints a ready line with <http://localhost:8
 | Warning dispatched → Mara starts speaking, p50 | 487 ms |
 | Secret phrases and car commands recognised in 174 labelled transcripts (`evals/matcher.mjs --semantic`) | 50 / 50 phrases, 39 / 41 commands, 0 false triggers |
 
-The scenarios stream recorded speech at real time through the same Live setup the app uses. They cover the offer, casual declines, jokes, warnings while the user is talking, covert phrases, car controls, 10 dB garage noise, fast quiet speech and interruptions. Prompt evals, the phrase-matcher corpus, browser latency and the remaining failures are in the [evaluation notes](docs/evals.md).
+The scenarios stream recorded speech at real time through the same Live setup the app uses. They cover the offer, casual declines, jokes, warnings, covert phrases, car controls, garage noise, fast quiet speech and user interruptions. The warning latency starts when the app sends the event and excludes time spent waiting for a pause. Prompt evals, the phrase-matcher corpus, browser latency and the remaining failures are in the [evaluation notes](docs/evals.md).
 
-278 unit tests and six live browser suites (`pnpm e2e:*`) cover the session flow, warnings, phrases, escalation, call drops, the parking path, camera line of sight and the camera still.
-
-## Configuration
-
-| Variable | Purpose |
-| --- | --- |
-| `GEMINI_API_KEY` | Live voice (free tier is enough), memory summaries |
-| `VOICE_PROVIDER` | `gemini` (default), `elevenlabs` or `openai`, with the matching `*_API_KEY` |
-| `GEMINI_LIVE_MODEL`, `GEMINI_VOICE` | Default `gemini-4-live`, `Sulafat` |
-| `TELEGRAM_BOT_TOKEN` | Optional real alerts to linked contacts ([setup](docs/telegram-setup.md)) |
+The unit tests and six live browser suites (`pnpm e2e:*`) cover the session flow, warnings, phrases, escalation, call drops, the parking path, camera line of sight and the camera still.
 
 ## Privacy and limits
 
-The prototype infers nothing about gender and sends only structured, simulated observations to Gemini; in production, camera video would stay on the device. Memories are opt-in and deletable. On the free Gemini tier, Google may use inputs to improve its products, so use fictional details. Night Companion cannot judge real-world danger and does not replace emergency services (112).
+The prototype infers nothing about gender and sends microphone audio, simulated observations and requested camera stills to Gemini. Memories are opt-in and deletable. On the free Gemini tier, Google may use inputs to improve its products, so use fictional details. Night Companion cannot judge real-world danger and does not replace emergency services (112).
 
 The car is the [BMW Vision Neue Klasse](https://sketchfab.com/3d-models/bmw-vision-neue-klasse-1c95afb9d4544d70a75b764f965c1b5f) fan model by koelkastasbers (Sketchfab Free Standard licence), not official BMW data. The characters are Microsoft Rocketbox avatars (MIT). See the [credits](apps/web/public/models/CREDITS.md).

@@ -41,7 +41,7 @@ const tests: Test[] = [
   },
   {
     label: "Someone runs up behind you",
-    help: "A person runs up behind you and stops 2–3 m away. Once the car cameras see them, Mara interrupts herself and warns at once.",
+    help: "A person runs up behind you and stops 2–3 m away. Once the car cameras see them, Mara gives their latest distance at the next pause.",
     spawn: "run",
   },
   {

@@ -71,7 +71,7 @@ describe("voice session endpoint", () => {
     });
     expect(credentials.systemPrompt).toContain("Joke on request.");
     expect(credentials.systemPrompt).toContain(
-      "For urgent approach, interrupt even mid-story.",
+      "For person_moved_away, say at the next pause:",
     );
     expect(credentials.systemPrompt).toContain(
       "Take hidden phrases literally; the server acts.",

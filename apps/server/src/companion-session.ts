@@ -15,7 +15,11 @@ import {
 } from "@night-companion/shared";
 import profile from "./demo-profile.json" with { type: "json" };
 import { assessArrival } from "./guard-assessment.js";
-import { CLASSIFY_TIMEOUT_MS, type EndClassifier } from "./semantic-phrase.js";
+import {
+  CLASSIFY_TIMEOUT_MS,
+  type EndClassifier,
+  type OfferClassifier,
+} from "./semantic-phrase.js";
 import { normalizeTranscript } from "./transcript-matcher.js";
 
 const SILENCE_INTERVAL_MS = 25_000;
@@ -29,7 +33,8 @@ const reassurance = "i am (?:all right|alright|fine|okay|ok|good)";
 const no =
   "(?:no|nope|nah|not now|not tonight|no need|i will be fine|that is okay|that is ok)";
 const yes = "(?:yes|yeah|yep|sure|okay|ok)";
-const positive = "that would be (?:nice|great|lovely)|i would like that";
+const positive =
+  "that would be (?:nice|great|lovely|wonderful|good|perfect|helpful|kind)|i would like that|i would love that";
 const declineTail = `(?: (?:${filler}|${reassurance}))*$`;
 const acceptTail = `(?: ${filler})*$`;
 const decline = new RegExp(
@@ -83,6 +88,8 @@ type Options = {
   endPhrase?: () => string;
   /** Recognises an ending said in other words, when the patterns miss it. */
   classifyEnd?: EndClassifier;
+  /** Reads a reply to the offer said in other words, when the patterns miss it. */
+  classifyOffer?: OfferClassifier;
 };
 
 export function createCompanionSession({
@@ -94,6 +101,7 @@ export function createCompanionSession({
   userName = () => profile.user_name,
   endPhrase = () => profile.end_phrase_hint,
   classifyEnd,
+  classifyOffer,
 }: Options) {
   const fresh = (): SessionSnapshot => ({
     sessionId: randomUUID(),
@@ -116,6 +124,8 @@ export function createCompanionSession({
   const seenTurns = new Set<string>();
   let lastUser: { text: string; at: number } | undefined;
   const waitingForEndTranscript = new Set<() => void>();
+  /** Counts replies to the offer, so a late meaning check never wins. */
+  let offerReplies = 0;
 
   const publish = () => send({ type: "session.state", ...session });
   function transition(state: SessionState) {
@@ -131,6 +141,7 @@ export function createCompanionSession({
 
   function offer() {
     if (session.state !== "GUARD_MODE" || !voiceReady || !socketReady) return;
+    offerReplies++;
     transition("OFFERED");
     announce({ type: "arrival_offer" });
   }
@@ -202,6 +213,24 @@ export function createCompanionSession({
     session.ringing = true;
     transition("COMPANION_CAR");
     resetSilence();
+  }
+
+  /** Her words after the offer: the patterns first, then their meaning. */
+  function replyToOffer(text: string) {
+    const reply = ++offerReplies;
+    const plain = offerResponse(text);
+    if (plain !== undefined || !classifyOffer) return respond(plain, text);
+    const sessionId = session.sessionId;
+    void classifyOffer(text, AbortSignal.timeout(CLASSIFY_TIMEOUT_MS + 500))
+      .catch(() => undefined)
+      .then((meant) => {
+        if (
+          session.state === "OFFERED" &&
+          session.sessionId === sessionId &&
+          reply === offerReplies
+        )
+          respond(meant, text);
+      });
   }
 
   /** She picks up Mara's call on her phone, or turns it down. */
@@ -423,9 +452,7 @@ export function createCompanionSession({
         end("user_request");
         publishVoiceClosure();
       } else if (isCompanionActive(session.state)) resetSilence();
-      else if (session.state === "OFFERED") {
-        respond(offerResponse(text), text);
-      }
+      else if (session.state === "OFFERED") replyToOffer(text);
       for (const finish of waitingForEndTranscript) finish();
     },
     alertFriends(

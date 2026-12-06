@@ -74,7 +74,7 @@ export function createHeartbeatTracker(
     | "forget"
     | "respond"
   > &
-    Partial<Pick<SafetyRuntime, "classifyEnd">>,
+    Partial<Pick<SafetyRuntime, "classifyEnd" | "classifyOffer">>,
   onTranscript?: (clientId: string, transcript: VoiceTranscriptMessage) => void,
 ) {
   function createClient() {
@@ -145,6 +145,7 @@ export function createHeartbeatTracker(
       userName: () => safety.profile().name,
       endPhrase: safety.endPhrase,
       classifyEnd: safety.classifyEnd,
+      classifyOffer: safety.classifyOffer,
       onStarted: bindSafety,
       onOfferResponse(accept, text) {
         log("session.offer_response", {

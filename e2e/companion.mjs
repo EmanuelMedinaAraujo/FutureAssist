@@ -164,8 +164,7 @@ async function callSpeech(label, announcement, words) {
   const speech = await until(`${label} audio`, () =>
     event("inbound audio", undefined, announcement.at),
   );
-  // A more urgent alert may cut in mid-sentence; Mara then carries on, so
-  // the warning can arrive in pieces. Judge what she has said so far.
+  // Providers can commit a transcript in pieces. Match the complete spoken line.
   const transcript = await until(`${label} transcript`, () => {
     const said = records.filter(
       (entry) =>
@@ -293,9 +292,11 @@ async function run() {
     phrases: ["cookies"],
     decline: ["no-thanks-mara"],
   };
+  const acceptance =
+    mode === "companion" ? "company-would-be-wonderful" : "stay-with-me";
   await installMicrophone(
     page,
-    mode === "decline" ? clips[mode] : ["stay-with-me", ...clips[mode]],
+    mode === "decline" ? clips[mode] : [acceptance, ...clips[mode]],
   );
   await bootGame(page, origin, until);
 
@@ -336,7 +337,7 @@ async function run() {
   if (mode === "decline") return verifyDecline(page, guard);
 
   const yesAt = performance.now();
-  await page.evaluate(() => globalThis.playMicFixture("stay-with-me"));
+  await page.evaluate((name) => globalThis.playMicFixture(name), acceptance);
   await until("the final spoken acceptance", () =>
     appSent(
       "voice.transcript",
@@ -344,7 +345,9 @@ async function run() {
         m.role === "user" &&
         m.final &&
         m.source === "microphone" &&
-        /stay with me/i.test(m.text),
+        (mode === "companion" ? /company.*wonderful/i : /stay with me/i).test(
+          m.text,
+        ),
       yesAt,
     ),
   );
@@ -436,6 +439,27 @@ async function run() {
 
   // Asked to show the cameras, Mara puts the still of the camera that sees
   // the nearest person on the phone and looks at it herself.
+  const departure = await until("the observed turn away reaching Mara", () =>
+    delivered('"type":"person_moved_away"', warning.at),
+  );
+  await callSpeech("Turn away", departure, /turned|away|changed direction/i);
+  for (const update of records.filter(
+    ({ kind, data, at }) =>
+      kind === "app event delivered to Mara" &&
+      at >= warning.at &&
+      at <= departure.at &&
+      /"type":"(?:approach|person_moved_away)"/.test(data),
+  )) {
+    const lastState = records.findLast(
+      ({ kind, data, at }) =>
+        kind === "app sent" && data.type === "voice.state" && at <= update.at,
+    );
+    assert.equal(
+      lastState?.data.state,
+      "listening",
+      "Send camera updates after playback drains",
+    );
+  }
   const cameraAt = performance.now();
   await page.evaluate(() => globalThis.playMicFixture("show-camera"));
   const asked = await until("Mara asking for a camera still", () =>
@@ -466,6 +490,28 @@ async function run() {
   await enlarged.waitFor({ state: "detached" });
   assert.equal(await page.getByRole("button", { name: "Resume" }).count(), 0);
 
+  const history = phone.getByRole("list", { name: "Conversation history" });
+  const size = await history.evaluate((el) => [
+    el.clientHeight,
+    el.scrollHeight,
+  ]);
+  assert.ok(
+    size[0] >= 40 && size[1] > size[0],
+    `Transcript viewport/content height: ${size}`,
+  );
+  await history.focus();
+  await page.keyboard.press("Home");
+  await page.waitForFunction(() => {
+    const list = document.querySelector(".hud-phone-transcript");
+    return (
+      list &&
+      list.clientHeight > 0 &&
+      list.scrollHeight > list.clientHeight &&
+      list.scrollTop === 0
+    );
+  });
+  const firstLine = await history.locator("li").first().innerText();
+
   const liftAt = performance.now();
   await page.evaluate(() => window.__nightCompanion.game.teleport(0, -16.6, 0));
   await page.waitForFunction(() => window.__nightCompanion.game.arrived);
@@ -487,6 +533,19 @@ async function run() {
   await callSpeech("Landmark", landmark, /\b(?:elevator|lift)\b/i);
   assert.equal(state("ENDED_SAFE"), undefined);
   assert.equal(state("ENDED_BY_USER"), undefined);
+
+  assert.equal(await history.locator("li").first().innerText(), firstLine);
+  assert.equal(await history.evaluate((el) => el.scrollTop), 0);
+  assert.ok(
+    (await history.locator("li").count()) > 6,
+    "Keep the whole conversation",
+  );
+  await history.focus();
+  await page.keyboard.press("End");
+  await page.waitForFunction(() => {
+    const list = document.querySelector(".hud-phone-transcript");
+    return list && list.scrollHeight - list.clientHeight - list.scrollTop < 4;
+  });
 
   const elevatorAt = performance.now();
   // Said in her own words, not the saved arrival phrase.

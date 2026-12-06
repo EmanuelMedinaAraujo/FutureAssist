@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="300" viewBox="0 0 880 300" role="img" aria-labelledby="title desc">
+  <title id="title">How Mara connects to the car</title>
+  <desc id="desc">The browser streams audio to Gemini Live. Local car services control the call and provide the browser with a short-lived voice token.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#ffb547"/></marker>
+    <style>text {font-family:Arial,sans-serif; text-anchor:middle; fill:#edf3f7} .heading {font-weight:bold;font-size:19px} .body {font-size:15px} .label {fill:#ffce85;font-size:14px}</style>
+  </defs>
+  <rect width="880" height="300" rx="14" fill="#0b1219"/>
+  <path d="M297 64H581" fill="none" stroke="#ffb547" stroke-width="2" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <path d="M160 102V194" fill="none" stroke="#ffb547" stroke-width="2" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <path d="M297 234H581" fill="none" stroke="#ffb547" stroke-width="2" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <rect x="25" y="28" width="270" height="72" rx="9" fill="#18242f" stroke="#586b7c"/>
+  <text class="heading" x="160.0" y="57">Browser</text>
+  <text class="body" x="160.0" y="82">3D garage, microphone and phone</text>
+  <rect x="585" y="28" width="270" height="72" rx="9" fill="#18242f" stroke="#586b7c"/>
+  <text class="heading" x="720.0" y="57">Gemini Live</text>
+  <text class="body" x="720.0" y="82">Listens and speaks as Mara</text>
+  <rect x="25" y="198" width="270" height="72" rx="9" fill="#18242f" stroke="#586b7c"/>
+  <text class="heading" x="160.0" y="227">Local car services</text>
+  <text class="body" x="160.0" y="252">Call state, warnings and contacts</text>
+  <rect x="585" y="198" width="270" height="72" rx="9" fill="#18242f" stroke="#586b7c"/>
+  <text class="heading" x="720.0" y="227">Gemini Flash-Lite</text>
+  <text class="body" x="720.0" y="252">Interprets unfamiliar wording</text>
+  <text class="label" x="440" y="53">Live audio and camera stills</text>
+  <text class="label" x="278" y="155">Token, scene and call state</text>
+  <text class="label" x="440" y="222">Transcript and intent</text>
+</svg>

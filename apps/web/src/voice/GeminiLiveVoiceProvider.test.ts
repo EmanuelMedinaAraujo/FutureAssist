@@ -252,56 +252,46 @@ describe("Gemini Live browser adapter", () => {
     await ending;
   });
 
-  it("dispatches high urgency immediately and flushes queued PCM on interruption", async () => {
-    const { provider, emit, sent, audio, session, socket } = await connected();
+  it("preserves audio until the user actually interrupts", async () => {
+    const { provider, emit, audio, sent } = await connected();
     emit({ serverContent: { modelTurn: { parts: [audioPart] } } });
-    expect(session.onEvent).toHaveBeenLastCalledWith({
-      type: "state",
-      state: "speaking",
-      reason: undefined,
-    });
-
+    const warning = provider.announce(approach, "high");
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(audio.flush).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
     emit({ voiceActivity: { type: "ACTIVITY_START" } });
-    emit({ serverContent: { interrupted: true } });
+    emit({ serverContent: { interrupted: true, turnComplete: true } });
     expect(audio.flush).toHaveBeenCalledOnce();
-    await provider.announce(approach, "high");
+    expect(sent).toEqual([]);
+    emit({ voiceActivity: { type: "ACTIVITY_END" } });
+    await vi.advanceTimersByTimeAsync(3200);
+    await warning;
     expect(sent).toEqual([
       textTurn(formatAnnouncement(approach, "high"), true),
     ]);
-    expect(audio.flush).toHaveBeenCalledTimes(2);
-
     await provider.end();
-    expect(socket.close).toHaveBeenCalledExactlyOnceWith(1000);
-    expect(audio.close).toHaveBeenCalledOnce();
-    expect(session.onEvent).toHaveBeenLastCalledWith({
-      type: "state",
-      state: "ended",
-      reason: "user_request",
-    });
   });
 
-  it("forces a medium warning at the deadline through ongoing mic noise and playback", async () => {
-    const { provider, emit, sent, audio } = await connected();
+  it("waits for playback to drain even after the mic noise deadline", async () => {
+    const { provider, emit, audio, drain, sent } = await connected();
     const mic = audio.start.mock.calls[0]?.[0];
     const noise = setInterval(
       () => mic?.({ pcm: new ArrayBuffer(16), rms: 0.035 }),
       40,
     );
-    await vi.advanceTimersByTimeAsync(40);
-    expect(sent[0]).toHaveProperty("realtimeInput.audio");
     emit({ serverContent: { modelTurn: { parts: [audioPart] } } });
     const warning = provider.announce(medium, "medium", "person-1");
+    emit({ serverContent: { turnComplete: true } });
+    await vi.advanceTimersByTimeAsync(3000);
     const announcements = () => sent.filter((item) => "clientContent" in item);
-
-    await vi.advanceTimersByTimeAsync(2199);
     expect(announcements()).toEqual([]);
-    expect(audio.playing).toBe(true);
-    await vi.advanceTimersByTimeAsync(1);
+    expect(audio.flush).not.toHaveBeenCalled();
+    drain();
+    await vi.advanceTimersByTimeAsync(200);
     await warning;
     expect(announcements()).toEqual([
       textTurn(formatAnnouncement(medium, "medium"), true),
     ]);
-    expect(audio.flush).toHaveBeenCalledOnce();
     clearInterval(noise);
     await provider.end();
   });
@@ -320,117 +310,69 @@ describe("Gemini Live browser adapter", () => {
     await provider.end();
   });
 
-  it("dispatches high during speech and generation and suppresses medium for its track only", async () => {
-    const { provider, emit, sent, audio } = await connected();
-    emit({ voiceActivity: { type: "ACTIVITY_START" } });
-    emit({ serverContent: { modelTurn: { parts: [audioPart] } } });
-    const superseded = provider.announce(medium, "medium", "person-1");
-    const other = provider.announce(medium, "medium", "person-2");
-    await provider.announce(approach, "high", "person-1");
-    await superseded;
-    await provider.announce(medium, "medium", "person-1");
+  it("finishes the 12 metre warning before reporting the turn away and drops the stale 8 metre update", async () => {
+    const { provider, emit, session, sent, audio, drain } = await connected();
+    const first = { ...medium, distance_m: 12, direction: "behind" } as const;
+    await provider.announce(first, "medium", "walker");
+    emit({
+      serverContent: {
+        modelTurn: { parts: [audioPart] },
+        outputTranscription: { text: "Someone is about twelve metres" },
+      },
+    });
+    const closer = provider.announce(
+      { ...first, distance_m: 8 },
+      "high",
+      "walker",
+    );
+    const away = provider.announce(departure, "low", "walker");
+    await closer;
+    await vi.advanceTimersByTimeAsync(3000);
+    emit({
+      serverContent: {
+        outputTranscription: { text: " behind you." },
+        turnComplete: true,
+      },
+    });
+    expect(sent).toHaveLength(1);
+    expect(audio.playing).toBe(true);
+    expect(session.onEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "agentTranscript",
+        text: "Someone is about twelve metres behind you.",
+      }),
+    );
+    drain();
+    await away;
     expect(sent).toEqual([
-      textTurn(formatAnnouncement(approach, "high"), true),
+      textTurn(formatAnnouncement(first, "medium"), true),
+      textTurn(formatAnnouncement(departure, "low"), true),
     ]);
-    expect(audio.flush).toHaveBeenCalledOnce();
+    expect(audio.flush).not.toHaveBeenCalled();
+    await provider.end();
+  });
 
-    await vi.advanceTimersByTimeAsync(2200);
+  it("prioritises a closer pending approach while preserving other tracks", async () => {
+    const { provider, emit, sent, drain } = await connected();
+    emit({ serverContent: { modelTurn: { parts: [audioPart] } } });
+    const superseded = provider.announce(medium, "medium", "a");
+    const other = provider.announce(medium, "medium", "b");
+    const closer = provider.announce(approach, "high", "a");
+    await superseded;
+    drain();
+    expect(sent).toHaveLength(0);
+    emit({ serverContent: { turnComplete: true } });
+    await closer;
+    await provider.announce(medium, "medium", "a");
+    emit({
+      serverContent: { modelTurn: { parts: [audioPart] }, turnComplete: true },
+    });
+    drain();
     await other;
     expect(sent).toEqual([
       textTurn(formatAnnouncement(approach, "high"), true),
       textTurn(formatAnnouncement(medium, "medium"), true),
     ]);
-    await provider.end();
-  });
-
-  it("waits for the warning after the interrupted turn completes", async () => {
-    const { provider, emit, sent, audio, drain } = await connected();
-    emit({ serverContent: { modelTurn: { parts: [audioPart] } } });
-    await provider.announce(approach, "high", "person-1");
-    provider.injectContext("[CONTEXT] A quiet garage");
-
-    emit({ serverContent: { modelTurn: { parts: [audioPart] } } });
-    emit({ serverContent: { interrupted: true } });
-    emit({ serverContent: { turnComplete: true } });
-    expect(audio.play).toHaveBeenCalledOnce();
-    expect(sent).toEqual([
-      textTurn(formatAnnouncement(approach, "high"), true),
-    ]);
-
-    emit({ serverContent: { modelTurn: { parts: [audioPart] } } });
-    emit({ serverContent: { turnComplete: true } });
-    drain();
-    expect(audio.play).toHaveBeenCalledTimes(2);
-    expect(sent.at(-1)).toEqual(textTurn("[CONTEXT] A quiet garage", false));
-    await provider.end();
-  });
-
-  it("replaces a pending approach with a newer position or a confirmed departure", async () => {
-    const { provider, emit, sent } = await connected();
-    emit({ voiceActivity: { type: "ACTIVITY_START" } });
-    const first = provider.announce(medium, "medium", "person-1");
-    await vi.advanceTimersByTimeAsync(600);
-    const nearer = { ...medium, distance_m: 11 };
-    const update = provider.announce(nearer, "medium", "person-1");
-    await first;
-
-    await vi.advanceTimersByTimeAsync(1599);
-    expect(sent).toEqual([]);
-    await vi.advanceTimersByTimeAsync(1);
-    await update;
-    expect(sent).toEqual([
-      textTurn(formatAnnouncement(nearer, "medium"), true),
-    ]);
-
-    // The turn-away corrects the warning once its first words are audible,
-    // cutting in mid-sentence rather than replacing it unheard.
-    const later = provider.announce(nearer, "medium", "person-1");
-    const departed = provider.announce(departure, "low", "person-1");
-    await later;
-    await vi.advanceTimersByTimeAsync(2499);
-    expect(sent).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(1);
-    await departed;
-    expect(sent).toEqual([
-      textTurn(formatAnnouncement(nearer, "medium"), true),
-      textTurn(formatAnnouncement(departure, "low"), true),
-    ]);
-    await provider.end();
-  });
-
-  it("keeps the words of a reply an announcement cuts off", async () => {
-    const { provider, emit, session } = await connected();
-    emit({
-      serverContent: {
-        modelTurn: { parts: [audioPart] },
-        outputTranscription: { text: "Someone is about eight metres behind." },
-      },
-    });
-    await provider.announce(approach, "high", "person-4");
-    expect(session.onEvent).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: "agentTranscript",
-        text: "Someone is about eight metres behind…",
-      }),
-    );
-    await provider.end();
-  });
-
-  it("corrects a warning already heard within a moment", async () => {
-    const { provider, emit, sent } = await connected();
-    emit({ voiceActivity: { type: "ACTIVITY_START" } });
-    void provider.announce(medium, "medium", "person-3");
-    await vi.advanceTimersByTimeAsync(2200);
-    expect(sent).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(4000);
-    const departed = provider.announce(departure, "low", "person-3");
-    await vi.advanceTimersByTimeAsync(599);
-    expect(sent).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(1);
-    await departed;
-    expect(sent.at(-1)).toEqual(
-      textTurn(formatAnnouncement(departure, "low"), true),
-    );
     await provider.end();
   });
 

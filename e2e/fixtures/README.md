@@ -40,3 +40,5 @@ npx -y pnpm@10.34.9 e2e:phrases --env-file /path/to/.env
 ```sh
 npx -y pnpm@10.34.9 e2e:decline --env-file /path/to/.env
 ```
+
+The companion suite plays `company-would-be-wonderful.wav` (“Having some company would be wonderful.”) at the offer. This Gemini TTS recording uses Kore’s voice and mono 16 kHz PCM16. It exercises semantic acceptance and the separate phone pickup.

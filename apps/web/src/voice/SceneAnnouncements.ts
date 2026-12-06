@@ -26,6 +26,13 @@ export function setTrackLookup(next: (track: string) => TrackNow | undefined) {
 
 function current(event: AnnounceEvent, track?: string | null) {
   const now = track ? lookup?.(track) : undefined;
+  if (
+    event.type === "approach" &&
+    track &&
+    lookup &&
+    !now?.direction.startsWith("behind")
+  )
+    return;
   if (!now) return event;
   if (event.type === "approach")
     return { ...event, direction: now.direction, distance_m: now.distance_m };
@@ -34,13 +41,19 @@ function current(event: AnnounceEvent, track?: string | null) {
   return event;
 }
 
-const MEDIUM_WAIT_MS = 2200;
 const LOW_WAIT_MS = 5000;
-/** A turn-away corrects a warning, so it may cut in almost at once... */
+/**
+ * A warning waits this long for her to stop talking. After that it goes as
+ * soon as Mara is quiet, so a noisy garage cannot hold it back.
+ */
+const MEDIUM_WAIT_MS = 2200;
+/** How often a due warning checks whether Mara has finished speaking. */
+const RETRY_MS = 200;
+/** A turn-away must hold for a moment before Mara corrects herself. */
 const MOVED_AWAY_WAIT_MS = 600;
 /**
- * ...but only once the warning is audible: Gemini starts speaking about
- * 1.3 s after a prompt, so this leaves time for its first words.
+ * The correction never overtakes its warning: Gemini starts speaking about
+ * 1.3 s after a prompt, and the warning must have been heard first.
  */
 const WARNING_HEARD_MS = 2500;
 const SAFETY_MAX_AGE_MS = 10_000;
@@ -64,10 +77,18 @@ export class SceneAnnouncements {
   private warned = new Map<string | null, number>();
 
   constructor(
-    private readonly send: (text: string, interrupt: boolean) => void,
+    private readonly send: (text: string) => void,
+    /** Nobody is talking: anything may be said now. */
     private readonly canSend: () => boolean,
+    /** Mara is not speaking, though the microphone may still hear noise. */
+    private readonly maraQuiet: () => boolean = canSend,
   ) {}
 
+  /**
+   * Queues something for Mara to say. Nothing cuts her off: news about a
+   * person goes first once she has finished her sentence, ahead of anything
+   * else, and the latest position replaces an older one still waiting.
+   */
   async add(event: AnnounceEvent, urgency: Urgency, trackId?: string) {
     // Keep the track ID out of the spoken prompt. Older callers without an
     // ID use one shared track for approach and departure.
@@ -77,7 +98,11 @@ export class SceneAnnouncements {
         : undefined;
     const now = Date.now();
     let dispatchAt =
-      now + (urgency === "medium" ? MEDIUM_WAIT_MS : LOW_WAIT_MS);
+      track === undefined
+        ? now + LOW_WAIT_MS
+        : urgency === "high"
+          ? now
+          : now + MEDIUM_WAIT_MS;
     if (event.type === "person_moved_away") {
       // Nobody was warned about them: the turn alone is not news.
       const warnedAt = this.warned.get(track ?? null);
@@ -103,21 +128,19 @@ export class SceneAnnouncements {
         return;
       for (const previous of this.pending) {
         if (previous.track !== track) continue;
-        // A position update should not extend the wait for the warning.
-        if (previous.urgency === urgency) dispatchAt = previous.dispatchAt;
+        if (previous.urgency === urgency && previous.type === event.type)
+          dispatchAt = Math.min(dispatchAt, previous.dispatchAt);
+        if (
+          previous.urgency === "high" &&
+          event.type === "approach" &&
+          urgency !== "high"
+        )
+          return;
         this.remove(previous);
         previous.resolve();
       }
     }
 
-    if (urgency === "high") {
-      this.send(formatAnnouncement(event, urgency), true);
-      if (track !== undefined && event.type === "approach") {
-        this.warnedHigh.add(track);
-        this.warned.set(track, Date.now());
-      }
-      return;
-    }
     return new Promise<void>((resolve, reject) => {
       const item: PendingAnnouncement = {
         event,
@@ -132,27 +155,16 @@ export class SceneAnnouncements {
             ? Infinity
             : now + SAFETY_MAX_AGE_MS,
       };
-      // Only news about a person may cut Mara off once its wait is over. A
-      // check-in or a landmark waits for a pause, so it never talks over a
-      // warning or its correction.
-      if (track !== undefined) {
-        item.timer = setTimeout(
-          () => this.dispatch(item, true),
-          Math.max(0, dispatchAt - now),
-        );
-      } else if (event.type !== "handover_to_phone") {
-        item.timer = setTimeout(
-          () => this.flush(),
-          Math.max(0, dispatchAt - now),
-        );
-      }
       this.pending.add(item);
       this.flush();
+      if (this.pending.has(item) && event.type !== "handover_to_phone")
+        this.retry(item, dispatchAt - now);
     });
   }
 
   flush() {
-    if (!this.canSend()) return false;
+    const open = this.canSend();
+    if (!open && !this.maraQuiet()) return false;
     const now = Date.now();
     // A turn-away waits until its warning has been heard, and anything
     // that is not about a person waits behind it.
@@ -160,20 +172,23 @@ export class SceneAnnouncements {
       (item) => item.type === "person_moved_away",
     );
     const ready = [...this.pending].filter((item) =>
-      item.type === "person_moved_away"
-        ? now >= item.dispatchAt
-        : item.track !== undefined || !correcting,
+      !open
+        ? item.track !== undefined && now >= item.dispatchAt
+        : item.type === "person_moved_away"
+          ? now >= item.dispatchAt
+          : item.track !== undefined || !correcting,
     );
-    for (const item of ready) {
-      if (
-        (item.urgency === "medium" || item.type === "person_moved_away") &&
-        this.dispatch(item, false)
-      )
-        return true;
-    }
-    for (const item of ready) {
-      if (this.pending.has(item) && this.dispatch(item, false)) return true;
-    }
+    // The turn-away first, then the closest warning, then everything else.
+    const rank = (item: PendingAnnouncement) =>
+      item.track === undefined
+        ? 3
+        : item.type === "person_moved_away"
+          ? 0
+          : item.urgency === "high"
+            ? 1
+            : 2;
+    for (const item of ready.sort((a, b) => rank(a) - rank(b)))
+      if (this.pending.has(item) && this.dispatch(item)) return true;
     return false;
   }
 
@@ -186,24 +201,46 @@ export class SceneAnnouncements {
     this.warned.clear();
   }
 
+  /** Checks again until the item has been said or has expired. */
+  private retry(item: PendingAnnouncement, wait: number) {
+    item.timer = setTimeout(
+      () => {
+        if (!this.pending.has(item)) return;
+        if (Date.now() >= item.expiresAt) {
+          this.remove(item);
+          item.resolve();
+          return;
+        }
+        this.flush();
+        if (this.pending.has(item))
+          this.retry(item, item.track === undefined ? LOW_WAIT_MS : RETRY_MS);
+      },
+      Math.max(0, wait),
+    );
+  }
+
   private remove(item: PendingAnnouncement) {
     clearTimeout(item.timer);
     this.pending.delete(item);
   }
 
-  private dispatch(item: PendingAnnouncement, interrupt: boolean) {
+  private dispatch(item: PendingAnnouncement) {
     this.remove(item);
     if (Date.now() >= item.expiresAt) {
       item.resolve();
       return false;
     }
     try {
-      this.send(
-        formatAnnouncement(current(item.event, item.track), item.urgency),
-        interrupt,
-      );
-      if (item.type === "approach")
+      const event = current(item.event, item.track);
+      if (!event) {
+        item.resolve();
+        return false;
+      }
+      this.send(formatAnnouncement(event, item.urgency));
+      if (item.type === "approach") {
         this.warned.set(item.track ?? null, Date.now());
+        if (item.urgency === "high") this.warnedHigh.add(item.track ?? null);
+      }
       item.resolve();
       return true;
     } catch (error) {

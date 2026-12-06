@@ -57,7 +57,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("ElevenLabs browser adapter", () => {
-  it("waits while the agent speaks and dispatches urgent events immediately", async () => {
+  it("waits while the agent speaks and delivers urgent events first at the pause", async () => {
     const { provider, callbacks } = await connected();
     expect(callbacks).toMatchObject({
       connectionType: "webrtc",
@@ -67,7 +67,10 @@ describe("ElevenLabs browser adapter", () => {
     const queued = provider.announce(arrival, "low");
     expect(sdk.sendUserMessage).not.toHaveBeenCalled();
 
-    await provider.announce(urgent, "high");
+    const priority = provider.announce(urgent, "high");
+    expect(sdk.sendUserMessage).not.toHaveBeenCalled();
+    callbacks.onModeChange?.({ mode: "listening" });
+    await priority;
     expect(sdk.sendUserMessage).toHaveBeenCalledExactlyOnceWith(
       formatAnnouncement(urgent, "high"),
     );
@@ -101,7 +104,7 @@ describe("ElevenLabs browser adapter", () => {
     expect(sdk.endSession).toHaveBeenCalledOnce();
   });
 
-  it("sends a medium warning at its deadline while the SDK reports speech and VAD", async () => {
+  it("waits through the deadline for both speakers to pause", async () => {
     const { provider, callbacks } = await connected();
     callbacks.onModeChange?.({ mode: "speaking" });
     const vad = setInterval(
@@ -112,7 +115,11 @@ describe("ElevenLabs browser adapter", () => {
 
     await vi.advanceTimersByTimeAsync(2199);
     expect(sdk.sendUserMessage).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sdk.sendUserMessage).not.toHaveBeenCalled();
+    clearInterval(vad);
+    callbacks.onModeChange?.({ mode: "listening" });
+    await vi.advanceTimersByTimeAsync(550);
     await warning;
     expect(sdk.sendUserMessage).toHaveBeenCalledExactlyOnceWith(
       formatAnnouncement(urgent, "medium"),

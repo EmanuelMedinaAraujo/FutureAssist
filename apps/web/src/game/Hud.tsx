@@ -3,7 +3,7 @@ import type {
   FriendAlert,
   SessionSnapshot,
 } from "@night-companion/shared";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { voiceLevels } from "../voice/levels";
 import type { VoiceControls } from "../voice/useVoice";
@@ -277,7 +277,7 @@ function CameraCard() {
             )} m`
           : shot.showsYou || shot.camera === "all"
             ? ""
-            : " · no one detected"}
+            : " · no one else in view"}
         {shot.showsYou && " · you’re in view"}
         <kbd className="hud-phone-camera-key">C</kbd>
         <button type="button" aria-label="Close camera" onClick={clearShot}>
@@ -328,11 +328,63 @@ function IncomingCall({ onAnswer }: { onAnswer: (accept: boolean) => void }) {
 
 /** The call's words, on the phone instead of across the screen. */
 function PhoneTranscript({ voice }: { voice: VoiceControls }) {
-  const recent = voice.turns.slice(-4);
-  if (!recent.length) return null;
+  const list = useRef<HTMLOListElement>(null);
+  const following = useRef(true);
+  useEffect(() => {
+    const pageHistory = (event: KeyboardEvent) => {
+      const el = list.current;
+      if (
+        !el ||
+        !document.pointerLockElement ||
+        !["PageUp", "PageDown"].includes(event.key)
+      )
+        return;
+      event.preventDefault();
+      el.scrollTop += (event.key === "PageUp" ? -1 : 1) * el.clientHeight;
+    };
+    window.addEventListener("keydown", pageHistory);
+    return () => window.removeEventListener("keydown", pageHistory);
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new or corrected turns can change scrollHeight without resizing the viewport
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const follow = () => {
+      if (following.current) el.scrollTop = el.scrollHeight;
+    };
+    follow();
+    const observer = new ResizeObserver(follow);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [voice.turns]);
   return (
-    <ol className="hud-phone-transcript" aria-live="polite">
-      {recent.map((turn) =>
+    <ol
+      className="hud-phone-transcript"
+      aria-label="Conversation history"
+      aria-live="polite"
+      ref={list}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users can focus and scroll the transcript
+      tabIndex={0}
+      onScroll={({ currentTarget: el }) => {
+        following.current =
+          el.scrollHeight - el.scrollTop - el.clientHeight < 4;
+      }}
+      onKeyDown={(event) => {
+        if (
+          [
+            "ArrowUp",
+            "ArrowDown",
+            "PageUp",
+            "PageDown",
+            "Home",
+            "End",
+            " ",
+          ].includes(event.key)
+        )
+          event.stopPropagation();
+      }}
+    >
+      {voice.turns.map((turn) =>
         turn.role === "agent" ? (
           <li key={turn.turnId} className="hud-sub-agent">
             <b>Mara</b> {turn.text}

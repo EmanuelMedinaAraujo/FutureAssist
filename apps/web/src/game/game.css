@@ -477,15 +477,16 @@
 
 /* --------------------------------------------------------------- phone */
 .hud-phone {
+  --phone-width: clamp(236px, 19vw, 290px);
   position: absolute;
   right: 2.4vw;
   bottom: 3vh;
   z-index: 5;
-  width: clamp(236px, 19vw, 290px);
+  width: var(--phone-width);
   /* Short windows (dev tools docked below) shrink the phone to fit. */
   scale: var(--phone-fit, 1);
   transform-origin: bottom right;
-  aspect-ratio: 9 / 18.5;
+  height: calc(var(--phone-width) * 18.5 / 9);
   padding: 7px;
   border-radius: 32px;
   background: #1b2026;
@@ -676,6 +677,8 @@
 }
 .hud-phone-camera img {
   display: block;
+  max-height: clamp(66px, 7vw, 108px);
+  object-fit: contain;
   width: 100%;
   aspect-ratio: 16 / 9;
 }
@@ -765,11 +768,10 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
   gap: 0.3rem;
-  overflow: hidden;
-  /* Older lines fade out at the top instead of being cut. */
-  mask-image: linear-gradient(to bottom, transparent 0, #000 2.2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 .hud-phone-transcript li {
   flex: none;
@@ -1123,7 +1125,7 @@
     padding: 0.5rem 0.7rem;
   }
   .hud-phone {
-    width: 200px;
+    --phone-width: 200px;
   }
   .hud-bottom {
     width: 92vw;

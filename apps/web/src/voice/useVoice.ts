@@ -286,7 +286,7 @@ export function useVoice(
           turn.turnId === event.turnId ? (event.text ? [event] : []) : [turn],
         );
       }
-      return index >= 0 ? previous : [...previous.slice(-5), event];
+      return index >= 0 ? previous : [...previous, event];
     });
   }
 

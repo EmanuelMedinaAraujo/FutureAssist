@@ -7,7 +7,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCompanionSession, offerResponse } from "./companion-session.js";
 import { assessArrival } from "./guard-assessment.js";
-import type { EndClassifier } from "./semantic-phrase.js";
+import type { EndClassifier, OfferClassifier } from "./semantic-phrase.js";
 
 const frame: PerceptionFrame = {
   type: "perception.frame",
@@ -17,7 +17,7 @@ const frame: PerceptionFrame = {
   position: { x: 1.8, z: 4 },
 };
 
-function setup(classifyEnd?: EndClassifier) {
+function setup(classifyEnd?: EndClassifier, classifyOffer?: OfferClassifier) {
   vi.useFakeTimers();
   const messages: ServerMessage[] = [];
   const safety = {
@@ -34,6 +34,7 @@ function setup(classifyEnd?: EndClassifier) {
     send: (message) => messages.push(message),
     onTransition: () => undefined,
     classifyEnd,
+    classifyOffer,
   });
   const state = () => session.snapshot().state;
   const states = () =>
@@ -511,6 +512,9 @@ describe("companion session", () => {
     ["Okay", true],
     ["Why not", true],
     ["That would be great", true],
+    ["That would be wonderful", true],
+    ["Yes, that would be wonderful", true],
+    ["I'd love that", true],
     ["I'd like that", true],
     ["Mara, please stay with me", true],
     ["Yes please, stay with me", true],
@@ -524,5 +528,53 @@ describe("companion session", () => {
     ["I don't think I want company", undefined],
   ])("interprets %j as %s", (text, expected) => {
     expect(offerResponse(text)).toBe(expected);
+  });
+
+  it("reads a reply in other words by its meaning", async () => {
+    const classify = vi.fn<OfferClassifier>(async (text) =>
+      text.includes("go on") ? true : undefined,
+    );
+    const { session, state, voice, park } = setup(undefined, classify);
+    park();
+    voice("listening");
+    session.transcript("1", "Oh go on then, I'd appreciate it.");
+    expect(state()).toBe("OFFERED");
+    await vi.waitFor(() => expect(state()).toBe("COMPANION_CAR"));
+    expect(session.snapshot().ringing).toBe(true);
+    expect(classify).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["I'd prefer to walk on my own tonight.", false, "ENDED_BY_USER"],
+    ["How long is the walk?", undefined, "OFFERED"],
+  ] as const)(
+    "keeps the phone quiet for %j",
+    async (words, result, expected) => {
+      const classify = vi.fn<OfferClassifier>(async () => result);
+      const { session, state, voice, park } = setup(undefined, classify);
+      park();
+      voice("listening");
+      session.transcript("offer-reply", words);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(classify).toHaveBeenCalledOnce();
+      expect(state()).toBe(expected);
+      expect(session.snapshot().ringing).toBeFalsy();
+    },
+  );
+
+  it("ignores a meaning check that a later reply overtook", async () => {
+    let settle: (meant: boolean) => void = () => undefined;
+    const classify = vi.fn<OfferClassifier>(
+      () => new Promise((resolve) => (settle = resolve)),
+    );
+    const { session, state, voice, park } = setup(undefined, classify);
+    park();
+    voice("listening");
+    session.transcript("1", "Hmm, let me think about it.");
+    session.transcript("2", "No thanks.");
+    expect(state()).toBe("ENDED_BY_USER");
+    settle(true);
+    await Promise.resolve();
+    expect(state()).toBe("ENDED_BY_USER");
   });
 });

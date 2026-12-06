@@ -43,13 +43,7 @@ export class OpenAIRealtimeVoiceProvider implements VoiceProvider {
   private toolCalls = new Set<string>();
   private turnPrefix = "";
   private announcements = new SceneAnnouncements(
-    (text, interrupt) => {
-      if (interrupt && this.agentReply !== undefined) {
-        this.send({ type: "response.cancel" });
-        this.send({ type: "output_audio_buffer.clear" });
-      }
-      this.requestSpeech(text);
-    },
+    (text) => this.requestSpeech(text),
     () => this.canDispatch(),
   );
 

@@ -15,6 +15,7 @@ import {
 } from "../memory/summary.js";
 import {
   createGeminiEndClassifier,
+  createGeminiOfferClassifier,
   createGeminiPhraseClassifier,
 } from "../semantic-phrase.js";
 import { createVoiceMatcher } from "../transcript-matcher.js";
@@ -123,6 +124,9 @@ export function registerSafety(
     profile: store.getProfile,
     classifyEnd: config.geminiApiKey
       ? createGeminiEndClassifier(config.geminiApiKey)
+      : undefined,
+    classifyOffer: config.geminiApiKey
+      ? createGeminiOfferClassifier(config.geminiApiKey)
       : undefined,
     endPhrase: () => store.getPhrases().end,
     dynamicVariables: store.dynamicVariables,

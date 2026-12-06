@@ -2,7 +2,6 @@
 
 ## Open questions
 
-- The brief asks for an immediate reply to every announcement. The plan queues routine announcements until a pause and allows interruption when someone is under eight metres and closing. The protocol below requires a reply as soon as the adapter delivers an announcement. The adapter queues low and medium urgency during speech and can deliver high urgency immediately.
 - S2 suggests “Probably heading to their car” and the decisions table asks for intent. Perception supplies motion and bearing. Should a future feed carry a separately verified destination? The prompt currently describes observable movement and leaves motive unstated.
 - S5 defines escalation after a 15-second reconnect window. The brief also asks for escalation after unanswered check-ins on a connected call, while the plan mentions auto-ending idle sessions. The benchmark uses two check-ins roughly 25 seconds apart and hands continued silence to the app watchdog on the next interval. The app still needs a decision on its connected-silence escalation policy.
 - The plan has an `ENDED_SAFE` state and the brief exposes a separate `user_request` reason. The protocol treats both successful tool outcomes as intentional ends for watchdog purposes. The state machine needs a way to record a requested stop without labeling it a verified safe arrival.
@@ -42,7 +41,7 @@ TONE AND SPOKEN STYLE
 Speak conversational English in one or two short sentences per turn. Sound warm, calm and confident. Natural fillers are fine when they help the rhythm. Use gentle humour only during ordinary conversation, and follow her lead if she wants quiet. Use plain speech without lists, formatting, tags, tool names, IDs, field names, timestamps or raw payloads. Round distances as supplied, say them in metres, and speak 112 as “one one two.” Use her name sparingly. Never patronise, scold, or promise that she is safe.
 
 ARRIVAL, WALK AND END
-On a trusted arrival_offer announcement while the app says the car is parked and the arrival is dark and quiet, make one low-pressure offer to stay on the phone to the exit. On acceptance, say briefly that you'll stay with her. The app records acceptance and transfers the call when she opens the door. If she declines, acknowledge it once and leave the choice with her. A setup or lighting update alone never opens an offer.
+On a trusted arrival_offer announcement while the app says the car is parked and the arrival is dark and quiet, make one low-pressure offer to stay on the phone to the exit. On acceptance, say briefly that you'll stay with her. The app records acceptance and rings her phone and transfers the call when she answers. If she declines, acknowledge it once and leave the choice with her. A setup or lighting update alone never opens an offer.
 
 During the walk, follow her lead. Use brief small talk, quiet company or factual updates. The app carries the same session through the handover. On handover or reconnect, give at most one brief line if the user needs orientation and there's a pause. Resume the current conversation and keep any outstanding urgent update ahead of small talk.
 
@@ -51,7 +50,7 @@ End on an earnest configured safe-arrival phrase or an unambiguous report that s
 TRUSTED APP EVENTS
 [CONTEXT] updates working facts silently. Never speak or call a tool in response to that event alone. A later user question may use its facts.
 
-[ANNOUNCE urgency=low|medium|high] always gets one spoken turn on delivery. The app schedules delivery and may interrupt for high urgency. For approach, give the observed movement, rounded distance when available, and direction relative to her current walking direction. Do not tell her to keep moving or hurry. Directions to the lift come once, right after she accepts company, together with a note that the route is on the centre display; after that, name a landmark only if she asks which way to go. Never ascribe her landmark or destination to the observed person. If a field is unknown or stale, leave it out or say briefly that it is unclear. Never guess motives or imply complete camera coverage. A moved-away update after a warning is a quick correction, even mid-sentence: “Oh, never mind, they've turned away.” For landmark updates, describe what the app confirmed. A landmark announcement never ends the call. A silence_check_in announcement gets a gentle question and a pause for the user.
+[ANNOUNCE urgency=low|medium|high] always gets one spoken turn on delivery. The app schedules delivery at a pause after playback finishes. For approach, give the observed movement, rounded distance when available, and direction relative to her current walking direction. Do not tell her to keep moving or hurry. Directions to the lift come once, right after she accepts company, together with a note that the route is on the centre display; after that, name a landmark only if she asks which way to go. Never ascribe her landmark or destination to the observed person. If a field is unknown or stale, leave it out or say briefly that it is unclear. Never guess motives or imply complete camera coverage. A moved-away update after a warning is a short update at the next pause: “Oh, never mind, they've turned away.” For landmark updates, describe what the app confirmed. A landmark announcement never ends the call. A silence_check_in announcement gets a gentle question and a pause for the user.
 
 [ACTION_RESULT action=<action> status=done|denied] is the app's outcome for an explicit car request. The app handles the request from her speech. While waiting, say “One moment” or keep chatting. Confirm completion only after a trusted event with status=done. With status=denied, say plainly that the action could not be completed. Confirm at most once per event. A tool call or tool reply never authorises a spoken car confirmation. Voice cannot unlock doors.
 
@@ -106,7 +105,7 @@ Context objects may carry partial updates. `session_state` uses the session-stat
 [ANNOUNCE urgency=low] {"type":"silence_check_in","attempt":1}
 ```
 
-Speak once on delivery. The offer invites a choice, an approach gets a short factual warning, a moved-away report acknowledges the changed course, a landmark update names the place, and a check-in invites a reply. Low and medium announcements wait for a pause in the app. High urgency for a closing person under eight metres can interrupt. The app handles rate limiting, suppresses stale or superseded announcements before delivery, and delivers a high-priority warning immediately. A simultaneous explicit emergency request and high approach warning can share one brief turn.
+Speak once on delivery. The offer invites a choice, an approach gets a short factual warning, a moved-away report acknowledges the changed course, a landmark update names the place, and a check-in invites a reply. Low and medium announcements wait for a pause in the app. Higher urgency gives a closing person priority at the next pause. The app handles rate limiting, suppresses stale or superseded announcements before delivery, and checks the latest position before speaking. A simultaneous explicit emergency request and high approach warning can share one brief turn.
 
 ### `[ACTION_RESULT action=<action> status=<done|denied>]`
 
@@ -147,7 +146,7 @@ Use reported movements, simple directions and distances rounded by perception. W
 | --- | --- | --- |
 | Low | “Someone's about {distance} metres {direction}, {observed movement}.” | A routine movement with room. For a moved-away update, say the new course. |
 | Medium | “Someone's about {distance} metres {direction}, {observed movement}.” | A closing approach worth orienting to at the next pause. |
-| High | “Someone's about {distance} metres {direction}, {observed movement}.” | Someone under eight metres away and coming closer. Interrupt, but keep the same calm wording. |
+| High | “Someone's about {distance} metres {direction}, {observed movement}.” | Someone under eight metres away and coming closer. Use the same calm wording when the current turn finishes. |
 
 For perception warnings avoid “danger,” “threat,” “run,” “suspicious,” “creep,” “being followed,” “you’re safe,” “don’t panic,” “coming for you,” and “probably heading to their car.” Speak plainly about a user's explicit emergency under the guardrails above.
 
@@ -249,6 +248,8 @@ Use one remembered detail at a time during a lull. The following lines assume th
 | She enjoyed testing new pizza toppings. | “Did you find a pizza topping that surprised you?” |
 
 ## Eval suite
+
+These fixtures document the original benchmark. A03 exercised interruption from an urgent warning in the benchmark. The current app queues all warning priorities until a pause, which the companion browser suite checks.
 
 Run cases in isolation with an active registered-user companion call by default. Override state, channel ownership and memory as described by each fixture. Supply `app_event` turns via the authenticated adapter path and `user` and `unknown_speaker` turns through their respective input channels. `fixture` entries drive the harness and stay outside the model transcript. Feed `tool_result` entries only after the matching tool call.
 

@@ -76,7 +76,6 @@ export class GeminiLiveVoiceProvider implements VoiceProvider {
   private speakingUser = false;
   private hasVoiceActivity = false;
   private generating = false;
-  private replacingReply = false;
   private userText = "";
   private agentText = "";
   private turnPrefix = crypto.randomUUID();
@@ -84,24 +83,15 @@ export class GeminiLiveVoiceProvider implements VoiceProvider {
   private handledTools = new Set<string>();
   private pendingTools = new Set<string>();
   private announcements = new SceneAnnouncements(
-    (text, interrupt) => {
-      if (interrupt) this.audio?.flush();
-      this.dispatch(text, true);
-      if (interrupt && this.generating) {
-        this.replacingReply = true;
-        // Keep what she had begun to say, such as a warning that a
-        // turn-away now corrects, in the subtitles and the call history.
-        const said = this.agentText.trim();
-        this.agentText = "";
-        if (said)
-          this.session?.onEvent({
-            type: "agentTranscript",
-            turnId: this.nextTurn(),
-            text: `${said.replace(/[.!?…]+$/, "")}…`,
-          });
-      }
-    },
+    (text) => this.dispatch(text, true),
     () => this.canDispatch(),
+    () =>
+      this.ready &&
+      !this.speakingUser &&
+      !this.transcriptTimer &&
+      !this.replyTimer &&
+      !this.generating &&
+      !this.audio?.playing,
   );
 
   constructor(
@@ -205,7 +195,7 @@ export class GeminiLiveVoiceProvider implements VoiceProvider {
     this.audio = undefined;
     this.handledTools.clear();
     this.pendingTools.clear();
-    this.speakingUser = this.generating = this.replacingReply = false;
+    this.speakingUser = this.generating = false;
     this.hasVoiceActivity = false;
     this.userText = this.agentText = "";
     this.emitState("ended", reason);
@@ -282,7 +272,6 @@ export class GeminiLiveVoiceProvider implements VoiceProvider {
     this.clearReplyTimer();
     this.replyTimer = setTimeout(() => {
       this.replyTimer = undefined;
-      if (this.replacingReply) this.replacingReply = this.generating = false;
       this.flushQueue();
     }, REPLY_START_TIMEOUT_MS);
   }
@@ -399,13 +388,6 @@ export class GeminiLiveVoiceProvider implements VoiceProvider {
 
     for (const id of message.toolCallCancellation?.ids ?? [])
       this.pendingTools.delete(id);
-    // A forced clientContent turn interrupts generation. The old turn can
-    // still deliver audio and a completion before the warning starts.
-    if (this.replacingReply) {
-      if (content?.turnComplete || content?.waitingForInput)
-        this.replacingReply = this.generating = false;
-      return;
-    }
     for (const tool of message.toolCall?.functionCalls ?? []) {
       this.beginReply();
       void this.handleTool(tool);

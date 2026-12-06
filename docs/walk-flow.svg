@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="392" viewBox="0 0 940 392" role="img" aria-labelledby="title desc">
+  <title id="title">From parking to arrival</title>
+  <desc id="desc">Mara offers a call. Lena can decline or answer her ringing phone. During the walk, cameras provide updates, and friends can be reached when needed.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#ffb547"/></marker>
+    <style>text {font-family:Arial,sans-serif; text-anchor:middle; fill:#edf3f7} .heading {font-weight:bold;font-size:19px} .body {font-size:15px} .label {fill:#ffce85;font-size:14px}</style>
+  </defs>
+  <rect width="940" height="392" rx="14" fill="#0b1219"/>
+  <path d="M267 60H340" fill="none" stroke="#ffb547" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M595 60H668" fill="none" stroke="#ffb547" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M140 98V158" fill="none" stroke="#ffb547" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M797 98V158" fill="none" stroke="#ffb547" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M707 98V131H470V158" fill="none" stroke="#ffb547" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M470 237V296" fill="none" stroke="#ffb547" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect x="16" y="23" width="250" height="74" rx="9" fill="#18242f" stroke="#586b7c"/>
+  <text class="heading" x="141.0" y="52">Park in the dark</text>
+  <text class="body" x="141.0" y="77">Mara offers to call</text>
+  <rect x="344" y="23" width="250" height="74" rx="9" fill="#18242f" stroke="#586b7c"/>
+  <text class="heading" x="469.0" y="52">Phone rings</text>
+  <text class="body" x="469.0" y="77">Answer to begin the walk</text>
+  <rect x="672" y="23" width="250" height="74" rx="9" fill="#18242f" stroke="#586b7c"/>
+  <text class="heading" x="797.0" y="52">Walk to the lift</text>
+  <text class="body" x="797.0" y="77">Camera updates at a pause</text>
+  <rect x="16" y="162" width="250" height="74" rx="9" fill="#18242f" stroke="#586b7c"/>
+  <text class="heading" x="141.0" y="191">Offer declined</text>
+  <text class="body" x="141.0" y="216">Continue independently</text>
+  <rect x="344" y="162" width="250" height="74" rx="9" fill="#18242f" stroke="#586b7c"/>
+  <text class="heading" x="469.0" y="191">Anna’s phone rings</text>
+  <text class="body" x="469.0" y="216">A reply confirms contact</text>
+  <rect x="672" y="162" width="250" height="74" rx="9" fill="#18242f" stroke="#586b7c"/>
+  <text class="heading" x="797.0" y="191">Tell Mara you arrived</text>
+  <text class="body" x="797.0" y="216">Goodnight and end of call</text>
+  <rect x="344" y="300" width="250" height="74" rx="9" fill="#18242f" stroke="#586b7c"/>
+  <text class="heading" x="469.0" y="329">Mom’s phone rings</text>
+  <text class="body" x="469.0" y="354">Next enabled contact</text>
+  <text class="label" x="305" y="49">Accept</text>
+  <text class="label" x="631" y="49">Answer</text>
+  <text class="label" x="177" y="134">Decline</text>
+  <text class="label" x="562" y="123">Alert phrase or lost call¹</text>
+  <text class="label" x="531" y="273">No answer</text>
+</svg>
