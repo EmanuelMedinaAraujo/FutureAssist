@@ -13,7 +13,10 @@ import {
   createGeminiSummarizer,
   createSessionMemories,
 } from "../memory/summary.js";
-import { createGeminiPhraseClassifier } from "../semantic-phrase.js";
+import {
+  createGeminiEndClassifier,
+  createGeminiPhraseClassifier,
+} from "../semantic-phrase.js";
 import { createVoiceMatcher } from "../transcript-matcher.js";
 import { createGeminiBriefing } from "./briefing.js";
 import { createSafetyService } from "./index.js";
@@ -118,6 +121,9 @@ export function registerSafety(
   return {
     hooks,
     profile: store.getProfile,
+    classifyEnd: config.geminiApiKey
+      ? createGeminiEndClassifier(config.geminiApiKey)
+      : undefined,
     endPhrase: () => store.getPhrases().end,
     dynamicVariables: store.dynamicVariables,
     hasContact: (firstName: string) =>

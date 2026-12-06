@@ -6,6 +6,8 @@
 
 Gemini `gemini-3.8-flash-tts` synthesized `stay-with-me.wav` (“Yes please, stay with me.”) and `at-the-elevator.wav` (“I'm at the elevator, thanks.”) in Kore's voice. Both files are mono PCM16 at the synthesis sample rate. The harness substitutes a quiet Web Audio `MediaStream` for `getUserMedia()`, then plays the decoded WAVs into that stream once per turn. The same browser voice provider captures, resamples, and streams both clips to one Gemini Live session. This lets the test wait for each spoken prompt and confirms the real microphone-transcript, tool, and handover paths.
 
+`show-camera.wav` (“Mara, show me the cameras. Who's out there?”) and `made-it-good-night.wav` (“Thanks Mara, I made it to the lift. Have a good night!”) come from the same model and voice, resampled to mono 16 kHz PCM16, with one second of silence before the line and 18 seconds after it. The first checks that Mara calls `show_camera`, that the marked still reaches Gemini Live as a JPEG and appears on the phone, and that she describes it. The second is an arrival in words other than the saved end phrase; the test expects the server's meaning check to accept it and the call to end safely.
+
 From a worktree, use the existing env file for Gemini credentials. Add `--screenshots` to capture Guard Mode, the active phone call, and the ended state in `docs/screenshots/`.
 
 ```sh

@@ -157,6 +157,76 @@
   text-shadow: 0 1px 6px #000;
 }
 
+/* ------------------------------------------------------- park assist */
+.park-assist {
+  position: absolute;
+  top: calc(8vh + 1.6rem);
+  left: 4vw;
+  z-index: 3;
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+  width: min(300px, 40vw);
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line);
+  border-left: 5px solid #4aa3ff;
+  border-radius: var(--radius-s);
+  background: rgba(14, 22, 30, 0.9);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  animation: fade-in 0.6s ease both;
+}
+.park-assist[data-done="true"] {
+  border-left-color: #6fd08c;
+}
+.park-assist > div {
+  flex: 1;
+  min-width: 0;
+}
+.park-assist-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 0.5rem;
+  background: #1d5fae;
+  color: #fff;
+  font-size: 1.5rem;
+  font-weight: 900;
+}
+.park-assist[data-done="true"] .park-assist-icon {
+  background: #2f8a4d;
+}
+.park-assist-title {
+  margin: 0;
+  color: #9fb0ba;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.park-assist-step {
+  margin: 0.15rem 0 0.45rem;
+  font-size: 1rem;
+  font-weight: 750;
+}
+.park-assist-bar {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(238, 243, 245, 0.14);
+  overflow: hidden;
+}
+.park-assist-bar > span {
+  display: block;
+  height: 100%;
+  background: #4aa3ff;
+  transition: width 0.2s linear;
+}
+.park-assist[data-done="true"] .park-assist-bar > span {
+  background: #6fd08c;
+}
+
 /* --------------------------------------------------------- objective */
 .hud-top {
   position: absolute;
@@ -394,7 +464,7 @@
   right: 2.4vw;
   bottom: 3vh;
   z-index: 5;
-  width: clamp(210px, 16.5vw, 244px);
+  width: clamp(236px, 19vw, 290px);
   aspect-ratio: 9 / 18.5;
   padding: 7px;
   border-radius: 32px;
@@ -409,11 +479,11 @@
   height: 100%;
   border-radius: 26px;
   overflow: hidden;
-  padding: 2.4rem 0.85rem 0.85rem;
+  padding: 2.2rem 0.8rem 0.8rem;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
+  align-items: stretch;
+  text-align: left;
   background:
     radial-gradient(
       120% 60% at 50% 0%,
@@ -442,12 +512,17 @@
   font-variant-numeric: tabular-nums;
 }
 /* Mara is a lamp, not a letter. */
+.hud-phone-call {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.6rem;
+  align-items: center;
+}
 .hud-phone-avatar {
   display: grid;
   place-items: center;
-  width: 62px;
-  height: 62px;
-  margin-top: 0.3rem;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
   background: radial-gradient(
     circle at 50% 40%,
@@ -456,54 +531,149 @@
     #b56a10 100%
   );
   color: rgba(26, 18, 6, 0.75);
-  font-size: 1.6rem;
+  font-size: 1.1rem;
   font-weight: 900;
-  box-shadow: 0 0 28px rgba(255, 181, 71, 0.45);
+  box-shadow: 0 0 22px rgba(255, 181, 71, 0.45);
 }
 .hud-phone-avatar[data-speaking="true"] {
   animation: ring 1.2s ease-out infinite;
 }
 .hud-phone h2 {
-  margin: 0.6rem 0 0;
-  font-size: 1.3rem;
+  margin: 0;
+  font-size: 1.1rem;
   font-weight: 800;
 }
 .hud-phone-status {
-  margin: 0.1rem 0 0;
+  margin: 0;
   color: var(--go);
   font-size: 0.8rem;
   font-weight: 700;
 }
 .hud-phone-clock {
-  margin: 0.1rem 0 0;
+  margin: 0;
+  align-self: start;
   color: var(--concrete);
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
 }
-.hud-phone-wave {
+.hud-ribbon[data-compact="true"] {
+  width: 100%;
+  height: 34px;
+  margin: 0.4rem 0 0;
+}
+.hud-phone-camera {
+  flex: none;
+  margin: 0.45rem 0 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #000;
+  animation: fade-in 0.3s ease both;
+}
+.hud-phone-camera[data-reason="warning"] {
+  border-color: rgba(255, 90, 79, 0.7);
+}
+.hud-phone-camera img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+.hud-phone-camera-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.hud-camera-enlarged {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 4vh 4vw;
+  border: 0;
+  background: rgba(4, 6, 8, 0.72);
+  cursor: zoom-out;
+  animation: fade-in 0.2s ease both;
+}
+.hud-camera-enlarged img {
+  width: min(92vw, 160vh, 1100px);
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+}
+.hud-phone-camera figcaption {
   display: flex;
-  gap: 4px;
+  gap: 0.3rem;
   align-items: center;
-  height: 30px;
-  margin: 0.5rem 0;
+  padding: 0.28rem 0.25rem 0.28rem 0.5rem;
+  color: var(--concrete);
+  font-size: 0.66rem;
 }
-.hud-phone-wave span {
-  width: 4px;
-  height: 6px;
-  border-radius: 2px;
-  background: var(--sodium);
-  opacity: 0.5;
+.hud-phone-camera figcaption span {
+  color: #eef3f5;
+  font-weight: 800;
+  text-transform: capitalize;
 }
-.hud-phone-wave[data-state="speaking"] span {
-  animation: wave 0.7s ease-in-out infinite;
-  opacity: 1;
+.hud-phone-camera-key {
+  margin-left: auto;
+  font-size: 0.6rem;
 }
-.hud-phone-wave[data-state="listening"] span {
-  background: #c3ccd1;
+.hud-phone-camera figcaption button {
+  padding: 0 0.35rem;
+  border: 0;
+  background: none;
+  color: var(--concrete);
+  font: inherit;
+  cursor: pointer;
+}
+.hud-phone-transcript {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  overflow: hidden;
+  /* Older lines fade out at the top instead of being cut. */
+  mask-image: linear-gradient(to bottom, transparent 0, #000 2.2rem);
+}
+.hud-phone-transcript li {
+  flex: none;
+  padding: 0.32rem 0.5rem 0.36rem;
+  border-radius: 10px;
+  background: rgba(238, 243, 245, 0.07);
+  font-size: 0.74rem;
+  line-height: 1.32;
+}
+.hud-phone-transcript .hud-sub-agent {
+  margin-right: 0.8rem;
+  background: rgba(255, 181, 71, 0.13);
+}
+.hud-phone-transcript .hud-sub-user {
+  margin-left: 0.8rem;
+}
+.hud-phone-transcript b {
+  display: block;
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.hud-phone-transcript .hud-sub-agent b {
+  color: var(--sodium);
+}
+.hud-phone-transcript .hud-sub-user b {
+  color: #c3ccd1;
 }
 .hud-phone-codes {
   width: 100%;
-  margin-top: auto;
+  margin-top: 0.5rem;
   padding: 0.6rem 0.65rem 0.5rem;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -815,22 +985,18 @@
       0 0 0 18px rgba(255, 181, 71, 0);
   }
 }
-@keyframes wave {
-  0%,
-  100% {
-    height: 6px;
-  }
-  50% {
-    height: 26px;
-  }
-}
 
 @media (max-width: 760px) {
   .hud-help {
     display: none;
   }
+  .park-assist {
+    top: 3vh;
+    width: 58vw;
+    padding: 0.5rem 0.7rem;
+  }
   .hud-phone {
-    width: 160px;
+    width: 200px;
   }
   .hud-bottom {
     width: 92vw;

@@ -120,9 +120,13 @@ function observeSocket(socket, origin) {
           if (part.text) record("app event delivered to Mara", part.text);
         }
       }
+      if (message?.realtimeInput?.video?.mimeType === "image/jpeg")
+        record("image sent to Mara", message.realtimeInput.video.data.length);
     });
     socket.on("framereceived", ({ payload }) => {
       const message = decode(payload);
+      for (const call of message?.toolCall?.functionCalls ?? [])
+        record("tool call", call.name);
       for (const part of message?.serverContent?.modelTurn?.parts ?? []) {
         const audio = part.inlineData;
         if (
@@ -160,13 +164,20 @@ async function callSpeech(label, announcement, words) {
   const speech = await until(`${label} audio`, () =>
     event("inbound audio", undefined, announcement.at),
   );
-  const transcript = await until(`${label} transcript`, () =>
-    appSent(
-      "voice.transcript",
-      (m) => m.role === "agent" && words.test(m.text),
-      announcement.at,
-    ),
-  );
+  // A more urgent alert may cut in mid-sentence; Mara then carries on, so
+  // the warning can arrive in pieces. Judge what she has said so far.
+  const transcript = await until(`${label} transcript`, () => {
+    const said = records.filter(
+      (entry) =>
+        entry.kind === "app sent" &&
+        entry.at >= announcement.at &&
+        entry.data.type === "voice.transcript" &&
+        entry.data.role === "agent",
+    );
+    return words.test(said.map((entry) => entry.data.text).join(" "))
+      ? said.at(-1)
+      : undefined;
+  });
   await until(`${label} playback to finish`, () =>
     appSent("voice.state", (m) => m.state === "listening", transcript.at),
   );
@@ -276,7 +287,7 @@ async function run() {
     };
   });
   const clips = {
-    companion: ["at-the-elevator"],
+    companion: ["show-camera", "made-it-good-night"],
     escalation: ["tea-alert"],
     drop: [],
     phrases: ["cookies"],
@@ -368,7 +379,7 @@ async function run() {
     .waitFor();
   measure("Door open → phone display active", door.at);
   const sessionEvent = await until("Mara receiving the handover", () =>
-    delivered('"type":"handover_to_phone"', handover.at),
+    delivered("[SESSION handover_to_phone]", handover.at),
   );
   measure("Door open → handover event delivered", door.at, sessionEvent.at);
 
@@ -383,7 +394,16 @@ async function run() {
   if (mode === "escalation") return verifyEscalation(page, handover);
   if (mode === "phrases") return verifyPhrases(page, yesAt);
 
-  await callSpeech("Handover", sessionEvent, /walk|lift|elevator/i);
+  // The call just continues on the phone; Mara does not announce it.
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  assert.equal(
+    appSent(
+      "voice.transcript",
+      (m) => m.role === "agent" && /\b(?:phone|company)\b/i.test(m.text),
+      sessionEvent.at,
+    ),
+    undefined,
+  );
   assert.equal(event("voice socket closed", undefined, door.at), undefined);
 
   await page.evaluate(() => window.__nightCompanion.game.teleport(0, 0, 0));
@@ -411,7 +431,41 @@ async function run() {
     approach.at,
     event("inbound audio", undefined, warning.at).at,
   );
+  // The warning puts that camera's still, with the person marked, on the phone.
+  await phone.getByRole("figure", { name: / camera$/ }).waitFor();
   await capture(page, "companion-phone");
+
+  // Asked to show the cameras, Mara puts the still of the camera that sees
+  // the nearest person on the phone and looks at it herself.
+  const cameraAt = performance.now();
+  await page.evaluate(() => globalThis.playMicFixture("show-camera"));
+  const asked = await until("Mara asking for a camera still", () =>
+    event("tool call", (name) => name === "show_camera", cameraAt),
+  );
+  const image = await until("the still reaching Mara", () =>
+    event("image sent to Mara", undefined, asked.at),
+  );
+  assert.ok(image.data > 3_000, "The camera still is too small");
+  await phone.getByRole("figure", { name: / camera$/ }).waitFor();
+  const described = await until("Mara describing the still", () =>
+    appSent("voice.transcript", (m) => m.role === "agent", image.at),
+  );
+  await until("the description to finish", () =>
+    appSent("voice.state", (m) => m.state === "listening", described.at),
+  );
+  console.log("Camera description:", described.data.text);
+  measure("Camera question → still sent to Mara", cameraAt, image.at);
+  await capture(page, "camera-still");
+  // C opens the still full size; Esc closes it without opening the menu.
+  await page.keyboard.press("c");
+  const enlarged = page.getByRole("button", {
+    name: "Close enlarged camera still",
+  });
+  await enlarged.waitFor();
+  await capture(page, "camera-enlarged");
+  await page.keyboard.press("Escape");
+  await enlarged.waitFor({ state: "detached" });
+  assert.equal(await page.getByRole("button", { name: "Resume" }).count(), 0);
 
   const liftAt = performance.now();
   await page.evaluate(() => window.__nightCompanion.game.teleport(0, -16.6, 0));
@@ -436,7 +490,8 @@ async function run() {
   assert.equal(state("ENDED_BY_USER"), undefined);
 
   const elevatorAt = performance.now();
-  await page.evaluate(() => globalThis.playMicFixture("at-the-elevator"));
+  // Said in her own words, not the saved arrival phrase.
+  await page.evaluate(() => globalThis.playMicFixture("made-it-good-night"));
   await until("the final spoken safe-arrival phrase", () =>
     appSent(
       "voice.transcript",
@@ -444,7 +499,7 @@ async function run() {
         m.role === "user" &&
         m.final &&
         m.source === "microphone" &&
-        /at the elevator/i.test(m.text),
+        /made it|good night/i.test(m.text),
       elevatorAt,
     ),
   );

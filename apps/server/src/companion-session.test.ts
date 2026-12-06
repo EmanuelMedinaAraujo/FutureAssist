@@ -7,6 +7,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCompanionSession, offerResponse } from "./companion-session.js";
 import { assessArrival } from "./guard-assessment.js";
+import type { EndClassifier } from "./semantic-phrase.js";
 
 const frame: PerceptionFrame = {
   type: "perception.frame",
@@ -16,7 +17,7 @@ const frame: PerceptionFrame = {
   position: { x: 1.8, z: 4 },
 };
 
-function setup() {
+function setup(classifyEnd?: EndClassifier) {
   vi.useFakeTimers();
   const messages: ServerMessage[] = [];
   const safety = {
@@ -32,6 +33,7 @@ function setup() {
     safety,
     send: (message) => messages.push(message),
     onTransition: () => undefined,
+    classifyEnd,
   });
   const state = () => session.snapshot().state;
   const states = () =>
@@ -320,6 +322,35 @@ describe("companion session", () => {
     expect(await early).toBe(true);
     expect(state()).toBe("ENDED_SAFE");
     expect(safety.sessionEnded).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends when a meaning check confirms an arrival said in other words", async () => {
+    const classify = vi.fn<EndClassifier>(async (text) => /made it/.test(text));
+    const { accept, openDoor, session, state } = setup(classify);
+    accept();
+    openDoor();
+    session.transcript("2", "Thanks Mara, I made it, the lift is here. Night!");
+    const tool = session.endFromTool("safe_arrival");
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(await tool).toBe(true);
+    expect(classify).toHaveBeenCalledWith(
+      "Thanks Mara, I made it, the lift is here. Night!",
+      "safe_arrival",
+      expect.any(AbortSignal),
+    );
+    expect(state()).toBe("ENDED_SAFE");
+  });
+
+  it("keeps the call when the meaning check disagrees", async () => {
+    const classify = vi.fn<EndClassifier>(async () => false);
+    const { accept, openDoor, session, state } = setup(classify);
+    accept();
+    openDoor();
+    session.transcript("2", "Almost at the lift, a few more steps.");
+    const tool = session.endFromTool("safe_arrival");
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(await tool).toBe(false);
+    expect(state()).toBe("COMPANION_PHONE");
   });
 
   it.each(["Hang up.", "Bye, you can hang up.", "Goodbye, Mara."])(

@@ -236,6 +236,16 @@ export class GeminiLiveVoiceProvider implements VoiceProvider {
     return this.announcements.add(event, urgency, trackId);
   }
 
+  showImage(dataUrl: string) {
+    const data = /^data:image\/jpeg;base64,(.+)$/.exec(dataUrl)?.[1];
+    if (!this.ready || !data) return;
+    try {
+      this.send({ realtimeInput: { video: { mimeType: "image/jpeg", data } } });
+    } catch {
+      this.connectionLost("transport_error");
+    }
+  }
+
   deliverSafetyNotice(text: string) {
     return this.enqueueReply(text);
   }

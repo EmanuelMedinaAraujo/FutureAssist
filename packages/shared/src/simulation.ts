@@ -67,6 +67,7 @@ export const simulationInput = z.discriminatedUnion("type", [
     type: z.literal("perception.frame"),
     detections: z.array(detection).max(128),
     landmarkDistance: z.number().min(0).max(150),
+    landmarkDirection: z.enum(directions).optional(),
     cameraLuminance: z.number().min(0).max(1).optional(),
     position: z
       .object({

@@ -15,6 +15,7 @@ import {
 } from "@night-companion/shared";
 import profile from "./demo-profile.json" with { type: "json" };
 import { assessArrival } from "./guard-assessment.js";
+import { CLASSIFY_TIMEOUT_MS, type EndClassifier } from "./semantic-phrase.js";
 import { normalizeTranscript } from "./transcript-matcher.js";
 
 const SILENCE_INTERVAL_MS = 25_000;
@@ -80,6 +81,8 @@ type Options = {
   onOfferResponse?: (accept: boolean | undefined, text?: string) => void;
   userName?: () => string;
   endPhrase?: () => string;
+  /** Recognises an ending said in other words, when the patterns miss it. */
+  classifyEnd?: EndClassifier;
 };
 
 export function createCompanionSession({
@@ -90,6 +93,7 @@ export function createCompanionSession({
   onOfferResponse,
   userName = () => profile.user_name,
   endPhrase = () => profile.end_phrase_hint,
+  classifyEnd,
 }: Options) {
   const fresh = (): SessionSnapshot => ({
     sessionId: randomUUID(),
@@ -362,16 +366,30 @@ export function createCompanionSession({
         confirmsEnd(lastUser.text, reason, endPhrase());
       const finishEnd = () => closing?.reason === reason || end(reason);
       if (authorized()) return Promise.resolve(finishEnd());
+      // The patterns missed it: ask whether her words mean the same.
+      async function inOtherWords() {
+        const said = lastUser;
+        if (
+          !classifyEnd ||
+          !said ||
+          Date.now() - said.at > END_TRANSCRIPT_MAX_AGE_MS
+        )
+          return false;
+        const meant = await classifyEnd(
+          said.text,
+          reason,
+          AbortSignal.timeout(CLASSIFY_TIMEOUT_MS + 500),
+        ).catch(() => false);
+        return meant && session.sessionId === sessionId && finishEnd();
+      }
       // A provider can invoke a tool before it commits the same speech turn.
       return new Promise<boolean>((resolve) => {
         function finish() {
           clearTimeout(timer);
           waitingForEndTranscript.delete(finish);
-          resolve(
-            session.sessionId === sessionId &&
-              Boolean(authorized()) &&
-              finishEnd(),
-          );
+          if (session.sessionId !== sessionId) return resolve(false);
+          if (authorized()) return resolve(finishEnd());
+          void inOtherWords().then(resolve);
         }
         const timer = setTimeout(finish, END_TRANSCRIPT_WAIT_MS);
         waitingForEndTranscript.add(finish);

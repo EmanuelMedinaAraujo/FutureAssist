@@ -107,6 +107,7 @@ describe("injected events", () => {
     expect(tools.map(({ name }) => name)).toEqual([
       "vehicle_action",
       "end_companion_call",
+      "show_camera",
       "get_surroundings",
       "contact_friend",
     ]);

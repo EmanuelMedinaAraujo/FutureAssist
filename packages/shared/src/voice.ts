@@ -21,12 +21,13 @@ export type Direction =
   | "ahead";
 
 export interface SceneContext {
-  navigation?: "staffed_petrol_station";
   session_state?: SessionState | null;
   lighting?: string | null;
   person_count?: number | null;
   landmark?: string | null;
   landmark_distance_m?: number | null;
+  /** Where the landmark is relative to how she sits in the car or walks. */
+  landmark_direction?: Direction | null;
 }
 
 export type AnnounceEvent =
@@ -168,6 +169,8 @@ export interface VoiceProvider {
     trackId?: string,
   ): Promise<void>;
   deliverSafetyNotice(text: string): Promise<void>;
+  /** Lets the model see an image, e.g. a car camera still (JPEG data URL). */
+  showImage?(dataUrl: string): void;
   confirmVehicleAction(
     action: VehicleAction,
     status: ActionStatus,

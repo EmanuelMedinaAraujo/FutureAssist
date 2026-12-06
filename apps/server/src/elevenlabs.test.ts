@@ -21,6 +21,7 @@ function workspaceMock(existing = false) {
   const names = [
     "nc_vehicle_action",
     "end_companion_call",
+    "show_camera",
     "get_surroundings",
     "contact_friend",
   ];
@@ -91,11 +92,12 @@ describe("ElevenLabs provisioning", () => {
     expect(
       calls()
         .filter(({ method }) => method === "POST")
-        .slice(0, 4)
+        .slice(0, 5)
         .map(({ body }) => body.tool_config.name),
     ).toEqual([
       "nc_vehicle_action",
       "end_companion_call",
+      "show_camera",
       "get_surroundings",
       "contact_friend",
     ]);
@@ -141,6 +143,7 @@ describe("ElevenLabs provisioning", () => {
     expect(updates.map(({ path }) => path)).toEqual([
       "/v1/convai/tools/managed-nc_vehicle_action",
       "/v1/convai/tools/managed-end_companion_call",
+      "/v1/convai/tools/managed-show_camera",
       "/v1/convai/tools/managed-get_surroundings",
       "/v1/convai/tools/managed-contact_friend",
       "/v1/convai/agents/demo-agent",

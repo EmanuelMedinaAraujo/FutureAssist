@@ -17,11 +17,19 @@ import { useConnection } from "../useConnection";
 import { DemoEvents } from "../voice/DemoEvents";
 import { useVoice } from "../voice/useVoice";
 import { GameAudio } from "./audio";
+import {
+  cameraFor,
+  enlargeShot,
+  isCameraName,
+  likelyCamera,
+  takeShot,
+} from "./cameraShots";
 import { FriendCall, useFriendCall } from "./FriendCall";
 import { Game } from "./game";
 import {
   KeyPrompt,
   Notifications,
+  ParkAssist,
   Phone,
   Radar,
   Subtitles,
@@ -50,7 +58,7 @@ const MOVE_KEYS = new Set([
 
 declare global {
   interface Window {
-    __nightCompanion?: { game: Game };
+    __nightCompanion?: { game: Game; takeShot: typeof takeShot };
   }
 }
 
@@ -66,8 +74,15 @@ export function GameApp({
 }) {
   const connection = useConnection();
   const [game] = useState(() => new Game(connection.send));
-  const voice = useVoice(connection, () =>
-    connection.connected ? game.surroundings() : { status: "unavailable" },
+  const voice = useVoice(
+    connection,
+    () =>
+      connection.connected ? game.surroundings() : { status: "unavailable" },
+    (requested) =>
+      takeShot(
+        isCameraName(requested) ? requested : likelyCamera(game),
+        "asked",
+      ),
   );
   const alerts = useFriendPhones(connection);
   // A friend's phone ringing splits the screen: the player answers as them.
@@ -100,7 +115,7 @@ export function GameApp({
       .catch(() => undefined)
       .finally(() => setFontsReady(true));
   }, []);
-  window.__nightCompanion = { game };
+  window.__nightCompanion = { game, takeShot };
 
   // Mission start and server events.
   const { subscribe, disconnect } = connection;
@@ -118,6 +133,16 @@ export function GameApp({
         if (message.type === "session.state") {
           game.sessionState = message.state;
           setSession(message);
+        }
+        // A warning puts the camera still of that person on the phone.
+        if (
+          message.type === "scene.announce" &&
+          message.event.type === "approach" &&
+          message.trackId &&
+          isCompanionActive(game.sessionState)
+        ) {
+          const camera = cameraFor(game, message.trackId);
+          if (camera) void takeShot(camera, "warning");
         }
         if (message.type === "session.drop") {
           disconnect();
@@ -222,6 +247,7 @@ export function GameApp({
       )
         return;
       const key = event.key.toLowerCase();
+      if (key === "escape" && enlargeShot(false)) return;
       if (key === "escape") {
         setOverlay((o) =>
           o === "none" ? "pause" : o === "settings" ? "pause" : "none",
@@ -229,6 +255,14 @@ export function GameApp({
         return;
       }
       if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (key === "c" && !event.repeat) {
+        enlargeShot();
+        return;
+      }
+      if (key === "t" && !event.repeat) {
+        setOverlay((o) => (o === "dev" ? "none" : "dev"));
+        return;
+      }
       if (
         key === "h" &&
         !event.repeat &&
@@ -452,6 +486,7 @@ export function GameApp({
         {!sceneReady && <LoadingScreen loaded={sceneLoaded} onBegin={begin} />}
       </div>
 
+      {sceneReady && <ParkAssist game={game} />}
       {game.phase === "intro" && (
         <div className="hud-location">
           <p>Altstadt Garage</p>
@@ -467,29 +502,36 @@ export function GameApp({
       {friendCall && <FriendCall shown={friendCall} connection={connection} />}
       {game.phase !== "lift" && <Radar game={game} />}
       <div className="hud-bottom">
-        {(callLive || voice.state === "connecting") && (
+        {/* With the phone on screen, Mara's line and words live on it. */}
+        {!showPhone && (callLive || voice.state === "connecting") && (
           <VoiceRibbon voice={voice} />
         )}
-        <Subtitles voice={voice} />
+        {!showPhone && <Subtitles voice={voice} />}
         <div className="hud-prompts">{prompt}</div>
       </div>
       {showPhone && (
         <Phone session={session} voice={voice} settings={settings} />
       )}
-      {onFoot && !passed && (
+      {sceneReady && game.phase !== "lift" && !passed && (
         <p className="hud-help">
-          <kbd>W</kbd>
-          <kbd>A</kbd>
-          <kbd>S</kbd>
-          <kbd>D</kbd> walk · <kbd>Shift</kbd> run ·{" "}
-          {game.pointerLocked ? (
+          {onFoot && (
             <>
-              <kbd>Esc</kbd> frees the mouse
+              <kbd>W</kbd>
+              <kbd>A</kbd>
+              <kbd>S</kbd>
+              <kbd>D</kbd> walk · <kbd>Shift</kbd> run ·{" "}
+              {game.pointerLocked ? (
+                <>
+                  <kbd>Esc</kbd> frees the mouse
+                </>
+              ) : (
+                <>click for mouse look</>
+              )}{" "}
+              ·{" "}
             </>
-          ) : (
-            <>click for mouse look</>
-          )}{" "}
-          · <kbd>V</kbd> camera · <kbd>Esc</kbd> menu
+          )}
+          <kbd>V</kbd> camera · <kbd>T</kbd> developer tools · <kbd>Esc</kbd>{" "}
+          menu
         </p>
       )}
       {voice.error && (
@@ -579,10 +621,16 @@ export function GameApp({
             </button>
           </div>
           <p className="dev-note">
-            The game keeps running, so you can walk while testing. Esc closes
-            this panel.
+            The game keeps running, so you can walk while testing. T or Esc
+            closes this panel.
           </p>
           <div className="menu-buttons">
+            <button
+              type="button"
+              onClick={() => void takeShot(likelyCamera(game), "asked")}
+            >
+              Car camera still on the phone
+            </button>
             <button
               type="button"
               onClick={() => connection.send({ type: "simulation.deterrent" })}

@@ -42,7 +42,21 @@ export interface PerceptionSource {
 }
 
 /** Surround cameras sit about a metre up; a person is seen if their head is. */
-const CAMERA_HEIGHT = 1;
+export const CAMERA_HEIGHT = 1;
+
+/**
+ * Where a surround camera sits and which way it looks: index 0..3 is front,
+ * right, rear and left, at the bumpers and the mirrors.
+ */
+export function cameraPose(car: World["car"], index: number) {
+  const heading = (car.heading ?? 0) + (index * Math.PI) / 2;
+  const offset = index % 2 === 0 ? 1.9 : 0.92;
+  return {
+    x: car.x + Math.sin(heading) * offset,
+    z: car.z - Math.cos(heading) * offset,
+    heading,
+  };
+}
 const HEAD_HEIGHT = 1.7;
 /** Fisheye surround cameras: about 190° each, so four cover the full circle. */
 const HALF_FOV = (95 * Math.PI) / 180;
@@ -108,14 +122,8 @@ export class SimulatedPerception implements PerceptionSource {
     for (const person of world.people) {
       // Four cameras on the car (front, right, rear, left) that only see
       // what is in range, in their field of view and not hidden.
-      const carHeading = world.car.heading ?? 0;
       const views = cameras.filter((_, i) => {
-        const heading = carHeading + (i * Math.PI) / 2;
-        const offset = i % 2 === 0 ? 1.9 : 0.92;
-        const origin = {
-          x: world.car.x + Math.sin(heading) * offset,
-          z: world.car.z - Math.cos(heading) * offset,
-        };
+        const { heading, ...origin } = cameraPose(world.car, i);
         const gap = bearing(origin, person) - heading;
         return (
           distance(origin, person) <= RANGE &&
@@ -164,6 +172,12 @@ export class SimulatedPerception implements PerceptionSource {
       type: "perception.frame",
       detections,
       landmarkDistance: distance(world.lena, this.landmark),
+      // In the car Lena faces where the car does, so this is from her seat.
+      landmarkDirection: relativeDirection(
+        world.lena,
+        world.lena.heading,
+        this.landmark,
+      ),
       position: { x: world.lena.x, z: world.lena.z },
       // Approximate the cameras' exposure to ambient light, lamps and headlights.
       cameraLuminance: signals

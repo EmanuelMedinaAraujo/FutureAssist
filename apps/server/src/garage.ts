@@ -42,6 +42,7 @@ export function createGarage(
       person_count: signals.exteriorPersonCount,
       landmark: "elevator",
       landmark_distance_m: Math.round(frame.landmarkDistance),
+      landmark_direction: frame.landmarkDirection ?? null,
     };
     const key = JSON.stringify(context);
     if (force || key !== previousContext) {

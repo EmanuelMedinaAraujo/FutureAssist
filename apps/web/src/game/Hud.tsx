@@ -4,10 +4,73 @@ import type {
   SessionSnapshot,
 } from "@night-companion/shared";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { voiceLevels } from "../voice/levels";
 import type { VoiceControls } from "../voice/useVoice";
+import {
+  clearShot,
+  enlargeShot,
+  useCameraShot,
+  useShotEnlarged,
+} from "./cameraShots";
 import type { Game } from "./game";
-import { elevator } from "./layout";
+import { DRIVE, DRIVE_SECONDS, elevator } from "./layout";
+
+/* ---------------------------------------------------------- park assist */
+
+/** What the automatic parking is doing while the car drives itself in. */
+export function parkAssistStatus(game: Game) {
+  if (game.phase === "intro") {
+    const t = game.introTime;
+    const step =
+      t < DRIVE.forward
+        ? "Searching for a space…"
+        : t < DRIVE.forward + DRIVE.stop
+          ? "Space E5 found"
+          : "Reversing into E5";
+    return { step, progress: (t / DRIVE_SECONDS) * 0.9, done: false };
+  }
+  if (game.phase === "parked")
+    return game.canExit
+      ? { step: "Parked in E5", progress: 1, done: true }
+      : { step: "Securing the car…", progress: 0.95, done: false };
+}
+
+/** The automatic parking shows its progress until the car is secured. */
+export function ParkAssist({ game }: { game: Game }) {
+  const [, tick] = useState(0);
+  const [doneAt, setDoneAt] = useState<number>();
+  useEffect(() => {
+    const timer = window.setInterval(() => tick((n) => n + 1), 120);
+    return () => window.clearInterval(timer);
+  }, []);
+  const status = parkAssistStatus(game);
+  useEffect(() => {
+    if (status?.done && doneAt === undefined) setDoneAt(performance.now());
+  }, [status?.done, doneAt]);
+  if (!status) return null;
+  if (doneAt !== undefined && performance.now() - doneAt > 2500) return null;
+  return (
+    <section
+      className="park-assist"
+      data-done={status.done}
+      aria-label="Park assist"
+    >
+      <span className="park-assist-icon" aria-hidden="true">
+        P
+      </span>
+      <div>
+        <p className="park-assist-title">Park assist</p>
+        <p className="park-assist-step" role="status">
+          {status.step}
+        </p>
+        <span className="park-assist-bar" aria-hidden="true">
+          <span style={{ width: `${Math.round(status.progress * 100)}%` }} />
+        </span>
+      </div>
+    </section>
+  );
+}
 
 /* --------------------------------------------------------------- radar */
 
@@ -152,7 +215,89 @@ const callStatus: Record<string, string> = {
   ENDED_BY_USER: "Call ended",
 };
 
-const WAVE_DELAYS = [0, 0.08, 0.16, 0.24, 0.32, 0.4, 0.48, 0.56, 0.64];
+/** How long a camera still stays on the phone. */
+const SHOT_SECONDS = 25;
+
+/** The latest car camera still, with the people it detected marked. */
+function CameraCard() {
+  const shot = useCameraShot();
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!shot) return;
+    const timer = window.setTimeout(
+      () => tick((n) => n + 1),
+      SHOT_SECONDS * 1000 - (Date.now() - shot.takenAt),
+    );
+    return () => window.clearTimeout(timer);
+  }, [shot]);
+  const enlarged = useShotEnlarged();
+  if (!shot || Date.now() - shot.takenAt > SHOT_SECONDS * 1000) return null;
+  const count = shot.people.length;
+  const alt = `Still from the car's ${shot.camera} camera${
+    count ? `, ${count} ${count === 1 ? "person" : "people"} marked` : ""
+  }`;
+  return (
+    <figure
+      className="hud-phone-camera"
+      data-reason={shot.reason}
+      aria-label={`${shot.camera} camera`}
+    >
+      <button
+        type="button"
+        className="hud-phone-camera-open"
+        aria-label={`Enlarge ${shot.camera} camera still`}
+        onClick={() => enlargeShot(true)}
+      >
+        <img src={shot.image} alt={alt} />
+      </button>
+      {enlarged &&
+        createPortal(
+          <button
+            type="button"
+            className="hud-camera-enlarged"
+            aria-label="Close enlarged camera still"
+            onClick={() => enlargeShot(false)}
+          >
+            <img src={shot.image} alt={alt} />
+          </button>,
+          document.body,
+        )}
+      <figcaption>
+        <span>{shot.camera} camera</span>
+        {count
+          ? ` · ${count} ${count === 1 ? "person" : "people"}, nearest ${Math.min(
+              ...shot.people.map((p) => p.distance_m),
+            )} m`
+          : " · no one detected"}
+        <kbd className="hud-phone-camera-key">C</kbd>
+        <button type="button" aria-label="Close camera" onClick={clearShot}>
+          ✕
+        </button>
+      </figcaption>
+    </figure>
+  );
+}
+
+/** The call's words, on the phone instead of across the screen. */
+function PhoneTranscript({ voice }: { voice: VoiceControls }) {
+  const recent = voice.turns.slice(-4);
+  if (!recent.length) return null;
+  return (
+    <ol className="hud-phone-transcript" aria-live="polite">
+      {recent.map((turn) =>
+        turn.role === "agent" ? (
+          <li key={turn.turnId} className="hud-sub-agent">
+            <b>Mara</b> {turn.text}
+          </li>
+        ) : (
+          <li key={turn.turnId} className="hud-sub-user" data-role="user">
+            <b>You</b> {turn.text}
+          </li>
+        ),
+      )}
+    </ol>
+  );
+}
 
 export function Phone({
   session,
@@ -173,26 +318,26 @@ export function Phone({
       <div className="hud-phone-screen">
         <div className="hud-phone-notch" />
         <p className="hud-phone-time">23:47</p>
-        <div
-          className="hud-phone-avatar"
-          data-speaking={voice.state === "speaking"}
-        >
-          M
-        </div>
-        <h2>Mara</h2>
-        <p className="hud-phone-status" role="status">
-          {(session && callStatus[session.state]) ?? "Calling…"}
-        </p>
-        <p className="hud-phone-clock">{clock}</p>
-        <div
-          className="hud-phone-wave"
-          data-state={voice.state}
-          aria-hidden="true"
-        >
-          {WAVE_DELAYS.map((delay) => (
-            <span key={delay} style={{ animationDelay: `${delay}s` }} />
-          ))}
-        </div>
+        <header className="hud-phone-call">
+          <div
+            className="hud-phone-avatar"
+            data-speaking={voice.state === "speaking"}
+          >
+            M
+          </div>
+          <div>
+            <h2>Mara</h2>
+            <p className="hud-phone-status" role="status">
+              {(session && callStatus[session.state]) ?? "Calling…"}
+            </p>
+          </div>
+          <p className="hud-phone-clock">{clock}</p>
+        </header>
+        {(live || voice.state === "connecting") && (
+          <VoiceRibbon voice={voice} compact />
+        )}
+        <CameraCard />
+        <PhoneTranscript voice={voice} />
         {phrases && (
           <div className="hud-phone-codes">
             <p>Secret phrases</p>
@@ -257,7 +402,13 @@ export function Phone({
  * It swells with her real output level, carries a cooler trace of your
  * microphone, and runs a spark along itself while the call connects.
  */
-export function VoiceRibbon({ voice }: { voice: VoiceControls }) {
+export function VoiceRibbon({
+  voice,
+  compact = false,
+}: {
+  voice: VoiceControls;
+  compact?: boolean;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef(voice.state);
   stateRef.current = voice.state;
@@ -353,8 +504,17 @@ export function VoiceRibbon({ voice }: { voice: VoiceControls }) {
     return () => cancelAnimationFrame(id);
   }, []);
   return (
-    <div className="hud-ribbon" data-state={voice.state} aria-hidden="true">
-      <canvas ref={canvas} width={720} height={54} />
+    <div
+      className="hud-ribbon"
+      data-compact={compact}
+      data-state={voice.state}
+      aria-hidden="true"
+    >
+      <canvas
+        ref={canvas}
+        width={compact ? 360 : 720}
+        height={compact ? 48 : 54}
+      />
     </div>
   );
 }

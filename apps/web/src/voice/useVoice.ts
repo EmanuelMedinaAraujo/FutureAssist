@@ -49,9 +49,21 @@ type ActiveCall = {
   sessionTools: Map<string, (status: "requested" | "denied") => void>;
 };
 
+/** A camera still for Mara's show_camera tool. */
+type CameraStill = {
+  camera: string;
+  image: string;
+  people: {
+    distance_m: number;
+    direction: string;
+    approaching: boolean;
+  }[];
+};
+
 export function useVoice(
   { send, subscribe }: ReturnType<typeof useConnection>,
   getSurroundings?: () => unknown,
+  showCamera?: (camera: string) => Promise<CameraStill | undefined>,
 ) {
   const active = useRef<ActiveCall>(null);
   const pendingEnd = useRef<EndReason>(undefined);
@@ -154,12 +166,10 @@ export function useVoice(
                 .catch(() => undefined);
             break;
           case "session.event":
-            if (message.event === "handover_to_phone") {
-              if (call && !call.endReason)
-                void call.provider
-                  ?.announce({ type: "handover_to_phone" }, "low")
-                  .catch(() => undefined);
-            } else call?.provider?.injectContext(formatSession(message.event));
+            // The call simply continues on the phone: Mara needs to know,
+            // but there is nothing to say about it.
+            if (call && !call.endReason)
+              call.provider?.injectContext(formatSession(message.event));
             break;
           case "session.close_voice":
             if (call && message.afterReply)
@@ -357,6 +367,25 @@ export function useVoice(
       }
       return JSON.stringify({ status });
     }
+    if (name === "show_camera") {
+      const requested = args.camera ?? "auto";
+      if (typeof requested !== "string" || Object.keys(args).length > 1)
+        return JSON.stringify({ status: "denied" });
+      const still = await showCamera?.(requested);
+      if (!still || active.current !== call)
+        return JSON.stringify({ status: "unavailable" });
+      // Mara sees the same still that is now on the phone.
+      call.provider?.showImage?.(still.image);
+      return JSON.stringify({
+        status: "shown_on_phone",
+        camera: still.camera,
+        people: still.people.map(({ distance_m, direction, approaching }) => ({
+          distance_m,
+          direction,
+          approaching,
+        })),
+      });
+    }
     if (Object.keys(args).length) return JSON.stringify({ status: "denied" });
     if (getSurroundings) return JSON.stringify(getSurroundings());
     return JSON.stringify({
@@ -384,7 +413,11 @@ export function useVoice(
         call.sessionTools.delete(message.id);
         resolve(status);
       }
-      const timer = setTimeout(() => finish("denied"), 2000);
+      // An ending in other words needs the server's meaning check too.
+      const timer = setTimeout(
+        () => finish("denied"),
+        message.type === "session.end" ? 7000 : 2000,
+      );
       call.sessionTools.set(message.id, finish);
       if (!send(message)) finish("denied");
     });

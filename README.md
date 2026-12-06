@@ -19,13 +19,14 @@ Open <http://localhost:8080>. The system check comes first: select **Allow micro
 
 ## Play: arrive at the garage
 
-1. **Park.** The car drives in and reverses into the bay; the centre display shows the surround view. While it reverses, Mara asks whether she should stay on a call until you reach the lift: say **“Yes, please”** or press **Y**. With **“No thanks”** or **N** she says goodbye and hangs up. Her amber orb on the car's centre display shows when she listens or speaks. Once you accept, she tells you the way to the lift and the display draws the route.
-2. **Walk.** **E** gets you out, **WASD** walks, **Shift** runs, **V** switches the camera. The radar and the car display show what the four car cameras can see. Pillars and parked cars block their view.
+1. **Park.** The car drives in and parks itself in bay E5; a park-assist panel shows each step, and the centre display shows the surround view. While it reverses, Mara asks whether she should stay on a call until you reach the lift: say **“Yes, please”** or press **Y**. With **“No thanks”** or **N** she says goodbye and hangs up. Her amber orb on the car's centre display shows when she listens or speaks. Once you accept, she tells you the way to the lift from where you sit (“eighteen metres to your right”) and the display draws the route.
+2. **Walk.** **E** gets you out and the call moves to your phone without a word. **WASD** walks, **Shift** runs, **V** switches the camera. The radar and the car display show what the four car cameras can see. Pillars and parked cars block their view. Mara's words appear on the phone.
 3. **Talk.** Ask Mara anything, including a joke. **M** mutes, **H** hangs up. Say **“Turn on the lights”** or **“Honk”** for the car.
-4. **If something feels off,** say **“I really want some cookies”** to flash the lights and sound the horn, or **“I'd love a cup of tea”** to alert a friend. The screen then splits: on the right you are Anna in her flat, and **F** answers her phone (**X** declines). Mara confirms with “Oh, by the way, Anna says hi.” Your own words work too, such as “I could murder a cuppa”: the server matches the wish, not the exact sentence.
-5. **Arrive.** At the lift, tell Mara you made it (or press **Enter**). The doors open, you step in and they close behind you.
+4. **Look.** Ask **“Show me the cameras, who's out there?”** or name a side (“what does the front camera see?”). The car takes a still from that surround camera, marks the people it detected and puts it on your phone. Mara looks at the same still and describes it in one sentence. When the car warns you about someone approaching, the still of the camera that sees them appears on its own. **C** (or a click) opens the still full size.
+5. **If something feels off,** say **“I really want some cookies”** to flash the lights and sound the horn, or **“I'd love a cup of tea”** to alert a friend. The screen then splits: on the right you are Anna in her flat, and **F** answers her phone (**X** declines). Mara confirms with “Oh, by the way, Anna says hi.” Your own words work too, such as “I could murder a cuppa”: the server matches the wish, not the exact sentence.
+6. **Arrive.** At the lift, tell Mara you made it, in any words, or say goodbye (or press **Enter**). She says good night and ends the call herself; the doors open, you step in and they close behind you.
 
-**Esc → Developer tools** spawns people who walk up behind you or run at you from ahead, so you can hear Mara's warnings on demand. The server prints one log line per event.
+**T** (or **Esc → Developer tools**) spawns people who walk up behind you or run at you from ahead, so you can hear Mara's warnings on demand. The server prints one log line per event.
 
 ## How the voice agent works
 
@@ -34,6 +35,8 @@ Open <http://localhost:8080>. The system check comes first: select **Allow micro
 - **One native audio model.** Gemini Live hears and speaks directly, without a separate speech-to-text or text-to-speech step. Barge-in flushes playback within about 200 ms.
 - **The car speaks through Mara, not over her.** Camera detections become typed `[ANNOUNCE]` events. Urgent ones interrupt at once; medium ones wait at most 2.2 s for a pause; stale ones expire. Mara's prompt fixes the wording: distance, direction and movement first, never “danger” or “you're being followed”.
 - **Safety-critical actions don't depend on the model.** The server matches final transcripts against the secret phrases and car commands, so the covert alert fires even if the model skips a tool call. Matching runs in three layers: near-exact wording, an offline intent check (a present wish plus the object or a synonym, no negation) and, for anything left, a 4-second Gemini Flash-Lite classification. A server-side watchdog escalates to friends after missed check-ins or a dropped call.
+- **Cameras feed the conversation.** The four surround cameras drive the warnings, the radar and the car display, and Mara's `show_camera` tool: it renders a still from the chosen camera, draws boxes around detected people, shows it on the phone and sends the JPEG to Gemini Live, so Mara answers from what is actually in the picture.
+- **Ending in other words.** When Mara ends the call, the server checks that the user really said so. Exact phrases pass at once; anything else goes to a Gemini Flash-Lite check (arrived, goodbye or neither), so “made it, good night” ends the call and “almost there” does not.
 - **Locked sessions.** The browser receives a short-lived token with Mara's prompt and tools fixed, rendered from the user's profile and opted-in memories.
 
 ## Measured
@@ -50,7 +53,7 @@ Open <http://localhost:8080>. The system check comes first: select **Allow micro
 
 The scenarios stream recorded speech at real time through the same Live setup the app uses. They cover the offer, casual declines, jokes, warnings while the user is talking, covert phrases, car controls, 10 dB garage noise, fast quiet speech and interruptions. Prompt evals, the phrase-matcher corpus, browser latency and the remaining failures are in the [evaluation notes](docs/evals.md).
 
-251 unit tests and six live browser suites (`pnpm e2e:*`) cover the session flow, warnings, phrases, escalation, call drops, the parking path and camera line of sight.
+263 unit tests and six live browser suites (`pnpm e2e:*`) cover the session flow, warnings, phrases, escalation, call drops, the parking path, camera line of sight and the camera still.
 
 ## Configuration
 

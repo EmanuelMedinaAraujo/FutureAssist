@@ -1,3 +1,4 @@
+import { cameras } from "@night-companion/shared";
 import { useProgress } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import {
@@ -18,6 +19,8 @@ import {
   useState,
 } from "react";
 import * as THREE from "three";
+import { bearing, CAMERA_HEIGHT, cameraPose } from "../garage/perception";
+import { type CameraName, type Exposure, registerShooter } from "./cameraShots";
 import { CarDisplay } from "./carDisplay";
 import { Garage3D } from "./Garage3D";
 import type { Game } from "./game";
@@ -602,6 +605,194 @@ export function QualityGovernor({
   return null;
 }
 
+/** A camera still: 16:9, about 110° across, like a surround-view camera. */
+const SHOT = {
+  width: 640,
+  height: 360,
+  across: (130 * Math.PI) / 180,
+  pan: (30 * Math.PI) / 180,
+};
+
+/**
+ * Renders a still from one of the car's four surround cameras and marks the
+ * people that camera detected. Requests are served inside a frame, before
+ * the main render overwrites the canvas, so the view never flashes on screen.
+ */
+function CarCameraShots({ game }: { game: Game }) {
+  const { gl, scene } = useThree();
+  const pending = useRef<
+    { camera: CameraName; resolve: (shot?: Exposure) => void }[]
+  >([]);
+  const camera = useMemo(
+    () => new THREE.PerspectiveCamera(60, 16 / 9, 0.05, 60),
+    [],
+  );
+  useEffect(
+    () =>
+      registerShooter(
+        (name) =>
+          new Promise((resolve) =>
+            pending.current.push({ camera: name, resolve }),
+          ),
+      ),
+    [],
+  );
+  useFrame(() => {
+    const request = pending.current.shift();
+    if (!request) return;
+    try {
+      request.resolve(expose(request.camera));
+    } catch {
+      request.resolve(undefined);
+    }
+  });
+
+  function expose(name: CameraName): Exposure | undefined {
+    const index = cameras.indexOf(name);
+    const pose = cameraPose(game.world.car, index);
+    const fx = Math.sin(pose.heading);
+    const fz = -Math.cos(pose.heading);
+    // Just outside the bumper or the door, so the car itself is out of view.
+    const out =
+      (index % 2 === 0 ? CAR_HALF.length : CAR_HALF.width) +
+      0.06 -
+      (index % 2 === 0 ? 1.9 : 0.92);
+    camera.position.set(pose.x + fx * out, CAMERA_HEIGHT, pose.z + fz * out);
+    const detected = new Map<string, (typeof game.detections)[number]>();
+    for (const d of game.detections)
+      if (d.camera === name) detected.set(d.trackId, d);
+    // Like a real surround view, the still is a virtual view cut from the
+    // fisheye: it turns up to 30° towards the nearest detected person, so
+    // someone at the edge of the fisheye still ends up in the picture.
+    const nearest = [...detected.values()].sort(
+      (a, b) => a.distance - b.distance,
+    )[0];
+    const target =
+      nearest && game.world.people.find((p) => p.id === nearest.trackId);
+    let pan = 0;
+    if (target) {
+      const turn = bearing(camera.position, target) - pose.heading;
+      pan = THREE.MathUtils.clamp(
+        Math.atan2(Math.sin(turn), Math.cos(turn)),
+        -SHOT.pan,
+        SHOT.pan,
+      );
+    }
+    const vx = Math.sin(pose.heading + pan);
+    const vz = -Math.cos(pose.heading + pan);
+    camera.lookAt(
+      camera.position.x + vx * 10,
+      CAMERA_HEIGHT - 0.35,
+      camera.position.z + vz * 10,
+    );
+    const canvas = gl.domElement;
+    const cw = canvas.width;
+    const ch = canvas.height;
+    if (!cw || !ch) return;
+    // The still is the centre 16:9 band of the canvas.
+    let sw = cw;
+    let sh = (cw * 9) / 16;
+    if (sh > ch) {
+      sh = ch;
+      sw = (ch * 16) / 9;
+    }
+    const sx = (cw - sw) / 2;
+    const sy = (ch - sh) / 2;
+    const halfAcross = Math.atan((Math.tan(SHOT.across / 2) * cw) / sw);
+    camera.aspect = cw / ch;
+    camera.fov = THREE.MathUtils.radToDeg(
+      2 * Math.atan(Math.tan(halfAcross) / camera.aspect),
+    );
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+
+    const previous = gl.getRenderTarget();
+    gl.setRenderTarget(null);
+    gl.render(scene, camera);
+    gl.setRenderTarget(previous);
+
+    const still = document.createElement("canvas");
+    still.width = SHOT.width;
+    still.height = SHOT.height;
+    const c = still.getContext("2d");
+    if (!c) return;
+    // Night cameras run at high gain: brighter, flatter and nearly grey.
+    c.filter = "grayscale(0.6) brightness(2.4) contrast(1.12)";
+    c.drawImage(canvas, sx, sy, sw, sh, 0, 0, SHOT.width, SHOT.height);
+    c.filter = "none";
+
+    const toStill = (x: number, y: number, z: number) => {
+      const v = new THREE.Vector3(x, y, z).project(camera);
+      return {
+        x: (((v.x + 1) / 2) * cw - sx) * (SHOT.width / sw),
+        y: (((1 - v.y) / 2) * ch - sy) * (SHOT.height / sh),
+        front: v.z < 1,
+      };
+    };
+    // The fisheye detects more than the still shows; report only who is in it.
+    const people: (typeof game.detections)[number][] = [];
+    // Sideways from the camera's view, to give each box its width.
+    const sideX = -vz * 0.32;
+    const sideZ = vx * 0.32;
+    c.lineWidth = 3;
+    c.font = "700 17px Overpass, system-ui, sans-serif";
+    c.textBaseline = "bottom";
+    for (const d of detected.values()) {
+      const person = game.world.people.find((p) => p.id === d.trackId);
+      if (!person) continue;
+      const corners = [
+        toStill(person.x - sideX, 0, person.z - sideZ),
+        toStill(person.x + sideX, 1.8, person.z + sideZ),
+      ];
+      if (!corners.every((p) => p.front)) continue;
+      const [a, b] = corners as [
+        (typeof corners)[number],
+        (typeof corners)[number],
+      ];
+      const x = Math.min(a.x, b.x);
+      const y = Math.min(a.y, b.y);
+      const w = Math.abs(a.x - b.x);
+      const h = Math.abs(a.y - b.y);
+      if (x + w < 0 || x > SHOT.width) continue;
+      people.push(d);
+      const colour = d.approaching ? "#ff5a4f" : "#ffb547";
+      c.strokeStyle = colour;
+      c.strokeRect(x, y, w, h);
+      const label = `Person · ${d.distance_m} m`;
+      const width = c.measureText(label).width + 12;
+      c.fillStyle = colour;
+      c.fillRect(x, y - 24, width, 24);
+      c.fillStyle = "#0b0f12";
+      c.fillText(label, x + 6, y - 3);
+    }
+    // Camera name and a running clock, like the car's own recordings.
+    const seconds = Math.floor(game.clock) % 60;
+    c.fillStyle = "rgba(0,0,0,0.55)";
+    c.fillRect(0, 0, SHOT.width, 30);
+    c.fillStyle = "#eef3f5";
+    c.font = "800 16px Overpass, system-ui, sans-serif";
+    c.textBaseline = "middle";
+    c.fillText(`${name.toUpperCase()} CAMERA`, 12, 16);
+    c.textAlign = "right";
+    c.fillText(
+      `B2 · 23:${String(47 + Math.floor(game.clock / 60)).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`,
+      SHOT.width - 12,
+      16,
+    );
+    return {
+      camera: name,
+      image: still.toDataURL("image/jpeg", 0.75),
+      people: people.map((d) => ({
+        trackId: d.trackId,
+        distance_m: d.distance_m,
+        direction: d.direction,
+        approaching: d.approaching,
+      })),
+    };
+  }
+  return null;
+}
+
 /**
  * Steps the game first in every rendered frame, so nothing reads a
  * half-updated state. The clock starts only once the models have loaded and
@@ -726,6 +917,7 @@ export function GameScene({
         ))}
         <ObjectiveMarker game={game} />
         <RearMirror game={game} />
+        <CarCameraShots game={game} />
         <LiftDoors game={game} />
         <CameraRig game={game} />
         {quality === "high" && (

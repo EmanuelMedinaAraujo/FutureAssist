@@ -73,3 +73,33 @@ describe("walking-relative camera detections", () => {
     expect(samples(1, 1)?.approaching).toBe(false);
   });
 });
+
+describe("the way to the lift", () => {
+  it("is to the right from the driver's seat, nose out of bay E5", async () => {
+    const { PARKED_HEADING, playerBay } = await import("../game/layout");
+    const seat = {
+      x: playerBay.x,
+      z: playerBay.z,
+      id: "Lena",
+      heading: PARKED_HEADING,
+      moving: false,
+    };
+    const frame = new SimulatedPerception().sample(
+      { lena: seat, car: { ...seat }, people: [] },
+      0,
+    );
+    expect(frame.landmarkDirection).toMatch(/right/);
+  });
+
+  it("follows her as she turns", () => {
+    const frame = new SimulatedPerception().sample(
+      {
+        ...world,
+        // Facing north up the aisle towards the lift.
+        lena: { ...world.lena, x: 1.8, z: 0, heading: 0 },
+      },
+      0,
+    );
+    expect(frame.landmarkDirection).toBe("ahead");
+  });
+});

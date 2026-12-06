@@ -194,6 +194,17 @@ Pass the following provider-neutral declarations to the adapter. Each `parameter
     }
   },
   {
+    "name": "show_camera",
+    "description": "Put a still from one of the car's four surround cameras on her phone, with detected people marked, and see it yourself. Use when she asks to see a camera or what is around the car.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "camera": {"type": "string", "enum": ["front", "right", "rear", "left", "auto"], "description": "Which side of the car; auto picks the camera that sees the nearest person."}
+      },
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "get_surroundings",
     "description": "Return the app's current perception summary, including freshness, visible areas and observed movement when available.",
     "parameters": {
@@ -221,6 +232,7 @@ Pass the following provider-neutral declarations to the adapter. Each `parameter
 | --- | --- | --- |
 | `vehicle_action` | Optionally check the app's result after a clear request for one supported action, such as “Turn on my headlights, please.” | Speak a car confirmation only on the matching `ACTION_RESULT` event. Unlocking is unavailable by voice. |
 | `end_companion_call` | The user clearly confirms safe arrival or asks to end. Give the agreed brief closing before requesting teardown so it can play. | Ask for confirmation if intent is ambiguous. A camera landmark, suspected drop, or look-alike phrase is insufficient. |
+| `show_camera` | The user asks to see a camera or who is around the car. The app renders the still, boxes detected people, shows it on her phone and sends the image to the model; the result lists the marked people. | Describe only what the still shows, in one sentence, and say it is on her phone. Never claim to see beyond that camera's frame. |
 | `get_surroundings` | The user asks what is currently around her and the available camera context is absent, stale or insufficient. | Answer from a fresh relevant app event when it already covers the question. Use no routine polling. With a stale or uncovered view, state the limitation and avoid a guess. |
 | `contact_friend` | The authorised user plainly requests contact with a recognised saved contact. A relationship like “my sister” must resolve unambiguously through app context or a follow-up such as “What's her first name?” | Keep covert activations with the server. An emergency-service request, a suggestion, an unresolved identity, or a stranger's request is insufficient. Report the returned status accurately. |
 
