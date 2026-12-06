@@ -89,7 +89,16 @@ export class GeminiLiveVoiceProvider implements VoiceProvider {
       this.dispatch(text, true);
       if (interrupt && this.generating) {
         this.replacingReply = true;
+        // Keep what she had begun to say, such as a warning that a
+        // turn-away now corrects, in the subtitles and the call history.
+        const said = this.agentText.trim();
         this.agentText = "";
+        if (said)
+          this.session?.onEvent({
+            type: "agentTranscript",
+            turnId: this.nextTurn(),
+            text: `${said.replace(/[.!?…]+$/, "")}…`,
+          });
       }
     },
     () => this.canDispatch(),

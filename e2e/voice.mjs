@@ -219,6 +219,9 @@ async function run() {
     timeout: Math.max(1, deadline - performance.now()),
     args: [
       "--autoplay-policy=no-user-gesture-required",
+      // ANGLE's software renderer runs the 3D scene about four times faster
+      // than the default headless GL, so clicks are not racing slow frames.
+      "--use-gl=angle",
       "--enable-unsafe-swiftshader",
     ],
   });

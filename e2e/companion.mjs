@@ -225,6 +225,9 @@ async function run() {
     timeout: Math.max(1, deadline - performance.now()),
     args: [
       "--autoplay-policy=no-user-gesture-required",
+      // ANGLE's software renderer runs the 3D scene about four times faster
+      // than the default headless GL, so clicks are not racing slow frames.
+      "--use-gl=angle",
       "--enable-unsafe-swiftshader",
     ],
   });
@@ -626,7 +629,9 @@ async function verifyDrop(page, handover) {
   await until("the dropped voice transport to close", () =>
     event("voice socket closed", undefined, dropAt),
   );
-  await showFriendPhones(page);
+  await page
+    .getByRole("button", { name: "Close developer tools", exact: true })
+    .click();
   const annaAlert = await until(
     "Anna to ring after the reconnect grace",
     () => ring("Anna", dropped.at),
@@ -637,20 +642,26 @@ async function verifyDrop(page, handover) {
   assert.equal(escalating?.data.sessionId, handover.data.sessionId);
   assert.ok(escalating.at <= annaAlert.at);
   assert.ok(annaAlert.data.alert.location?.label);
-  await page
-    .getByRole("status")
-    .filter({ hasText: /^Anna: alert sent, ringing…$/ })
+  // The screen splits: the player answers as Anna in her flat.
+  const flat = page.getByRole("region", { name: /^Meanwhile at Anna’s flat/ });
+  await flat.getByText(/You are Anna now/).waitFor();
+  await flat
+    .getByRole("article", { name: "Phone" })
+    .getByRole("button", { name: /I’m on it/ })
     .waitFor();
-  const anna = page.getByRole("article", { name: "Anna’s phone" });
-  await anna.getByText("Ringing", { exact: true }).waitFor();
+  await capture(page, "friend-call");
   const ackAt = performance.now();
-  await anna.getByRole("button", { name: "Acknowledge" }).click();
+  await page.keyboard.press("f");
   const resolved = await until("the resolved escalation", () =>
     state("RESOLVED"),
   );
   assert.equal(resolved.data.sessionId, handover.data.sessionId);
-  await anna.getByText("Acknowledged", { exact: true }).waitFor();
-  await page.keyboard.press("Escape");
+  await flat
+    .getByRole("status")
+    .filter({ hasText: /^Anna is on it ✓$/ })
+    .waitFor();
+  // The split closes again after a moment.
+  await flat.waitFor({ state: "detached", timeout: 7_500 });
   await phone
     .getByRole("status")
     .filter({ hasText: /^Contact reached you$/ })
@@ -698,9 +709,9 @@ async function verifyEscalation(page, handover) {
   assert.ok(annaAlert.data.alert.location?.label);
   measure("Tea audio starts → transcript", teaAt, tea.at);
   measure("Transcript → Anna rings", tea.at, annaAlert.at);
+  // The screen splits to Anna's flat while her phone rings.
   await page
-    .getByRole("status")
-    .filter({ hasText: /^Anna: alert sent, ringing…$/ })
+    .getByRole("region", { name: /^Meanwhile at Anna’s flat/ })
     .waitFor();
   await page
     .getByRole("article", { name: "Anna’s phone" })

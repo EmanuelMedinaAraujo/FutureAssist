@@ -32,7 +32,7 @@ export type TranscriptMatch = {
 
 export type PhraseClassifier = (
   text: string,
-  rules: readonly PhraseRule[],
+  rules: readonly TranscriptRule[],
   signal: AbortSignal,
 ) => Promise<string | undefined>;
 
@@ -88,10 +88,21 @@ function similarity(left: string, right: string) {
 function withoutPoliteness(text: string) {
   return text
     .replace(
-      /^(?:(?:hey|okay|ok|um|uh|mara|please|(?:can|could|would|will) you|i need you to) )+/u,
+      /^(?:(?:hey|okay|ok|alright|right|so|and|now|then|just|um|uh|mara|please|(?:can|could|would|will) you|would you mind|i need you to|i would like you to|go ahead and) )+/u,
       "",
     )
-    .replace(/(?: (?:please|thanks|thank you|for me|um|uh))+$/u, "");
+    .replace(/(?: (?:please|thanks|thank you|for me|now|um|uh))+$/u, "");
+}
+
+/** Car commands compare without articles and with one spelling of lights. */
+function canonicalCommand(text: string) {
+  return text
+    .replace(/\bhead lights?\b/gu, (word) =>
+      word.endsWith("s") ? "headlights" : "headlight",
+    )
+    .replace(/\b(?:my|our|your|those|these|the)\b/gu, "the")
+    .replace(/\bswitching\b/gu, "switch")
+    .replace(/\bturning\b/gu, "turn");
 }
 
 export function createTranscriptMatcher(
@@ -99,7 +110,11 @@ export function createTranscriptMatcher(
 ) {
   const prepared = rules.map((rule) => ({
     rule,
-    phrases: rule.phrases.map(normalizeTranscript),
+    phrases: rule.phrases.map((phrase) =>
+      rule.kind === "vehicle"
+        ? canonicalCommand(normalizeTranscript(phrase))
+        : normalizeTranscript(phrase),
+    ),
     keywords: rule.keywords?.map(normalizeTranscript),
   }));
   const maxPhraseLength = Math.max(
@@ -113,7 +128,7 @@ export function createTranscriptMatcher(
     const normalized = normalizeTranscript(text);
     if (/\b(?:not|never|unless|if|without|instead|unlock)\b/u.test(normalized))
       return;
-    const command = withoutPoliteness(normalized);
+    const command = canonicalCommand(withoutPoliteness(normalized));
     let best: { rule: TranscriptRule; score: number } | undefined;
     for (const { rule, phrases, keywords } of prepared) {
       const utterance = rule.kind === "vehicle" ? command : normalized;
@@ -179,6 +194,18 @@ const differentMeaning =
   /\b(?:cookie (?:crumbles|cutter|bake off)|(?:cookies?|biscuits?) recipes?|recipes? for (?:cookies?|biscuits?)|spill(?:ed|ing)? the tea|cup of tea in the morning)\b/u;
 const quoted = /^["'“‘].*["'”’][.!?]?$/su;
 
+const carWords =
+  /\b(?:lights?|headlights?|lamps?|beams?|horn|honk|hoot|beep|flash|blink|lock|doors?|car)\b/u;
+
+/** Worth asking the classifier about a car command: no negation or unlock. */
+function carRequest(text: string) {
+  return (
+    carWords.test(text) &&
+    !negatedOrConditional.test(text) &&
+    !/\bunlock/u.test(text)
+  );
+}
+
 function isIndirect(text: string) {
   return negatedOrConditional.test(text) || indirectSpeech.test(text);
 }
@@ -225,6 +252,7 @@ export function createVoiceMatcher(
 ) {
   const lexical = createTranscriptMatcher(rules);
   const phrases = rules.filter((rule) => rule.kind !== "vehicle");
+  const vehicles = rules.filter((rule) => rule.kind === "vehicle");
   const prepared = phrases.map(preparePhrase);
   const onlyDefaults = prepared.every(
     ({ exactCustom }) => exactCustom.length === 0,
@@ -253,20 +281,23 @@ export function createVoiceMatcher(
       if (candidate) return { rule: candidate.rule, layer: "intent" };
     },
     matchSemantic(text: string, signal: AbortSignal) {
-      if (!classify || phrases.length === 0 || signal.aborted) return;
+      if (!classify || signal.aborted) return;
       const normalized = normalizeTranscript(text);
       const words = normalized.split(" ").length;
-      if (
-        words <= 2 ||
-        words > 40 ||
-        quoted.test(text.trim()) ||
-        isIndirect(normalized.replace(filler, "")) ||
+      if (words <= 2 || words > 40 || quoted.test(text.trim())) return;
+      const spoken = normalized.replace(filler, "");
+      // Secret phrases are wishes; car commands may be polite questions.
+      const candidates = [
+        ...(isIndirect(spoken) ||
         (onlyDefaults && differentMeaning.test(normalized))
-      )
-        return;
-      return classify(text, phrases, signal).then(
+          ? []
+          : phrases),
+        ...(carRequest(spoken) ? vehicles : []),
+      ];
+      if (!candidates.length) return;
+      return classify(text, candidates, signal).then(
         (id): TranscriptMatch | undefined => {
-          const rule = phrases.find((candidate) => candidate.id === id);
+          const rule = candidates.find((candidate) => candidate.id === id);
           if (rule && !signal.aborted) return { rule, layer: "semantic" };
         },
       );

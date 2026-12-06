@@ -46,6 +46,17 @@ export const pillarLines = [-12.75, -4.65, 3.45, 11.55, 19.65];
 
 export const elevator: Point = { x: 0, z: -17.4 };
 export const elevatorDoor = { x: 0, z: -19.05 };
+/**
+ * The lift: an opening in the north wall, sliding doors set into the frame
+ * and a cabin behind the wall.
+ */
+export const LIFT_SHAFT = {
+  half: 1,
+  height: 2.2,
+  doorZ: GARAGE.minZ + 0.08,
+  frameHalf: 2.1,
+  cabin: { half: 1.1, depth: 2.2, height: 2.45 },
+};
 
 export const pillars: Point[] = [-1, 1].flatMap((side) =>
   pillarLines.map((z) => ({

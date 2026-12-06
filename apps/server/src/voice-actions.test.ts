@@ -281,6 +281,36 @@ describe("voice actions", () => {
     clear();
   });
 
+  it("lets a car tool wait for a meaning check still running", async () => {
+    vi.useFakeTimers();
+    const matcher = createVoiceMatcher(
+      undefined,
+      (_text, _rules, signal) =>
+        new Promise((resolve) => {
+          const timer = setTimeout(() => resolve("headlights-off"), 2500);
+          signal.addEventListener("abort", () => clearTimeout(timer));
+        }),
+    );
+    const { handle, clear, outgoing, commands } = setup(matcher);
+    handle(mic("Could you maybe dim the car lights for me"));
+    handle({ type: "vehicle.tool", id: "tool-2", action: "headlights_off" });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(
+      outgoing.filter((message) => message.type === "vehicle.tool_result"),
+    ).toEqual([]);
+    await vi.advanceTimersByTimeAsync(600);
+    const [command] = commands();
+    expect(command?.actions).toEqual(["headlights_off"]);
+    handle({ type: "vehicle.result", id: command?.id ?? "", status: "done" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(outgoing).toContainEqual({
+      type: "vehicle.tool_result",
+      id: "tool-2",
+      status: "done",
+    });
+    clear();
+  });
+
   it("accepts only final microphone user transcripts on the app WebSocket", async () => {
     const app = Fastify();
     const safety = registerSafety(app, parseConfig({}), { dbPath: ":memory:" });

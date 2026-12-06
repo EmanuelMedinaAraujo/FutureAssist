@@ -145,3 +145,57 @@ describe("current wishes", () => {
     expect(customized("I'm craving chocolate custard")).toBeUndefined();
   });
 });
+
+describe("car commands in other words", () => {
+  it.each([
+    ["Please switch off my headlights.", "headlights-off"],
+    ["Turn off the head lights.", "headlights-off"],
+    ["Okay, now turn off the headlights.", "headlights-off"],
+    ["Kill the lights", "headlights-off"],
+    ["Lights out, please.", "headlights-off"],
+    ["Turn the lights off, now.", "headlights-off"],
+    ["So could you switch my lights on?", "headlights-on"],
+    ["Lock my car", "lock"],
+  ])("matches %j as %s", (text, id) => {
+    expect(match(text)?.id).toBe(id);
+  });
+
+  it.each([
+    "Do not turn off the lights",
+    "My lights are off",
+    "I turned off the lights yesterday",
+    "Unlock the doors",
+    "Get out of the car",
+  ])("ignores %j", (text) => {
+    expect(match(text)).toBeUndefined();
+  });
+
+  it("asks the classifier about car requests, even polite questions", async () => {
+    const offered: string[][] = [];
+    const { matchSemantic } = createVoiceMatcher(
+      undefined,
+      async (_text, rules) => {
+        offered.push(rules.map(({ id }) => id));
+        return "headlights-off";
+      },
+    );
+    const signal = new AbortController().signal;
+    await expect(
+      matchSemantic("Could you maybe dim the car lights for me", signal),
+    ).resolves.toMatchObject({
+      rule: { id: "headlights-off" },
+      layer: "semantic",
+    });
+    // A question rules out the secret phrases but not the car commands.
+    expect(offered[0]).toContain("headlights-off");
+    expect(offered[0]).not.toContain("cookies");
+    // Negations and unlocking never reach the classifier.
+    expect(
+      matchSemantic("Please do not switch the lights off", signal),
+    ).toBeUndefined();
+    expect(matchSemantic("Could you unlock the car doors", signal)).toBe(
+      undefined,
+    );
+    expect(offered).toHaveLength(1);
+  });
+});

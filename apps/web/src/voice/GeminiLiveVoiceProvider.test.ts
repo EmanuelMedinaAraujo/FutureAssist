@@ -382,17 +382,67 @@ describe("Gemini Live browser adapter", () => {
       textTurn(formatAnnouncement(nearer, "medium"), true),
     ]);
 
+    // The turn-away corrects the warning once its first words are audible,
+    // cutting in mid-sentence rather than replacing it unheard.
     const later = provider.announce(nearer, "medium", "person-1");
     const departed = provider.announce(departure, "low", "person-1");
     await later;
-    await vi.advanceTimersByTimeAsync(2200);
+    await vi.advanceTimersByTimeAsync(2499);
     expect(sent).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(2800);
+    await vi.advanceTimersByTimeAsync(1);
     await departed;
     expect(sent).toEqual([
       textTurn(formatAnnouncement(nearer, "medium"), true),
       textTurn(formatAnnouncement(departure, "low"), true),
     ]);
+    await provider.end();
+  });
+
+  it("keeps the words of a reply an announcement cuts off", async () => {
+    const { provider, emit, session } = await connected();
+    emit({
+      serverContent: {
+        modelTurn: { parts: [audioPart] },
+        outputTranscription: { text: "Someone is about eight metres behind." },
+      },
+    });
+    await provider.announce(approach, "high", "person-4");
+    expect(session.onEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "agentTranscript",
+        text: "Someone is about eight metres behind…",
+      }),
+    );
+    await provider.end();
+  });
+
+  it("corrects a warning already heard within a moment", async () => {
+    const { provider, emit, sent } = await connected();
+    emit({ voiceActivity: { type: "ACTIVITY_START" } });
+    void provider.announce(medium, "medium", "person-3");
+    await vi.advanceTimersByTimeAsync(2200);
+    expect(sent).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(4000);
+    const departed = provider.announce(departure, "low", "person-3");
+    await vi.advanceTimersByTimeAsync(599);
+    expect(sent).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await departed;
+    expect(sent.at(-1)).toEqual(
+      textTurn(formatAnnouncement(departure, "low"), true),
+    );
+    await provider.end();
+  });
+
+  it("drops a turn-away for someone Mara never warned about", async () => {
+    const { provider, emit, sent } = await connected();
+    emit({ voiceActivity: { type: "ACTIVITY_START" } });
+    const pending = provider.announce(medium, "medium", "person-2");
+    const departed = provider.announce(departure, "low", "person-2");
+    await pending;
+    await departed;
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(sent).toEqual([]);
     await provider.end();
   });
 

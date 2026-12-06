@@ -127,6 +127,7 @@ export class CarDisplay {
     const pulsing =
       game.detections.some((d) => d.approaching) ||
       voice === "speaking" ||
+      voice === "listening" ||
       voice === "connecting" ||
       // The route to the lift is animated.
       game.phase === "parked";
@@ -387,6 +388,10 @@ export class CarDisplay {
     x: number,
     now: number,
   ) {
+    if (game.voiceState !== "off" && game.sessionState !== "ESCALATING") {
+      this.drawMara(c, game, x, now);
+      return;
+    }
     const right = SAFE.right;
     let y = SAFE.top + 6;
     const line = (text: string, size: number, colour: string, gap = 10) => {
@@ -453,9 +458,7 @@ export class CarDisplay {
               : game.gear === "R"
                 ? "Parking assistant"
                 : "";
-    if (game.voiceState !== "off" && state !== "ESCALATING") {
-      this.drawMara(c, game, x, now);
-    } else if (status) {
+    if (status) {
       c.fillStyle = "rgba(238,243,245,0.1)";
       roundRect(c, x - 10, SAFE.bottom - 58, right - x + 10, 46, 12);
       c.fill();
@@ -466,7 +469,10 @@ export class CarDisplay {
     }
   }
 
-  /** Mara on the call: an amber lamp and a level meter that moves with her voice. */
+  /**
+   * Mara on the call takes over the side panel: an amber orb that breathes
+   * while she listens and pulses with her voice, then the essentials.
+   */
   private drawMara(
     c: CanvasRenderingContext2D,
     game: Game,
@@ -474,65 +480,88 @@ export class CarDisplay {
     now: number,
   ) {
     const right = SAFE.right;
-    const height = 112;
-    const top = SAFE.bottom - height - 6;
+    const mid = (x + right) / 2;
     const state = game.voiceState;
     const level = state === "speaking" ? Math.max(0.2, voiceLevels.agent()) : 0;
     const breathing = 0.5 + 0.5 * Math.sin(now / 520);
     c.save();
-    c.fillStyle = "rgba(255,181,71,0.16)";
-    roundRect(c, x - 10, top, right - x + 10, height, 16);
-    c.fill();
-    c.strokeStyle = `rgba(255,181,71,${(0.45 + level * 0.55).toFixed(3)})`;
-    c.lineWidth = 3;
-    c.stroke();
-    // The lamp glows brighter as she speaks and breathes while she listens.
-    const cx = x + 32;
-    const cy = top + height / 2;
-    const glow = state === "speaking" ? level : breathing * 0.35;
-    const halo = c.createRadialGradient(cx, cy, 6, cx, cy, 44);
-    halo.addColorStop(0, `rgba(255,181,71,${(0.4 + glow * 0.6).toFixed(3)})`);
+    c.textBaseline = "alphabetic";
+    c.textAlign = "left";
+    c.fillStyle = "#ffffff";
+    c.font = `900 30px ${FONT}`;
+    c.fillText("Level B2", x, SAFE.top + 32);
+    c.fillStyle = YELLOW;
+    c.font = `700 26px ${FONT}`;
+    c.fillText(`Lift ${game.elevatorDistance} m`, x, SAFE.top + 66);
+
+    // The orb.
+    const cy = SAFE.top + 178;
+    const glow = state === "speaking" ? level : breathing * 0.4;
+    const radius = 50 + glow * 12;
+    const halo = c.createRadialGradient(mid, cy, radius * 0.4, mid, cy, 130);
+    halo.addColorStop(0, `rgba(255,181,71,${(0.35 + glow * 0.4).toFixed(3)})`);
     halo.addColorStop(1, "rgba(255,181,71,0)");
     c.fillStyle = halo;
     c.beginPath();
-    c.arc(cx, cy, 44, 0, Math.PI * 2);
+    c.arc(mid, cy, 130, 0, Math.PI * 2);
     c.fill();
-    c.fillStyle = YELLOW;
+    if (state === "speaking") {
+      // Ripples move out while she talks.
+      for (let i = 0; i < 3; i++) {
+        const t = (now / 1400 + i / 3) % 1;
+        c.strokeStyle = `rgba(255,181,71,${(0.5 * (1 - t)).toFixed(3)})`;
+        c.lineWidth = 3;
+        c.beginPath();
+        c.arc(mid, cy, radius + 8 + t * 44, 0, Math.PI * 2);
+        c.stroke();
+      }
+    }
+    const body = c.createRadialGradient(
+      mid - radius * 0.3,
+      cy - radius * 0.35,
+      radius * 0.1,
+      mid,
+      cy,
+      radius,
+    );
+    body.addColorStop(0, "#fff1d6");
+    body.addColorStop(0.45, YELLOW);
+    body.addColorStop(1, state === "connecting" ? "#7a5a2a" : "#c9861f");
+    c.fillStyle = body;
     c.beginPath();
-    c.arc(cx, cy, 15 + glow * 5, 0, Math.PI * 2);
+    c.arc(mid, cy, radius, 0, Math.PI * 2);
     c.fill();
-    c.textAlign = "left";
-    c.textBaseline = "alphabetic";
+
+    c.textAlign = "center";
     c.fillStyle = YELLOW;
-    c.font = `900 38px ${FONT}`;
-    c.fillText("Mara", x + 66, cy + 2);
+    c.font = `900 46px ${FONT}`;
+    c.fillText("Mara", mid, cy + 122);
     c.fillStyle = LAMP;
-    c.font = `650 22px ${FONT}`;
+    c.font = `700 30px ${FONT}`;
     c.fillText(
       state === "speaking"
         ? "speaking"
         : state === "connecting"
           ? "connecting…"
           : "listening",
-      x + 66,
-      cy + 32,
+      mid,
+      cy + 158,
     );
-    // Level bars on the right.
-    const bars = 7;
-    const barW = 9;
-    const gap = 7;
-    const bx = right - 18 - bars * (barW + gap);
-    for (let i = 0; i < bars; i++) {
-      const wobble = 0.55 + 0.45 * Math.sin(now / 90 + i * 1.7);
-      const shape = Math.sin((Math.PI * (i + 1)) / (bars + 1));
-      const h =
-        state === "speaking"
-          ? 10 + 60 * Math.min(1, level * 1.6) * wobble * shape
-          : 8 + 6 * breathing * shape;
-      c.fillStyle = state === "speaking" ? YELLOW : "rgba(255,181,71,0.6)";
-      roundRect(c, bx + i * (barW + gap), cy - h / 2, barW, h, 4);
-      c.fill();
-    }
+
+    // One line from the cameras.
+    const nearest = [...game.detections].sort(
+      (a, b) => a.distance - b.distance,
+    )[0];
+    c.font = `700 24px ${FONT}`;
+    c.fillStyle = nearest?.approaching ? RED : "#cfe8d4";
+    c.fillText(
+      nearest
+        ? `${nearest.distance_m} m ${directionLabel[nearest.direction] ?? ""}${nearest.approaching ? " · approaching" : ""}`
+        : "Cameras: no one in view",
+      mid,
+      SAFE.bottom - 10,
+      right - x,
+    );
     c.restore();
   }
 }

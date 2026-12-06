@@ -75,7 +75,7 @@
     "id": "headlights-off",
     "kind": "vehicle",
     "action": "headlights_off",
-    "keywords": ["off"],
+    "keywords": ["off", "kill", "out"],
     "phrases": [
       "headlights off",
       "lights off",
@@ -90,7 +90,10 @@
       "turn my lights off",
       "turn off my lights",
       "switch the lights off",
-      "switch off the lights"
+      "switch off the lights",
+      "kill the lights",
+      "kill the headlights",
+      "lights out"
     ],
     "threshold": 0.85,
     "cooldownMs": 2500

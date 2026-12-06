@@ -17,10 +17,10 @@ import { useConnection } from "../useConnection";
 import { DemoEvents } from "../voice/DemoEvents";
 import { useVoice } from "../voice/useVoice";
 import { GameAudio } from "./audio";
+import { FriendCall, useFriendCall } from "./FriendCall";
 import { Game } from "./game";
 import {
   KeyPrompt,
-  MaraBubble,
   Notifications,
   Phone,
   Radar,
@@ -70,6 +70,10 @@ export function GameApp({
     connection.connected ? game.surroundings() : { status: "unavailable" },
   );
   const alerts = useFriendPhones(connection);
+  // A friend's phone ringing splits the screen: the player answers as them.
+  const friendCall = useFriendCall(alerts);
+  const friendRef = useRef(friendCall);
+  friendRef.current = friendCall;
   const [session, setSession] = useState<SessionSnapshot>();
   const [overlay, setOverlay] = useState<Overlay>("none");
   const [settings, setSettings] = useState<CompanionSettings>();
@@ -246,6 +250,16 @@ export function GameApp({
         return;
       }
       if (event.repeat) return;
+      // Playing the friend in the split screen.
+      const friend = friendRef.current?.alert;
+      if (friend?.status === "ringing" && (key === "f" || key === "x")) {
+        connection.send({
+          type: "escalation.response",
+          id: friend.id,
+          response: key === "f" ? "acknowledged" : "declined",
+        });
+        return;
+      }
       // Phone shortcuts, so the call works while the mouse is captured.
       if (callLive && key === "m") voiceApi.current.toggleMute();
       if (key === "e" && game.exitCar()) sound.current.door(callLive);
@@ -268,7 +282,7 @@ export function GameApp({
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", clear);
     };
-  }, [game, paused, stage, callActive, callLive, respond]);
+  }, [game, paused, stage, callActive, callLive, respond, connection]);
 
   // Mouse look: click to capture the mouse; Esc releases it and pauses.
   useEffect(() => {
@@ -323,13 +337,25 @@ export function GameApp({
 
   const state = session?.state;
   const onFoot = game.phase === "walking" || game.phase === "exiting";
-  const passed =
-    state === "ENDED_SAFE" ||
-    (game.arrived &&
-      onFoot &&
-      !callActive &&
-      state !== "DROPPED" &&
-      state !== "ESCALATING");
+  // At the lift with no call left to finish, the ending plays: the doors
+  // open, she steps in and they close. Then the closing screen.
+  const liftReady =
+    game.phase === "walking" &&
+    game.arrived &&
+    !callActive &&
+    state !== "DROPPED" &&
+    state !== "ESCALATING";
+  const passed = game.liftDone;
+  useEffect(() => {
+    if (!liftReady || !game.enterLift()) return;
+    setOverlay((o) => (o === "friends" ? "none" : o));
+    sound.current.chime();
+  }, [liftReady, game]);
+  useEffect(() => {
+    // The doors have closed: whatever is left of the call ends here.
+    if (passed) void voiceApi.current.close("safe_arrival");
+  }, [passed]);
+
   const showPhone =
     Boolean(session?.startedAt) &&
     state !== "OFFERED" &&
@@ -353,6 +379,8 @@ export function GameApp({
       objective = <>Mara is offering to stay on the line while you walk.</>;
       prompt = offerPrompts;
     } else prompt = <KeyPrompt keys={["Space"]}>Skip</KeyPrompt>;
+  } else if (game.phase === "lift") {
+    // The ending plays without objectives or prompts.
   } else if (!onFoot) {
     if (state === "OFFERED") {
       objective = <>Mara is offering to stay on the line while you walk.</>;
@@ -398,6 +426,7 @@ export function GameApp({
     <div
       className="game"
       data-phase={game.phase}
+      data-split={Boolean(friendCall)}
       data-view={game.view}
       data-ready={sceneReady}
     >
@@ -433,11 +462,10 @@ export function GameApp({
       <div className="hud-top">
         {objective && <p className="hud-objective">{objective}</p>}
       </div>
-      {!onFoot && (callLive || voice.state === "connecting") && (
-        <MaraBubble voice={voice} />
-      )}
-      <Notifications voice={voice} alerts={alerts} />
-      <Radar game={game} />
+      {/* The split screen shows the friend's side itself. */}
+      <Notifications voice={voice} alerts={friendCall ? [] : alerts} />
+      {friendCall && <FriendCall shown={friendCall} connection={connection} />}
+      {game.phase !== "lift" && <Radar game={game} />}
       <div className="hud-bottom">
         {(callLive || voice.state === "connecting") && (
           <VoiceRibbon voice={voice} />
@@ -473,7 +501,10 @@ export function GameApp({
         <p className="hud-error">Reconnecting to car services…</p>
       )}
 
-      {passed && overlay === "none" && (
+      {game.phase === "lift" && (
+        <div className="lift-fade" data-done={passed} aria-hidden="true" />
+      )}
+      {passed && overlay !== "pause" && overlay !== "settings" && (
         <div
           className="mission-passed"
           role="dialog"

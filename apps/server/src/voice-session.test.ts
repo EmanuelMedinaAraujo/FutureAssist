@@ -69,9 +69,7 @@ describe("voice session endpoint", () => {
         expect.objectContaining({ name: "vehicle_action" }),
       ]),
     });
-    expect(credentials.systemPrompt).toContain(
-      "Tell a short light joke on request.",
-    );
+    expect(credentials.systemPrompt).toContain("Joke on request.");
     expect(credentials.systemPrompt).toContain(
       "For urgent approach, interrupt even mid-story.",
     );

@@ -20,6 +20,29 @@ export const MODELS = {
   carLod: "/models/bmw-neue-klasse-lod.glb",
 };
 
+/**
+ * Renders its children once every model has loaded and is ready to mount
+ * (or one has failed), so the scene can compile their shaders up front.
+ */
+export function AfterModels({ children }: { children: ReactNode }) {
+  return (
+    <ModelBoundary fallback={children}>
+      <Suspense fallback={null}>
+        <LoadModels />
+        {children}
+      </Suspense>
+    </ModelBoundary>
+  );
+}
+
+function LoadModels() {
+  useGLTF(MODELS.lena);
+  useGLTF(MODELS.stranger);
+  useGLTF(MODELS.car);
+  useGLTF(MODELS.carLod);
+  return null;
+}
+
 /** Falls back to the procedural model when a .glb is missing or broken. */
 class ModelBoundary extends Component<
   { fallback: ReactNode; children: ReactNode },

@@ -203,97 +203,6 @@
 }
 
 /* ------------------------------------------------------ Mara's lamp */
-.mara-bubble {
-  position: absolute;
-  top: 36%;
-  left: 50%;
-  z-index: 3;
-  display: grid;
-  justify-items: center;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  animation: fade-in 0.5s ease both;
-}
-.mara-orb {
-  --level: 0;
-  --user: 0;
-  position: relative;
-  width: clamp(92px, 10vw, 140px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 50% 46%,
-    #fff4dc 0%,
-    #ffd089 22%,
-    rgba(255, 181, 71, 0.92) 46%,
-    rgba(255, 150, 40, 0.45) 66%,
-    rgba(255, 140, 30, 0) 71%
-  );
-  box-shadow: 0 0 calc(30px + var(--level) * 100px)
-    rgba(255, 181, 71, calc(0.22 + var(--level) * 0.5));
-  transform: scale(calc(0.94 + var(--level) * 0.24));
-  transition: transform 90ms linear;
-}
-/* Your voice: a cool lamp-white halo around her. */
-.mara-orb::after {
-  position: absolute;
-  inset: -12px;
-  border: 2px solid rgba(238, 243, 245, calc(var(--user) * 0.9));
-  border-radius: 50%;
-  content: "";
-  transform: scale(calc(1 + var(--user) * 0.12));
-}
-.mara-ring {
-  position: absolute;
-  inset: 0;
-  border: 2px solid rgba(255, 181, 71, 0.7);
-  border-radius: 50%;
-  opacity: 0;
-}
-.mara-bubble[data-state="speaking"] .mara-ring {
-  animation: mara-ripple 1.6s ease-out infinite;
-}
-.mara-bubble[data-state="speaking"] .mara-ring + .mara-ring {
-  animation-delay: 0.8s;
-}
-.mara-bubble[data-state="listening"] .mara-orb {
-  animation: mara-breathe 3.2s ease-in-out infinite;
-}
-.mara-bubble[data-state="connecting"] .mara-orb {
-  opacity: 0.6;
-  animation: mara-breathe 1.2s ease-in-out infinite;
-}
-.mara-name {
-  margin: 0.9rem 0 0;
-  font-size: clamp(1.4rem, 2vw, 1.9rem);
-  font-weight: 900;
-  letter-spacing: -0.01em;
-  line-height: 1;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);
-}
-.mara-state {
-  margin: 0.35rem 0 0;
-  color: var(--sodium);
-  font-size: 1rem;
-  font-weight: 750;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
-}
-@keyframes mara-ripple {
-  from {
-    opacity: 0.8;
-    transform: scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: scale(1.9);
-  }
-}
-@keyframes mara-breathe {
-  50% {
-    filter: brightness(0.82);
-  }
-}
-
 /* ------------------------------------------------ subtitles and ribbon */
 .hud-bottom {
   position: absolute;
@@ -664,6 +573,18 @@
 }
 
 /* --------------------------------------------------------------- menus */
+.lift-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 19;
+  background: #030507;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.9s ease;
+}
+.lift-fade[data-done="true"] {
+  opacity: 0.8;
+}
 .pause-menu,
 .mission-passed {
   position: absolute;
@@ -914,5 +835,192 @@
   .hud-bottom {
     width: 92vw;
     bottom: 26vh;
+  }
+}
+
+/* ----------------------------------------- friend call (split screen) */
+/* While the friend's half is open, the garage HUD centres on the left half. */
+@media (min-width: 761px) {
+  .game[data-split="true"] .hud-top,
+  .game[data-split="true"] .hud-bottom {
+    left: 25%;
+    width: min(640px, 46vw);
+  }
+  .game[data-split="true"] .hud-help {
+    display: none;
+  }
+  .game[data-split="true"] .hud-location {
+    display: none;
+  }
+}
+.friend-call {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 15;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  width: 50%;
+  overflow: hidden;
+  border-left: 6px solid var(--sodium);
+  background: #2a2320;
+  box-shadow: -18px 0 50px rgba(0, 0, 0, 0.6);
+  animation: friend-call-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.friend-room {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.friend-room-buzz {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: friend-buzz 0.9s steps(2) infinite;
+}
+.friend-call-header {
+  position: relative;
+  z-index: 1;
+  padding: clamp(1rem, 3vw, 2rem) clamp(1rem, 3vw, 2.2rem) 1rem;
+  background: linear-gradient(rgba(14, 10, 8, 0.85), rgba(14, 10, 8, 0));
+  color: #fbf1e3;
+}
+.friend-call-kicker {
+  display: inline-block;
+  margin: 0 0 0.5rem;
+  padding: 0.25rem 0.6rem;
+  background: var(--sodium);
+  color: #1a1206;
+  font-size: 0.85rem;
+  font-weight: 850;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.friend-call-header h2 {
+  margin: 0;
+  font-size: clamp(1.5rem, 2.6vw, 2.3rem);
+  font-weight: 900;
+  line-height: 1.05;
+}
+.friend-call-header p:last-child {
+  margin: 0.4rem 0 0;
+  color: #e7d6c1;
+  font-size: 1rem;
+}
+.friend-call-header b {
+  color: var(--sodium);
+}
+.friend-call-phone {
+  position: relative;
+  z-index: 1;
+  align-self: end;
+  justify-self: center;
+  width: min(22rem, calc(100% - 2rem));
+  margin-bottom: clamp(1rem, 5vh, 3rem);
+  padding: 1.1rem 1.2rem 1rem;
+  border: 2px solid #3b4248;
+  border-radius: 22px;
+  background: #0f1418;
+  color: #eef3f5;
+  box-shadow:
+    0 22px 60px rgba(0, 0, 0, 0.65),
+    0 0 0 6px #1b2126;
+}
+.friend-call[data-status="ringing"] .friend-call-phone {
+  animation: friend-ring 1.4s ease-in-out infinite;
+}
+.friend-call-app {
+  margin: 0 0 0.35rem;
+  color: var(--sodium);
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.friend-call-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.friend-call-where {
+  margin: 0.3rem 0 0.9rem;
+  color: #aeb8bd;
+  font-size: 0.95rem;
+}
+.friend-call-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+.friend-call-actions .button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.8rem;
+}
+.friend-call-actions kbd {
+  padding: 0.05rem 0.4rem;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  font-size: 0.8rem;
+  opacity: 0.85;
+}
+.friend-call-timer {
+  overflow: hidden;
+  height: 4px;
+  margin-top: 0.9rem;
+  border-radius: 999px;
+  background: rgba(238, 243, 245, 0.12);
+}
+.friend-call-timer > span {
+  display: block;
+  height: 100%;
+  background: var(--sodium);
+  transition: width 0.2s linear;
+}
+.friend-call-hint {
+  margin: 0.45rem 0 0;
+  color: #8d989e;
+  font-size: 0.82rem;
+}
+.friend-call-result {
+  margin: 0;
+  color: #cfe8d4;
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+.friend-call[data-status="declined"] .friend-call-result,
+.friend-call[data-status="timed_out"] .friend-call-result {
+  color: #ffb3a8;
+}
+@keyframes friend-call-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes friend-buzz {
+  50% {
+    transform: translateX(1.5px) rotate(2deg);
+  }
+}
+@keyframes friend-ring {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@media (max-width: 760px) {
+  .friend-call {
+    top: auto;
+    width: 100%;
+    height: 58%;
+    border-top: 6px solid var(--sodium);
+    border-left: 0;
   }
 }

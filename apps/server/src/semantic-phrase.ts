@@ -10,6 +10,7 @@ const instruction = [
   "A cookie or biscuit craving qualifies for a saved cookie wish. A wish for a cuppa, chai or a brew meaning tea qualifies for a saved tea wish. A wish for another food, beverage, or a recipe does not qualify.",
   "Return none for negation, someone else's wish, questions about someone else's preferences, habits, quotes, memories, plans for later, conditional wishes, idioms with a different meaning, ambiguous meanings or multiple matches.",
   "Past baking and bake-off stories never imply a current cookie craving. Merely naming the object or saying it is available does not express a wish.",
+  "Rules of kind vehicle are car commands. Choose one only when the speaker directly asks the assistant or the car to do exactly that action now; polite questions such as 'could you switch the lights off' count. Return none for the opposite action, unlocking, questions about the car's state, statements, stories or mentions.",
 ].join(" ");
 
 const responseSchema = z.object({
@@ -55,7 +56,11 @@ export function createGeminiPhraseClassifier(
       status: ClassificationStatus;
       id?: string;
     }> {
-      const saved = rules.map(({ id, phrases }) => ({ id, phrases }));
+      const saved = rules.map(({ id, kind, phrases }) => ({
+        id,
+        kind,
+        phrases,
+      }));
       const labels = ["none", ...saved.map(({ id }) => id)];
       try {
         const reply = await request(endpoint, {

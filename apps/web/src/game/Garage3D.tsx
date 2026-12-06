@@ -1,13 +1,14 @@
 import { MeshReflectorMaterial } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
-import type * as THREE from "three";
+import * as THREE from "three";
 import {
   BAY_DEPTH,
   BAY_WIDTH,
   bays,
   elevatorDoor,
   GARAGE,
+  LIFT_SHAFT,
   pillars,
 } from "./layout";
 import {
@@ -147,8 +148,29 @@ function Markings() {
   );
 }
 
+/** An alpha mask that cuts the lift opening out of a north-wall plane. */
+function liftOpeningMask(planeHeight: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 2048;
+  canvas.height = 256;
+  const c = canvas.getContext("2d");
+  if (c) {
+    c.fillStyle = "#ffffff";
+    c.fillRect(0, 0, canvas.width, canvas.height);
+    const left = cx - width / 2;
+    const x0 = ((elevatorDoor.x - LIFT_SHAFT.half - left) / width) * 2048;
+    const x1 = ((elevatorDoor.x + LIFT_SHAFT.half - left) / width) * 2048;
+    const top = Math.max(0, 1 - LIFT_SHAFT.height / planeHeight) * 256;
+    c.fillStyle = "#000000";
+    c.fillRect(x0, top, x1 - x0, 256 - top);
+  }
+  return new THREE.CanvasTexture(canvas);
+}
+
 function Walls() {
   const wall = concreteWall();
+  const wallMask = useMemo(() => liftOpeningMask(H + 0.3), []);
+  const bandMask = useMemo(() => liftOpeningMask(1.1), []);
   const ceiling = ceilingTexture();
   const sideTex = useMemo(() => {
     const t = wall.clone();
@@ -228,14 +250,25 @@ function Walls() {
           </mesh>
         </group>
       ))}
-      {/* North wall with the lift lobby. */}
+      {/* North wall with the lift opening. */}
       <mesh position={[cx, H / 2 + 0.15, GARAGE.minZ]}>
         <planeGeometry args={[width, H + 0.3]} />
-        <meshStandardMaterial map={endTex} color="#9da19e" roughness={0.9} />
+        <meshStandardMaterial
+          map={endTex}
+          alphaMap={wallMask}
+          alphaTest={0.5}
+          color="#9da19e"
+          roughness={0.9}
+        />
       </mesh>
       <mesh position={[cx, 0.55, GARAGE.minZ + 0.01]}>
         <planeGeometry args={[width, 1.1]} />
-        <meshStandardMaterial color="#2a3036" roughness={0.7} />
+        <meshStandardMaterial
+          alphaMap={bandMask}
+          alphaTest={0.5}
+          color="#2a3036"
+          roughness={0.7}
+        />
       </mesh>
       {/* Entrance tunnel walls to the south (car comes in here). */}
       {[-3.8, 4.2].map((x) => (
@@ -337,6 +370,70 @@ function Fixtures() {
   );
 }
 
+/** The lit cabin behind the lift doors. */
+/**
+ * The cabin glows by itself instead of carrying a light: one more light
+ * would make every material's shader heavier for a room seen only at the end.
+ */
+function LiftCabin() {
+  const { half, depth: d, height } = LIFT_SHAFT.cabin;
+  const back = GARAGE.minZ - d;
+  const mid = GARAGE.minZ - d / 2;
+  const steel = (
+    <meshStandardMaterial
+      color="#a9b0b4"
+      metalness={0.55}
+      roughness={0.32}
+      emissive="#6f6a60"
+      emissiveIntensity={0.55}
+    />
+  );
+  return (
+    <group position={[elevatorDoor.x, 0, 0]}>
+      <mesh position={[0, 0.005, mid]} rotation-x={-Math.PI / 2}>
+        <planeGeometry args={[half * 2, d]} />
+        <meshStandardMaterial
+          color="#2b2f33"
+          roughness={0.8}
+          emissive="#3a3630"
+          emissiveIntensity={0.6}
+        />
+      </mesh>
+      <mesh position={[0, height, mid]} rotation-x={Math.PI / 2}>
+        <planeGeometry args={[half * 2, d]} />
+        <meshStandardMaterial
+          color="#d9dcd8"
+          roughness={0.6}
+          emissive="#d9d2c2"
+          emissiveIntensity={0.5}
+        />
+      </mesh>
+      <mesh position={[0, height - 0.01, mid]} rotation-x={Math.PI / 2}>
+        <planeGeometry args={[half * 1.2, d * 0.6]} />
+        <meshBasicMaterial color="#fff4dc" toneMapped={false} />
+      </mesh>
+      <mesh position={[0, height / 2, back]}>
+        <planeGeometry args={[half * 2, height]} />
+        {steel}
+      </mesh>
+      {[-1, 1].map((side) => (
+        <mesh
+          key={side}
+          position={[side * half, height / 2, mid]}
+          rotation-y={(-side * Math.PI) / 2}
+        >
+          <planeGeometry args={[d, height]} />
+          {steel}
+        </mesh>
+      ))}
+      <mesh position={[0, 0.95, back + 0.06]}>
+        <boxGeometry args={[half * 1.5, 0.04, 0.04]} />
+        <meshStandardMaterial color="#e3e7e9" metalness={0.9} roughness={0.2} />
+      </mesh>
+    </group>
+  );
+}
+
 function Lobby() {
   const lift = signTexture("LIFT  ↑  AUFZUG", {
     bg: "#18222b",
@@ -346,36 +443,51 @@ function Lobby() {
   const exit = signTexture("EXIT  →", { bg: "#0d5c3a" });
   const level = signTexture("LEVEL B2", { bg: "#1b1d1f", fg: "#f2c230" });
   const door = elevatorDoor;
+  const frameDepth = 0.32;
+  const frameZ = GARAGE.minZ + frameDepth / 2;
+  const front = GARAGE.minZ + frameDepth + 0.01;
   return (
     <group>
-      {/* Lit glass lobby box around the lift doors. */}
-      <mesh position={[door.x, 1.45, door.z + 0.12]}>
-        <boxGeometry args={[3.6, 2.9, 0.2]} />
+      {/* Lift frame around the opening; the doors slide into it. */}
+      {[-1, 1].map((side) => (
+        <mesh
+          key={side}
+          position={[
+            door.x + (side * (LIFT_SHAFT.half + LIFT_SHAFT.frameHalf)) / 2,
+            1.45,
+            frameZ,
+          ]}
+        >
+          <boxGeometry
+            args={[LIFT_SHAFT.frameHalf - LIFT_SHAFT.half, 2.9, frameDepth]}
+          />
+          <meshStandardMaterial
+            color="#3a4246"
+            metalness={0.6}
+            roughness={0.35}
+          />
+        </mesh>
+      ))}
+      <mesh position={[door.x, (LIFT_SHAFT.height + 2.9) / 2, frameZ]}>
+        <boxGeometry
+          args={[LIFT_SHAFT.half * 2, 2.9 - LIFT_SHAFT.height, frameDepth]}
+        />
         <meshStandardMaterial
           color="#3a4246"
           metalness={0.6}
           roughness={0.35}
         />
       </mesh>
-      {[-0.52, 0.52].map((dx) => (
-        <mesh key={dx} position={[door.x + dx, 1.12, door.z + 0.24]}>
-          <boxGeometry args={[1.02, 2.2, 0.05]} />
-          <meshStandardMaterial
-            color="#b9c2c6"
-            metalness={0.95}
-            roughness={0.22}
-          />
-        </mesh>
-      ))}
-      <mesh position={[door.x, 2.3, door.z + 0.25]}>
+      <LiftCabin />
+      <mesh position={[door.x, 2.32, front]}>
         <boxGeometry args={[2.3, 0.06, 0.04]} />
         <meshBasicMaterial color="#ffe3a8" toneMapped={false} />
       </mesh>
-      <mesh position={[door.x + 1.45, 1.2, door.z + 0.24]}>
+      <mesh position={[door.x + 1.45, 1.2, front]}>
         <circleGeometry args={[0.05, 16]} />
         <meshBasicMaterial color="#ffb347" toneMapped={false} />
       </mesh>
-      <mesh position={[door.x, 2.68, door.z + 0.25]}>
+      <mesh position={[door.x, 2.68, front]}>
         <planeGeometry args={[2.4, 0.45]} />
         <meshBasicMaterial map={lift} toneMapped={false} />
       </mesh>

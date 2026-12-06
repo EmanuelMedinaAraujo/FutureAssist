@@ -41,6 +41,9 @@ const labels = transcriptRules.map(({ id }) => id);
 const codeLabels = transcriptRules
   .filter(({ kind }) => kind !== "vehicle")
   .map(({ id }) => id);
+const carLabels = transcriptRules
+  .filter(({ kind }) => kind === "vehicle")
+  .map(({ id }) => id);
 const data = readFileSync(new URL("./matcher.tsv", import.meta.url), "utf8")
   .trimEnd()
   .split("\n")
@@ -94,6 +97,7 @@ function evaluate(layer) {
     perRule,
     overall: summary(labels),
     codePhrases: summary(codeLabels),
+    carCommands: summary(carLabels),
     confusions: predictions
       .filter((r) => r[layer] !== r.expected)
       .map(({ expected, group, text, [layer]: predicted }) => ({

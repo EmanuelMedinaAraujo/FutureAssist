@@ -21,10 +21,11 @@ import * as THREE from "three";
 import { CarDisplay } from "./carDisplay";
 import { Garage3D } from "./Garage3D";
 import type { Game } from "./game";
-import { liftRoute, parkedCars } from "./game";
-import { elevator, GARAGE } from "./layout";
+import { parkedCars } from "./game";
+import { CAR_HALF, elevator, elevatorDoor, GARAGE, LIFT_SHAFT } from "./layout";
 import { setLoadProgress } from "./loadProgress";
 import {
+  AfterModels,
   BlobShadow,
   CarBody,
   type CarRig,
@@ -60,7 +61,11 @@ function CameraRig({ game }: { game: Game }) {
     const { car, lena } = game.world;
     let desired: THREE.Vector3;
     let aim: THREE.Vector3;
-    if (!onFoot) {
+    if (game.phase === "lift") {
+      // The ending: a still shot of the lift doors from the lobby.
+      desired = tmp.set(1.4, 1.65, elevatorDoor.z + 5.4);
+      aim = look.set(0, 1.2, elevatorDoor.z - 0.6);
+    } else if (!onFoot) {
       const h = game.carHeading + game.lookYaw;
       const fx = Math.sin(h);
       const fz = -Math.cos(h);
@@ -230,9 +235,9 @@ function PlayerCar({ game }: { game: Game }) {
     if (reverse.current) reverse.current.intensity = reversing ? 5 : 0;
     if (clock.elapsedTime >= nextDraw.current) {
       // On foot the display is rarely in view: refresh it slowly.
-      const onFoot = game.phase === "walking" || game.phase === "exiting";
-      // While Mara speaks, her level meter on the display needs more frames.
-      const talking = !onFoot && game.voiceState === "speaking";
+      const onFoot = game.phase !== "intro" && game.phase !== "parked";
+      // Mara's orb on the display breathes and pulses: give it more frames.
+      const talking = !onFoot && game.voiceState !== "off";
       nextDraw.current =
         clock.elapsedTime + (onFoot ? 1 : talking ? 1 / 15 : 0.15);
       display.draw(game, performance.now());
@@ -247,8 +252,7 @@ function PlayerCar({ game }: { game: Game }) {
       // See-through glass from the driver's seat, tinted from outside.
       const inside =
         game.view === "first" &&
-        game.phase !== "walking" &&
-        game.phase !== "exiting";
+        (game.phase === "intro" || game.phase === "parked");
       for (const m of r.glass) m.opacity = inside ? 0.12 : 0.62;
       if (r.door)
         r.door.rotation.y = THREE.MathUtils.damp(
@@ -263,7 +267,8 @@ function PlayerCar({ game }: { game: Game }) {
       dome.current.intensity =
         s.driverDoor === "open" || (game.phase === "parked" && !s.ignition)
           ? 2.2
-          : game.view === "first" && game.phase !== "walking"
+          : game.view === "first" &&
+              (game.phase === "intro" || game.phase === "parked")
             ? 0.8
             : 0;
   });
@@ -362,117 +367,145 @@ function ParkedCars({ game }: { game: Game }) {
   );
 }
 
-/** A soft pulsing marker over the lift, like a GTA objective blip. */
-const ROUTE_STEP = 0.75;
-const chevron = (() => {
+/** The mirror face of the car model, in car space (metres, forward/up). */
+const MIRROR = { forward: 0.44, height: 1.287, width: 0.258, tall: 0.057 };
+const MIRROR_GAIN = 7;
+
+/** A rounded mirror face with UVs spanning the whole rectangle. */
+function mirrorGeometry() {
+  const w = MIRROR.width / 2;
+  const h = MIRROR.tall / 2;
+  const r = 0.018;
   const shape = new THREE.Shape();
-  shape.moveTo(-0.32, -0.1);
-  shape.lineTo(0, 0.2);
-  shape.lineTo(0.32, -0.1);
-  shape.lineTo(0.32, -0.26);
-  shape.lineTo(0, 0.04);
-  shape.lineTo(-0.32, -0.26);
-  shape.closePath();
-  const geometry = new THREE.ShapeGeometry(shape);
-  // Lie flat, pointing north (-z) before each instance turns it.
-  geometry.rotateX(-Math.PI / 2);
+  shape.moveTo(-w + r, -h);
+  shape.lineTo(w - r, -h);
+  shape.quadraticCurveTo(w, -h, w, -h + r);
+  shape.lineTo(w, h - r);
+  shape.quadraticCurveTo(w, h, w - r, h);
+  shape.lineTo(-w + r, h);
+  shape.quadraticCurveTo(-w, h, -w, h - r);
+  shape.lineTo(-w, -h + r);
+  shape.quadraticCurveTo(-w, -h, -w + r, -h);
+  const geometry = new THREE.ShapeGeometry(shape, 6);
+  const position = geometry.getAttribute("position");
+  const uv = geometry.getAttribute("uv");
+  for (let i = 0; i < position.count; i++)
+    uv.setXY(
+      i,
+      position.getX(i) / (2 * w) + 0.5,
+      position.getY(i) / (2 * h) + 0.5,
+    );
   return geometry;
-})();
+}
 
 /**
- * The way to the lift, painted on the floor like a car's AR navigation:
- * amber chevrons from the driver door, with a pulse running towards the lift.
+ * The rear-view mirror shows a roof camera at the back of the car, like a
+ * digital mirror: the garage behind stays readable instead of the dark cabin.
+ * It only renders from the driver's seat.
  */
-function LiftRoute({ game }: { game: Game }) {
-  const mesh = useRef<THREE.InstancedMesh>(null);
-  const marks = useRef<{ s: number }[]>([]);
-  const builtFor = useRef("");
-  const colour = useMemo(() => new THREE.Color(), []);
-  useFrame(({ clock }) => {
-    const m = mesh.current;
-    if (!m) return;
-    m.visible =
-      (game.phase === "parked" ||
-        game.phase === "exiting" ||
-        game.phase === "walking") &&
-      !game.arrived;
-    if (!m.visible || !m.instanceColor) return;
-    // Lay the chevrons once the car stands still in its bay.
-    const { car } = game.world;
-    const key = `${car.x.toFixed(2)},${car.z.toFixed(2)},${game.carHeading.toFixed(2)}`;
-    if (builtFor.current !== key) {
-      builtFor.current = key;
-      const route = liftRoute(car, game.carHeading);
-      const o = new THREE.Object3D();
-      const placed: { s: number }[] = [];
-      let travelled = 0;
-      let next = 0.6;
-      for (let i = 1; i < route.length; i++) {
-        const a = route[i - 1];
-        const b = route[i];
-        if (!a || !b) continue;
-        const dx = b.x - a.x;
-        const dz = b.z - a.z;
-        const length = Math.hypot(dx, dz);
-        while (next <= travelled + length && placed.length < 64) {
-          const d = next - travelled;
-          o.position.set(
-            a.x + (dx * d) / length,
-            0.025,
-            a.z + (dz * d) / length,
-          );
-          o.rotation.set(0, Math.atan2(-dx, -dz), 0);
-          o.updateMatrix();
-          m.setMatrixAt(placed.length, o.matrix);
-          placed.push({ s: next });
-          next += ROUTE_STEP;
-        }
-        travelled += length;
-      }
-      marks.current = placed;
-      m.count = placed.length;
-      m.instanceMatrix.needsUpdate = true;
-    }
-    // A pulse runs along the route towards the lift.
-    const head = (clock.elapsedTime * 7) % 34;
-    marks.current.forEach((mark, i) => {
-      const behind = head - mark.s;
-      const pulse = behind >= 0 && behind < 3.5 ? 1 - behind / 3.5 : 0;
-      colour.setRGB(
-        0.45 + pulse * 0.55,
-        0.27 + pulse * 0.45,
-        0.05 + pulse * 0.25,
-      );
-      m.setColorAt(i, colour);
+function RearMirror({ game }: { game: Game }) {
+  const { gl, scene } = useThree();
+  const { mesh, camera, target } = useMemo(() => {
+    const target = new THREE.WebGLRenderTarget(512, 112, {
+      type: THREE.HalfFloatType,
     });
-    m.instanceColor.needsUpdate = true;
+    // A mirror is flipped left to right.
+    target.texture.wrapS = THREE.RepeatWrapping;
+    target.texture.repeat.x = -1;
+    const mesh = new THREE.Mesh(
+      mirrorGeometry(),
+      // A camera mirror exposes for the dark garage, like the real ones.
+      new THREE.MeshBasicMaterial({
+        map: target.texture,
+        color: new THREE.Color().setScalar(MIRROR_GAIN),
+      }),
+    );
+    mesh.visible = false;
+    const camera = new THREE.PerspectiveCamera(
+      16,
+      MIRROR.width / MIRROR.tall,
+      0.2,
+      80,
+    );
+    return { mesh, camera, target };
+  }, []);
+  useEffect(
+    () => () => {
+      target.dispose();
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+    },
+    [mesh, target],
+  );
+  const frame = useRef(0);
+  useFrame(() => {
+    const seated =
+      game.view === "first" &&
+      (game.phase === "intro" || game.phase === "parked");
+    mesh.visible = seated;
+    if (!seated) return;
+    const { car } = game.world;
+    const h = game.carHeading;
+    const fx = Math.sin(h);
+    const fz = -Math.cos(h);
+    mesh.position.set(
+      car.x + fx * MIRROR.forward,
+      MIRROR.height,
+      car.z + fz * MIRROR.forward,
+    );
+    mesh.rotation.set(0, -h, 0);
+    // Every other frame is enough for a mirror.
+    if (frame.current++ % 2) return;
+    const back = CAR_HALF.length + 0.1;
+    camera.position.set(car.x - fx * back, 1.45, car.z - fz * back);
+    camera.lookAt(car.x - fx * 12, 1.05, car.z - fz * 12);
+    mesh.visible = false;
+    const previous = gl.getRenderTarget();
+    gl.setRenderTarget(target);
+    gl.render(scene, camera);
+    gl.setRenderTarget(previous);
+    mesh.visible = true;
+  });
+  return <primitive object={mesh} />;
+}
+
+/** The lift doors slide into the frame as the ending plays. */
+function LiftDoors({ game }: { game: Game }) {
+  const left = useRef<THREE.Mesh>(null);
+  const right = useRef<THREE.Mesh>(null);
+  const leaf = LIFT_SHAFT.half;
+  useFrame(() => {
+    const open = game.liftDoors * leaf;
+    if (left.current)
+      left.current.position.x = elevatorDoor.x - leaf / 2 - open;
+    if (right.current)
+      right.current.position.x = elevatorDoor.x + leaf / 2 + open;
   });
   return (
-    <instancedMesh
-      ref={(m) => {
-        mesh.current = m;
-        // Allocate per-instance colours before the first frame.
-        if (m && !m.instanceColor) {
-          m.setColorAt(0, new THREE.Color("#ffb547"));
-          m.count = 0;
-        }
-      }}
-      args={[chevron, undefined, 64]}
-      frustumCulled={false}
-      renderOrder={2}
-    >
-      <meshBasicMaterial
-        toneMapped={false}
-        transparent
-        opacity={0.9}
-        depthWrite={false}
-        polygonOffset
-        polygonOffsetFactor={-2}
-      />
-    </instancedMesh>
+    <group>
+      {[left, right].map((ref, i) => (
+        <mesh
+          key={i === 0 ? "left" : "right"}
+          ref={ref}
+          position={[
+            elevatorDoor.x + (i === 0 ? -leaf / 2 : leaf / 2),
+            LIFT_SHAFT.height / 2,
+            LIFT_SHAFT.doorZ,
+          ]}
+        >
+          <boxGeometry args={[leaf - 0.01, LIFT_SHAFT.height, 0.04]} />
+          <meshStandardMaterial
+            color="#b9c2c6"
+            metalness={0.95}
+            roughness={0.22}
+          />
+        </mesh>
+      ))}
+    </group>
   );
 }
 
+/** A soft pulsing marker over the lift, like a GTA objective blip. */
 function ObjectiveMarker({ game }: { game: Game }) {
   const ref = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
@@ -600,9 +633,30 @@ function GameLoop({
       (idleFrames.current > 3 || waited.current > 20)
     ) {
       stage.current = "compiling";
-      void gl
-        .compileAsync(scene, camera)
+      // Hidden people (visitors, the stranger) and the ending's lift would
+      // otherwise compile when they first appear, freezing the game for
+      // seconds on software rendering. Lights stay as they are: the light
+      // count is part of every shader.
+      const hidden: THREE.Object3D[] = [];
+      scene.traverse((o) => {
+        if (!o.visible && !(o as THREE.Light).isLight) {
+          hidden.push(o);
+          o.visible = true;
+        }
+      });
+      const compiled = [gl.compileAsync(scene, camera)];
+      // The mirror renders into a texture, which needs its own variant.
+      const offscreen = new THREE.WebGLRenderTarget(1, 1, {
+        type: THREE.HalfFloatType,
+      });
+      const previous = gl.getRenderTarget();
+      gl.setRenderTarget(offscreen);
+      compiled.push(gl.compileAsync(scene, camera));
+      gl.setRenderTarget(previous);
+      for (const o of hidden) o.visible = false;
+      void Promise.all(compiled)
         .catch(() => undefined)
+        .then(() => offscreen.dispose())
         .finally(() => {
           stage.current = "running";
           onReady();
@@ -632,7 +686,9 @@ export function GameScene({
       >
         <color attach="background" args={["#040607"]} />
         <fogExp2 attach="fog" args={["#0a0f12", 0.032]} />
-        <GameLoop onFrame={onFrame} onReady={onReady} />
+        <AfterModels>
+          <GameLoop onFrame={onFrame} onReady={onReady} />
+        </AfterModels>
         <hemisphereLight args={["#a9bccb", "#24272a", 0.85]} />
         <Garage3D quality={quality} />
         <QualityGovernor quality={quality} setQuality={setQuality} />
@@ -641,7 +697,9 @@ export function GameScene({
         <Human
           who="lena"
           walker={() =>
-            game.phase === "walking" || game.phase === "exiting"
+            game.phase === "walking" ||
+            game.phase === "exiting" ||
+            game.phase === "lift"
               ? game.world.lena
               : undefined
           }
@@ -667,7 +725,8 @@ export function GameScene({
           />
         ))}
         <ObjectiveMarker game={game} />
-        <LiftRoute game={game} />
+        <RearMirror game={game} />
+        <LiftDoors game={game} />
         <CameraRig game={game} />
         {quality === "high" && (
           <EffectComposer multisampling={4}>

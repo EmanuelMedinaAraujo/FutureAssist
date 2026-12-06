@@ -12,7 +12,7 @@ export type Summarize = (
 ) => Promise<string[]>;
 
 const safetyLanguage =
-  /\b(?:alerts?|alarm|danger|safety|safe|emergency|police|112|ambulance|watchdog|covert|escalat\w*|acknowledg\w*|location|garage|elevator|(?:follow|stalk|attack|shoot|kill|honk|threat|scream|scare|grab|pressur|hurt|lock|unlock)\w*|headlights|check in|hang up|call my|call mom|contact my|contact mom|contact friend|mom says hi|still with me)\b/u;
+  /\b(?:alerts?|alarm|danger|safety|safe|emergency|police|112|ambulance|watchdog|covert|escalat\w*|acknowledg\w*|location|garage|elevator|(?:follow|stalk|attack|shoot|kill|honk|threat|scream|scare|grab|pressur|hurt|lock|unlock)\w*|headlights|check in|hang up|call my|call mom|contact my|contact mom|contact friend|\w+ says hi|still with me)\b/u;
 const privateDetail =
   /\b(?:address|password|passcode|secret|phone number|medical|diagnos\w*|credit card|bank account|passport)\b|\d{3,}/u;
 

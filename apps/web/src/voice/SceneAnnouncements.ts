@@ -6,10 +6,18 @@ import {
 
 const MEDIUM_WAIT_MS = 2200;
 const LOW_WAIT_MS = 5000;
+/** A turn-away corrects a warning, so it may cut in almost at once... */
+const MOVED_AWAY_WAIT_MS = 600;
+/**
+ * ...but only once the warning is audible: Gemini starts speaking about
+ * 1.3 s after a prompt, so this leaves time for its first words.
+ */
+const WARNING_HEARD_MS = 2500;
 const SAFETY_MAX_AGE_MS = 10_000;
 
 type PendingAnnouncement = {
   text: string;
+  type: AnnounceEvent["type"];
   track?: string | null;
   urgency: Urgency;
   dispatchAt: number;
@@ -22,6 +30,8 @@ type PendingAnnouncement = {
 export class SceneAnnouncements {
   private pending = new Set<PendingAnnouncement>();
   private warnedHigh = new Set<string | null>();
+  /** Tracks Mara has already warned about, and when the warning went out. */
+  private warned = new Map<string | null, number>();
 
   constructor(
     private readonly send: (text: string, interrupt: boolean) => void,
@@ -38,6 +48,22 @@ export class SceneAnnouncements {
     const now = Date.now();
     let dispatchAt =
       now + (urgency === "medium" ? MEDIUM_WAIT_MS : LOW_WAIT_MS);
+    if (event.type === "person_moved_away") {
+      // Nobody was warned about them: the turn alone is not news.
+      const warnedAt = this.warned.get(track ?? null);
+      if (warnedAt === undefined) {
+        for (const item of this.pending)
+          if (item.track === track) {
+            this.remove(item);
+            item.resolve();
+          }
+        return;
+      }
+      dispatchAt = Math.max(
+        now + MOVED_AWAY_WAIT_MS,
+        warnedAt + WARNING_HEARD_MS,
+      );
+    }
     if (track !== undefined) {
       if (
         event.type === "approach" &&
@@ -57,13 +83,16 @@ export class SceneAnnouncements {
     const text = formatAnnouncement(event, urgency);
     if (urgency === "high") {
       this.send(text, true);
-      if (track !== undefined && event.type === "approach")
+      if (track !== undefined && event.type === "approach") {
         this.warnedHigh.add(track);
+        this.warned.set(track, Date.now());
+      }
       return;
     }
     return new Promise<void>((resolve, reject) => {
       const item: PendingAnnouncement = {
         text,
+        type: event.type,
         track,
         urgency,
         resolve,
@@ -88,11 +117,20 @@ export class SceneAnnouncements {
 
   flush() {
     if (!this.canSend()) return false;
-    for (const item of this.pending) {
-      if (item.urgency === "medium" && this.dispatch(item, false)) return true;
+    const now = Date.now();
+    // A turn-away waits until its warning has been heard.
+    const ready = [...this.pending].filter(
+      (item) => item.type !== "person_moved_away" || now >= item.dispatchAt,
+    );
+    for (const item of ready) {
+      if (
+        (item.urgency === "medium" || item.type === "person_moved_away") &&
+        this.dispatch(item, false)
+      )
+        return true;
     }
-    for (const item of this.pending) {
-      if (this.dispatch(item, false)) return true;
+    for (const item of ready) {
+      if (this.pending.has(item) && this.dispatch(item, false)) return true;
     }
     return false;
   }
@@ -103,6 +141,7 @@ export class SceneAnnouncements {
       item.reject(new Error("The call ended before the announcement."));
     }
     this.warnedHigh.clear();
+    this.warned.clear();
   }
 
   private remove(item: PendingAnnouncement) {
@@ -118,6 +157,8 @@ export class SceneAnnouncements {
     }
     try {
       this.send(item.text, interrupt);
+      if (item.type === "approach")
+        this.warned.set(item.track ?? null, Date.now());
       item.resolve();
       return true;
     } catch (error) {

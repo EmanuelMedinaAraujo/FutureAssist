@@ -21,6 +21,7 @@ import {
   DRIVE,
   DRIVE_SECONDS,
   elevator,
+  elevatorDoor,
   emptyBays,
   forwardPath,
   GARAGE,
@@ -34,7 +35,14 @@ import {
 } from "./layout";
 
 type Send = (message: SimulationInput) => boolean;
-export type Phase = "intro" | "parked" | "exiting" | "walking";
+export type Phase = "intro" | "parked" | "exiting" | "walking" | "lift";
+
+/** The lift cabin behind the doors in the north wall. */
+export const LIFT = {
+  door: { x: elevatorDoor.x, z: elevatorDoor.z + 0.45 },
+  inside: { x: elevatorDoor.x, z: elevatorDoor.z - 1.05 },
+  doorSeconds: 1.1,
+};
 export type View = "third" | "first";
 
 const WALK = 1.55;
@@ -303,6 +311,11 @@ export class Game {
   walkTime = 0;
   doorOpenUntil = 0;
   arrived = false;
+  /** The ending: Lena rides the lift. Doors 0 = closed, 1 = open. */
+  liftDoors = 0;
+  liftDone = false;
+  private liftTime = 0;
+  private liftInsideAt = 0;
   stranger: Stranger = this.freshStranger();
   visitors: Visitor[] = [];
   private visitorCount = 0;
@@ -357,6 +370,9 @@ export class Game {
     this.doorOpenUntil = 0;
     this.parkCueSent = 0;
     this.arrived = false;
+    this.liftDoors = 0;
+    this.liftDone = false;
+    this.liftTime = this.liftInsideAt = 0;
     this.lastFrame = "";
     this.lookYaw = 0;
     this.lookPitch = -0.12;
@@ -442,6 +458,7 @@ export class Game {
     if (this.phase === "intro") this.drive(dt);
     else if (this.phase === "exiting" || this.phase === "walking")
       this.walk(dt);
+    else if (this.phase === "lift") this.rideLift(dt);
     if (this.phase === "parked") this.park();
     if (this.doorOpenUntil && this.clock >= this.doorOpenUntil) {
       this.doorOpenUntil = 0;
@@ -560,6 +577,71 @@ export class Game {
     const dz = (-Math.cos(h) * forward + Math.sin(h) * strafe) * step;
     this.moveCircle(lena, dx, dz);
     if (this.lookYaw) this.lookYaw *= 1 - Math.min(1, dt * 3);
+  }
+
+  /** The ending: the lift doors open, Lena steps in and they close. */
+  enterLift() {
+    if (this.phase !== "walking") return false;
+    this.phase = "lift";
+    this.view = "third";
+    this.keys.clear();
+    this.liftTime = this.liftInsideAt = 0;
+    this.version++;
+    return true;
+  }
+
+  private rideLift(dt: number) {
+    this.liftTime += dt;
+    const lena = this.world.lena;
+    const opening = Math.min(1, this.liftTime / LIFT.doorSeconds);
+    if (!this.liftInsideAt) {
+      this.liftDoors = opening;
+      // Walk to the doors, then into the cabin once they are mostly open.
+      const atDoor = distance(lena, LIFT.door) < 0.12 || lena.z < LIFT.door.z;
+      const target = atDoor && opening > 0.7 ? LIFT.inside : LIFT.door;
+      const left = this.walkTowards(lena, target, dt);
+      if (target === LIFT.inside && left < 0.05) {
+        this.liftInsideAt = this.liftTime;
+        lena.moving = false;
+        this.version++;
+      }
+      return;
+    }
+    // Inside: turn round to face the doors, then they close.
+    const since = this.liftTime - this.liftInsideAt;
+    lena.heading = wrap(
+      lena.heading + clamp(wrap(Math.PI - lena.heading), -TURN * dt, TURN * dt),
+    );
+    const closing = clamp((since - 0.9) / LIFT.doorSeconds, 0, 1);
+    this.liftDoors = 1 - closing;
+    if (
+      closing >= 1 &&
+      since > 0.9 + LIFT.doorSeconds + 0.6 &&
+      !this.liftDone
+    ) {
+      this.liftDone = true;
+      this.version++;
+    }
+  }
+
+  /** Moves without collisions (the lift is outside the garage box). */
+  private walkTowards(p: Walker, target: { x: number; z: number }, dt: number) {
+    const dx = target.x - p.x;
+    const dz = target.z - p.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.02) {
+      p.moving = false;
+      return d;
+    }
+    const want = Math.atan2(dx, -dz);
+    p.heading = wrap(
+      p.heading + clamp(wrap(want - p.heading), -TURN * 2 * dt, TURN * 2 * dt),
+    );
+    const step = Math.min(d, WALK * 0.85 * dt);
+    p.x += (dx / d) * step;
+    p.z += (dz / d) * step;
+    p.moving = true;
+    return d - step;
   }
 
   /** True if a point (e.g. the camera) is inside a car or pillar. */
@@ -763,7 +845,8 @@ export class Game {
 
   /** Picks the nearest boardable car behind him and the path to its door. */
   private planRouteHome(s: Stranger) {
-    const candidates = boardableCars.filter((car) => car.z + 1.35 > s.z - 0.5);
+    // His car is a little further back, so he visibly turns round first.
+    const candidates = boardableCars.filter((car) => car.z + 1.35 > s.z + 2.5);
     const pool = candidates.length ? candidates : boardableCars;
     const car = pool.reduce((best, c) =>
       Math.abs(c.z - s.z) < Math.abs(best.z - s.z) ? c : best,
@@ -772,6 +855,7 @@ export class Game {
     const gap = car.z + 1.35;
     s.car = car;
     s.route = [
+      { x: s.x, z: s.z + 1.8 },
       { x: -2.7, z: gap },
       { x: -GARAGE.aisleHalf - 0.9, z: gap },
       { x: car.x - 0.55, z: gap },

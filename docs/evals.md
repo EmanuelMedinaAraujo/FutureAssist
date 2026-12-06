@@ -97,15 +97,15 @@ Perception, identity, contact status, connection loss and the watchdog are fixtu
 
 ## Matcher
 
-The [160 labelled final transcripts](../evals/matcher.tsv) include 50 secret-phrase triggers, 33 vehicle commands, and 77 negatives. The negatives include negations, quoted and third-person speech, habits, idioms, and past baking stories. Precision and recall pool results across the selected rules.
+The [174 labelled final transcripts](../evals/matcher.tsv) include 50 secret-phrase triggers, 41 car commands, and 83 negatives. The negatives include negations, quoted and third-person speech, habits, idioms, past baking stories, questions about the car's state and unlock requests. Precision and recall pool results across the selected rules.
 
-| Matcher stage | Secret-phrase precision | Secret-phrase recall | All-rules precision | All-rules recall |
+| Matcher stage | Secret-phrase precision | Secret-phrase recall | Car-command precision | Car-command recall |
 | --- | ---: | ---: | ---: | ---: |
-| Original lexical baseline | 81.8% | 36.0% | 90.9% | 48.2% |
-| Guarded lexical + offline intent | 100% | 72.0% | 100% | 69.9% |
-| Offline matcher + Gemini fallback | 100% | 94.0% | 100% | 83.1% |
+| Lexical matcher | 81.8% | 36.0% | 100% | 68.3% |
+| Guarded lexical + offline intent | 100% | 72.0% | 100% | 68.3% |
+| Offline matcher + Gemini fallback | 100% | 100% | 100% | 95.1% |
 
-The offline matcher recognized 36 of 50 secret-phrase triggers. The live run recovered 11 more with Gemini 3.1 Flash-Lite. It produced zero false positives on this corpus. With a 2-second timeout, half of the fallback calls timed out in a later run, so the timeout is now 4 seconds: a quiet alert or a flash a few seconds late is still useful, a missed one is not. In the 4-second re-run, 60 of 64 attempts completed, 3 timed out and one returned HTTP 429; median added latency was **690 ms**. Vehicle matching recognized 22 of 33 commands at every stage.
+The offline matcher recognized 36 of 50 secret-phrase triggers; Gemini 3.1 Flash-Lite recovered the other 14 in this run (an earlier run recovered 11). Car commands compare without articles and with leading politeness removed, so “please switch off my headlights” matches lexically. Polite questions such as “could you shut the headlights off” go to the same classifier call when they mention the car, lights, horn or doors; negations and unlock requests never do. When the voice model's car tool call arrives while that check is still running, the server waits for it instead of refusing. The fallback produced zero false positives on this corpus. The two remaining misses are “Switch the headlites on” and “Could you maybe dim the car lights for me”. With a 2-second timeout, half of the fallback calls timed out in an earlier run, so the timeout is 4 seconds: a quiet alert or a flash a few seconds late is still useful, a missed one is not. In the latest run, 67 of 70 calls completed, 2 timed out and one failed; median added latency was **658 ms**.
 
 Run the optional live stage after building the shared package. In a Git worktree, pass the primary checkout's `.env` path to Node if the local one is absent.
 

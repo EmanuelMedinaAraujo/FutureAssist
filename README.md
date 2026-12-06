@@ -19,11 +19,11 @@ Open <http://localhost:8080>. The system check comes first: select **Allow micro
 
 ## Play: arrive at the garage
 
-1. **Park.** The car drives in and reverses into the bay; the centre display shows the surround view. While it reverses, Mara offers company: say **“Yes, please”** or press **Y**. With **“No thanks”** or **N** she says goodbye and hangs up. An amber lamp in the middle of the screen and on the car display shows when she listens or speaks.
-2. **Walk.** **E** gets you out, **WASD** walks, **Shift** runs, **V** switches the camera. Amber chevrons on the floor and the car display show the way to the lift. The radar and the car display show what the four car cameras can see. Pillars and parked cars block their view.
+1. **Park.** The car drives in and reverses into the bay; the centre display shows the surround view. While it reverses, Mara asks whether she should stay on a call until you reach the lift: say **“Yes, please”** or press **Y**. With **“No thanks”** or **N** she says goodbye and hangs up. Her amber orb on the car's centre display shows when she listens or speaks. Once you accept, she tells you the way to the lift and the display draws the route.
+2. **Walk.** **E** gets you out, **WASD** walks, **Shift** runs, **V** switches the camera. The radar and the car display show what the four car cameras can see. Pillars and parked cars block their view.
 3. **Talk.** Ask Mara anything, including a joke. **M** mutes, **H** hangs up. Say **“Turn on the lights”** or **“Honk”** for the car.
-4. **If something feels off,** say **“I really want some cookies”** to flash the lights and sound the horn, or **“I'd love a cup of tea”** to alert a friend (see **Esc → Friends' phones**). Your own words work too, such as “I could murder a cuppa”: the server matches the wish, not the exact sentence.
-5. **Arrive.** At the lift, tell Mara you made it.
+4. **If something feels off,** say **“I really want some cookies”** to flash the lights and sound the horn, or **“I'd love a cup of tea”** to alert a friend. The screen then splits: on the right you are Anna in her flat, and **F** answers her phone (**X** declines). Mara confirms with “Oh, by the way, Anna says hi.” Your own words work too, such as “I could murder a cuppa”: the server matches the wish, not the exact sentence.
+5. **Arrive.** At the lift, tell Mara you made it (or press **Enter**). The doors open, you step in and they close behind you.
 
 **Esc → Developer tools** spawns people who walk up behind you or run at you from ahead, so you can hear Mara's warnings on demand. The server prints one log line per event.
 
@@ -46,11 +46,11 @@ Open <http://localhost:8080>. The system check comes first: select **Allow micro
 | End of speech → first audio, p50 / p90 | 916 / 1,724 ms |
 | Barge-in → Mara stops, p50 | 211 ms |
 | Warning dispatched → Mara starts speaking, p50 | 487 ms |
-| Secret phrases recognised in 160 labelled transcripts (`evals/matcher.mjs --semantic`) | 47 / 50, 0 false triggers |
+| Secret phrases and car commands recognised in 174 labelled transcripts (`evals/matcher.mjs --semantic`) | 50 / 50 phrases, 39 / 41 commands, 0 false triggers |
 
 The scenarios stream recorded speech at real time through the same Live setup the app uses. They cover the offer, casual declines, jokes, warnings while the user is talking, covert phrases, car controls, 10 dB garage noise, fast quiet speech and interruptions. Prompt evals, the phrase-matcher corpus, browser latency and the remaining failures are in the [evaluation notes](docs/evals.md).
 
-233 unit tests and six live browser suites (`pnpm e2e:*`) cover the session flow, warnings, phrases, escalation, call drops, the parking path and camera line of sight.
+251 unit tests and six live browser suites (`pnpm e2e:*`) cover the session flow, warnings, phrases, escalation, call drops, the parking path and camera line of sight.
 
 ## Configuration
 

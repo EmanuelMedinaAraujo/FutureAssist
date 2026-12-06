@@ -453,9 +453,10 @@ kbd {
   .game .hud-phone-wave span,
   .game .mission-passed h2,
   .game .dev-panel,
-  .game .mara-orb,
-  .game .mara-ring,
-  .game .loading-start {
+  .game .loading-start,
+  .game .friend-call,
+  .game .friend-call-phone,
+  .game .friend-room-buzz {
     animation: none;
   }
   .game .loading-bar > span {

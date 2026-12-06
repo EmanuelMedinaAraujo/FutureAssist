@@ -5,6 +5,7 @@ import type {
   ServerMessage,
   VehicleAction,
 } from "@night-companion/shared";
+import { CLASSIFY_TIMEOUT_MS } from "./semantic-phrase.js";
 import {
   createVoiceMatcher,
   type TranscriptMatch,
@@ -156,7 +157,16 @@ export function createVoiceActions(
         }
       });
     }
-    const timer = setTimeout(finish, TOOL_EARLY_MS);
+    // A meaning check still running may yet confirm the request: wait for it.
+    const deadline = Date.now() + TOOL_EARLY_MS + CLASSIFY_TIMEOUT_MS + 250;
+    const expire = () => {
+      if (pendingClassification && Date.now() < deadline) {
+        timer = setTimeout(expire, 100);
+        return;
+      }
+      finish();
+    };
+    let timer = setTimeout(expire, TOOL_EARLY_MS);
     pendingTools.set(id, finish);
     if (matchesTool(latest, action)) finish(latest);
   }
