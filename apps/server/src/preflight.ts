@@ -42,7 +42,7 @@ export function createPreflight(
       key: config.geminiApiKey,
       headers: (key: string) => new Headers({ "x-goog-api-key": key }),
     },
-  }[config.voiceProvider];
+  }[config.voiceProvider === "gpt-live" ? "openai" : config.voiceProvider];
 
   let cached: { check: PreflightCheck; expiresAt: number } | undefined;
   let pending: Promise<PreflightCheck> | undefined;
@@ -135,7 +135,9 @@ export function createPreflight(
                 voice.status === "ok"
                   ? config.voiceProvider === "gemini"
                     ? `Mara is configured for Gemini Live (${config.geminiLiveModel}).`
-                    : "Mara is configured for OpenAI Realtime."
+                    : config.voiceProvider === "gpt-live"
+                      ? "Mara is configured for GPT-Live 1.1. Start a call to check voice access."
+                      : "Mara is configured for OpenAI Realtime."
                   : voice.hint,
             },
       ],

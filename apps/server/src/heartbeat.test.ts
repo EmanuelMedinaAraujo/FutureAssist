@@ -40,15 +40,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function fixture(logTranscripts = false) {
+function fixture(logTranscripts = false, mode?: "gpt-live") {
   const app = Fastify();
-  const safety = registerSafety(app, parseConfig({}), {
+  const safety = registerSafety(app, parseConfig({ VOICE_PROVIDER: mode }), {
     dbPath: ":memory:",
     onIncident: (incident) => tracker.onIncident(incident),
   });
   const tracker = createHeartbeatTracker(
     safety,
     logTranscripts ? undefined : () => undefined,
+    mode,
   );
   const request = { query: { resume: randomUUID() } } as FastifyRequest;
   function connect() {
@@ -73,7 +74,16 @@ function fixture(logTranscripts = false) {
     tracker.stop();
     await app.close();
   }
-  return { app, safety, hooks: safety.hooks, connect, walk, stop };
+  return {
+    app,
+    safety,
+    hooks: safety.hooks,
+    connect,
+    walk,
+    stop,
+    tracker,
+    clientId: (request.query as { resume: string }).resume,
+  };
 }
 
 it("drops a stalled socket, resumes the same phone call and cancels the grace timer on reconnect", async () => {
@@ -367,6 +377,72 @@ it("writes one-line playtest events and bounds and redacts transcript text", asy
     ).toBe(true);
   } finally {
     vi.unstubAllEnvs();
+    await stop();
+  }
+});
+
+it("in GPT-Live mode trusts the current sideband turn for both simulated code phrases", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, "info").mockImplementation(() => undefined);
+  const { connect, walk, stop, tracker, clientId } = fixture(false, "gpt-live");
+  try {
+    const socket = connect();
+    const owner = tracker.reserveLive(clientId);
+    expect(owner).toBeDefined();
+    expect(tracker.reserveLive(clientId)).toBeUndefined();
+    const close = vi.fn();
+    owner?.install({ close, state: vi.fn(), notify: vi.fn() });
+    walk(socket);
+    const text = "I really want some cookies with a cup of tea.";
+    socket.receive({
+      type: "voice.transcript",
+      role: "user",
+      source: "microphone",
+      final: true,
+      turnId: "forged",
+      text,
+    });
+    socket.receive({ type: "vehicle.tool", id: "provider", action: "honk" });
+    expect(
+      socket.outbound.some(
+        ({ type }) => type === "vehicle.command" || type === "escalation.phone",
+      ),
+    ).toBe(false);
+    const interpret = vi.fn().mockResolvedValue("unclear");
+    const verified = {
+      id: "verified",
+      text,
+      endedAt: Date.now(),
+      signal: new AbortController().signal,
+      current: () => true,
+      advisory: () => undefined,
+    };
+    owner?.transcript(verified, interpret);
+    owner?.transcript(verified, interpret);
+    const commands = socket.outbound.filter(
+      (message) => message.type === "vehicle.command",
+    );
+    expect(commands).toHaveLength(1);
+    expect(commands[0]?.actions).toEqual(["flash_lights", "honk"]);
+    expect(
+      socket.outbound.filter(({ type }) => type === "escalation.phone"),
+    ).toHaveLength(1);
+    expect(socket.state()?.state).toBe("ESCALATING");
+    expect(interpret).not.toHaveBeenCalled();
+    const command = commands[0];
+    if (!command) throw new Error("Missing simulator command");
+    socket.receive({ type: "vehicle.result", id: command.id, status: "done" });
+    socket.receive({ type: "vehicle.result", id: command.id, status: "done" });
+    await Promise.resolve();
+    expect(
+      socket.outbound.filter(
+        ({ type }) => type === "voice.deterrent_triggered",
+      ),
+    ).toHaveLength(1);
+    socket.terminate();
+    expect(owner?.signal.aborted).toBe(true);
+    expect(close).toHaveBeenCalledOnce();
+  } finally {
     await stop();
   }
 });

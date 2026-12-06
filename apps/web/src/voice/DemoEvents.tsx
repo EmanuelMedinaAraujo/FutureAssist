@@ -72,6 +72,9 @@ export function DemoEvents({
   const [log, setLog] = useState<{ text: string; id: string }[]>([]);
   const [error, setError] = useState<string>();
   const enabled = voice.state === "listening" || voice.state === "speaking";
+  const available = voice.canInjectDemoEvents
+    ? tests
+    : tests.filter((test) => "spawn" in test);
 
   function record(text: string) {
     const id = crypto.randomUUID();
@@ -128,7 +131,7 @@ export function DemoEvents({
         </p>
       )}
       <div className="demo-events">
-        {tests.map((test) => (
+        {available.map((test) => (
           <button
             type="button"
             className="button secondary-button demo-event"

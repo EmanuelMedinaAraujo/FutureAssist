@@ -69,6 +69,7 @@ export function useConnection() {
   }, [resumeKey]);
 
   return {
+    clientId: resumeKey,
     connected,
     send,
     subscribe,

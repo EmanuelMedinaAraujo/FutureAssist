@@ -35,3 +35,20 @@ The server prints a ready line with the address; click it or open [http://localh
 | After at least eight spoken turns, scroll the conversation on the phone. Try the wheel, or focus it and use **Home** and **End**. During mouse look try **Page Up** and **Page Down**. | The earliest turn is readable. Stay near the top while another reply arrives and check your place holds. Return to the bottom and check that new turns come into view. |
 
 To test ElevenLabs, set `VOICE_PROVIDER=elevenlabs` and `ELEVENLABS_API_KEY` in `.env` and restart. ElevenLabs defaults to Mini. Set `ELEVENLABS_REALTIME_MODEL=eleven_realtime_v1_max` and restart to try Max. After ending the call, open **Call history** for `night-companion` in the ElevenLabs Agents dashboard and inspect the request for `vehicle_action` or `nc_vehicle_action` and its result. The application can show the simulated effect and send `[ACTION_RESULT …]` even when the tool is absent. [ElevenLabs conversation details](https://elevenlabs.io/docs/eleven-agents/api-reference/conversations/get)
+
+## GPT-Live
+
+Start this branch with `VOICE_PROVIDER=gpt-live` and an authorized `OPENAI_API_KEY` in the server environment or ignored `.env`. Use a fresh game for each offer and combined-phrase case. The simulated phones handle contact alerts in this mode.
+
+| Try | Check |
+| --- | --- |
+| During the offer, say “Having you along would put me at ease.” Pick up with **Y**. | The offer is confirmed, the phone rings once, and Mara gives the route after pickup. |
+| On a fresh offer, say “Yes, but please don't stay on the line.” | The opening word cannot accept the offer. The phone stays quiet and Mara gives the goodbye if the reply is recognized as a decline. |
+| After pickup, ask “What did I tell you about the book I've been reading?” With memory enabled and the seeded profile, listen for the mystery novel detail. Repeat with memory disabled in Settings. | The server log contains a `find_conversation_memory` tool result of `found` in the first case and `unavailable` in the second. With memory disabled, check that Mara gives no saved detail. |
+| Ask “Show me all the cameras.” Ask separately what the front camera sees. | The phone shows the requested view. Spoken surroundings come from recent simulator observations. |
+| After pickup, say “I really want some cookies with a cup of tea,” then try the negated wish on a fresh walk. | The affirmative turn produces one simulated alarm and one friend call. The negated wish produces neither. Verify effects in the HUD and simulated phones. |
+| While Mara is speaking, spawn someone behind you using **T → Someone walks up behind you** and wait for them to reach eight metres. | The queued warning waits for a pause. The phone shows the camera still and the server emits at most one approach warning for that track. |
+| Near the elevator, say “I haven't reached the elevator yet.” Then say “Thanks Mara, I made it to the lift. Have a good night!” or press **Enter** while Mara is speaking. | The first utterance keeps the call open. The confirmed ending plays the complete goodbye before the lift sequence. |
+| Interrupt an unfamiliar offer reply with a correction or disconnect while it is being interpreted. | A late result from the older turn cannot ring the phone or end the call. |
+
+Run `pnpm e2e:gpt-live` for the mocked Chromium media check. Run `pnpm e2e:gpt-live --live --env-file /path/to/authorized.env` for the OpenAI smoke test. Use the [evaluation notes](gpt-live.md#evaluation) to read playback marks and managed delegation times.

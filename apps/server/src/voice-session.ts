@@ -23,6 +23,21 @@ export function registerVoiceSession(
     reply.header("Cache-Control", "no-store");
     const profile = dynamicVariables();
     const prompt = agentConfig.systemPrompt;
+    if (config.voiceProvider === "gpt-live") {
+      if (!config.openAiApiKey)
+        return reply.code(503).send({
+          error: "Add OPENAI_API_KEY to .env to use VOICE_PROVIDER=gpt-live.",
+        });
+      return {
+        provider: "gpt-live",
+        dynamicVariables: {
+          ...profile,
+          memories: "",
+          contacts: "",
+          end_phrase_hint: "",
+        },
+      } satisfies VoiceSessionResponse;
+    }
     if (config.voiceProvider === "elevenlabs") {
       const agent = readiness.agent;
       if (!agent || !config.elevenLabsApiKey) {

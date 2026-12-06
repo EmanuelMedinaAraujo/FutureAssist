@@ -87,6 +87,7 @@ export function GameApp({
             isCameraName(requested) ? requested : likelyCamera(game),
             "asked",
           ),
+    audio,
   );
   const alerts = useFriendPhones(connection);
   // A friend's phone ringing splits the screen: the player answers as them.

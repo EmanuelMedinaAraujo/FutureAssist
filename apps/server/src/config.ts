@@ -14,7 +14,12 @@ const optionalSecret = z
 const environmentSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(8080),
   VOICE_PROVIDER: z
-    .enum(["elevenlabs", "openai", "gemini"] satisfies VoiceProviderName[])
+    .enum([
+      "elevenlabs",
+      "openai",
+      "gemini",
+      "gpt-live",
+    ] satisfies VoiceProviderName[])
     .default("gemini"),
   ELEVENLABS_API_KEY: optionalSecret,
   ELEVENLABS_VOICE_ID: optionalSecret,

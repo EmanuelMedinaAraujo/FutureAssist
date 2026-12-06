@@ -1,0 +1,487 @@
+import { randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
+import { liveFarewell } from "@night-companion/shared";
+import Fastify from "fastify";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type WebSocket from "ws";
+import { exchangeLiveOffer, type OpenAiEvent, renderFarewell } from "./api.js";
+import { connectLiveCall, createLiveNotices, type LiveOwner } from "./call.js";
+import { createLiveDelegation } from "./delegation.js";
+import { registerLiveRoutes } from "./routes.js";
+import {
+  createLiveTurns,
+  LIVE_TURN_MAX_AGE_MS,
+  reconcileLiveIntent,
+} from "./turns.js";
+
+afterEach(() => vi.useRealTimers());
+
+describe("mocked GPT-Live signaling", () => {
+  it("creates the unified session and returns only the SDP to the owning browser", async () => {
+    const app = Fastify();
+    const clientId = randomUUID();
+    const signal = new AbortController().signal;
+    const owner: LiveOwner = {
+      signal,
+      name: () => "Lena",
+      install: vi.fn(),
+      error: vi.fn(),
+      log: vi.fn(),
+      turnEnd: vi.fn(),
+      transcript: vi.fn(),
+      observe: (event) => event,
+      camera: () => ({}),
+    };
+    const request = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json(
+        {
+          session: { id: "live_mock", private: "never return" },
+          transport: { type: "webrtc", sdp: "test answer" },
+        },
+        { status: 201 },
+      ),
+    );
+    const attach = vi.fn().mockResolvedValue(undefined);
+    registerLiveRoutes(
+      app,
+      "test-server-key",
+      (candidate) => (candidate === clientId ? owner : undefined),
+      () => true,
+      () => [],
+      (key, id, name, sdp, signal) =>
+        exchangeLiveOffer(key, id, name, sdp, signal, request),
+      attach,
+    );
+
+    try {
+      const offer = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n";
+      const other = await app.inject({
+        method: "POST",
+        url: "/api/voice/live",
+        payload: { clientId: randomUUID(), sdp: offer },
+      });
+      expect(other.statusCode).toBe(409);
+      expect(request).not.toHaveBeenCalled();
+      const reply = await app.inject({
+        method: "POST",
+        url: "/api/voice/live",
+        payload: {
+          clientId,
+          sdp: offer,
+          session: { model: "untrusted override" },
+        },
+      });
+      expect(reply.statusCode).toBe(200);
+      expect(reply.json()).toEqual({ sdp: "test answer" });
+      expect(reply.headers["cache-control"]).toBe("no-store");
+      expect(attach).toHaveBeenCalledWith(
+        "test-server-key",
+        "live_mock",
+        owner,
+        expect.any(Function),
+        expect.any(AbortSignal),
+      );
+      const [url, options] = request.mock.calls[0] ?? [];
+      expect(url).toBe("https://api.openai.com/v1/live/sessions");
+      expect(new Headers(options?.headers).get("authorization")).toBe(
+        "Bearer test-server-key",
+      );
+      const body = JSON.parse(String(options?.body));
+      expect(body.transport).toEqual({ type: "webrtc", sdp: offer });
+      expect(body.session).toMatchObject({
+        model: "gpt-live-1.1",
+        store: false,
+        client: { data_channel: { allowed_client_events: [] } },
+        delegation: { type: "responses" },
+        triggers: [
+          { type: "decisions", event_type: "session.input_transcript.delta" },
+        ],
+      });
+      expect(
+        body.session.delegation.responses.tools.map(
+          ({ name }: { name: string }) => name,
+        ),
+      ).toEqual(["find_conversation_memory", "read_camera_observations"]);
+      expect(JSON.stringify(body)).not.toContain("test-server-key");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("waits for the transcription session, forwards reflected PCM, and closes both transports", async () => {
+    class Socket extends EventEmitter {
+      readyState = 0;
+      bufferedAmount = 0;
+      send = vi.fn();
+      open() {
+        this.readyState = 1;
+        this.emit("open");
+      }
+      close() {
+        if (this.readyState === 3) return;
+        this.readyState = 3;
+        this.emit("close");
+      }
+      receive(event: OpenAiEvent) {
+        this.emit("message", Buffer.from(JSON.stringify(event)));
+      }
+      messages() {
+        return this.send.mock.calls.map(([raw]) => JSON.parse(raw));
+      }
+    }
+    const sideband = new Socket();
+    const asr = new Socket();
+    const startup = new AbortController();
+    const ownership = new AbortController();
+    const install = vi.fn<LiveOwner["install"]>();
+    const transcript = vi.fn<LiveOwner["transcript"]>();
+    const error = vi.fn();
+    const attach = connectLiveCall(
+      "server-key",
+      "live_test",
+      {
+        signal: ownership.signal,
+        name: () => "Lena",
+        install,
+        error,
+        transcript,
+        log: vi.fn(),
+        turnEnd: vi.fn(),
+        observe: (event) => event,
+        camera: () => ({ status: "unavailable" }),
+      },
+      () => [],
+      startup.signal,
+      (path) =>
+        (path.endsWith("/attach") ? sideband : asr) as unknown as WebSocket,
+    );
+    try {
+      sideband.open();
+      asr.open();
+      expect(asr.messages()).toEqual([
+        expect.objectContaining({
+          type: "session.update",
+          session: expect.objectContaining({ type: "transcription" }),
+        }),
+      ]);
+      expect(install).not.toHaveBeenCalled();
+      asr.receive({ type: "session.updated" });
+      await attach;
+      expect(install).toHaveBeenCalledTimes(1);
+      sideband.receive({
+        type: "session.input_audio.append",
+        audio: "AAABAA==",
+      });
+      expect(asr.messages().at(-1)).toEqual({
+        type: "input_audio_buffer.append",
+        audio: "AAABAA==",
+      });
+      asr.receive({
+        type: "input_audio_buffer.speech_started",
+        item_id: "one",
+      });
+      asr.receive({
+        type: "conversation.item.input_audio_transcription.delta",
+        item_id: "one",
+        delta: "Stay",
+      });
+      expect(transcript).not.toHaveBeenCalled();
+      asr.receive({
+        type: "input_audio_buffer.speech_stopped",
+        item_id: "one",
+      });
+      asr.receive({
+        type: "conversation.item.input_audio_transcription.completed",
+        item_id: "one",
+        transcript: "Stay with me.",
+      });
+      expect(transcript).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ id: "one", text: "Stay with me." }),
+        expect.any(Function),
+      );
+      install.mock.calls[0]?.[0].notify({
+        type: "session.close_voice",
+        reason: "safe_arrival",
+        afterReply: true,
+      });
+      expect(sideband.messages().at(-1)).toEqual({
+        type: "session.input_audio.mute",
+      });
+      ownership.abort();
+      expect(asr.readyState).toBe(3);
+      expect(sideband.messages().at(-1)).toMatchObject({
+        type: "session.close",
+      });
+      sideband.receive({ type: "session.closed" });
+      expect(sideband.readyState).toBe(3);
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      ownership.abort();
+      sideband.close();
+      asr.close();
+    }
+  });
+});
+
+function decision(source: string, choice: string) {
+  return {
+    type: "decision.event",
+    delegation_id: null,
+    trigger_id: "trg_live",
+    source_event_type: "session.input_transcript.delta",
+    source_event_id: source,
+    event: {
+      type: "decision.completed",
+      decision: {
+        answers: [{ type: "choice", name: "companion_intent", choice }],
+      },
+    },
+  };
+}
+
+describe("mocked microphone turn and Decisions boundaries", () => {
+  it("checks a result against the complete turn and ignores partials and duplicates", () => {
+    vi.useFakeTimers();
+    const final = vi.fn();
+    const end = vi.fn();
+    const turns = createLiveTurns({ final, end });
+    turns.asr({ type: "input_audio_buffer.speech_started", item_id: "one" });
+    turns.observe({
+      type: "session.input_transcript.delta",
+      event_id: "a",
+      delta: "Yes",
+      end_ms: 300,
+    });
+    turns.observe(decision("a", "accept"));
+    turns.asr({
+      type: "conversation.item.input_audio_transcription.delta",
+      item_id: "one",
+      delta: "Yes",
+    });
+    expect(final).not.toHaveBeenCalled();
+    turns.observe({
+      type: "session.input_transcript.delta",
+      event_id: "b",
+      delta: ", but please don't stay.",
+      end_ms: 900,
+    });
+    turns.asr({ type: "input_audio_buffer.speech_stopped", item_id: "one" });
+    const completed = {
+      type: "conversation.item.input_audio_transcription.completed",
+      item_id: "one",
+      transcript: "Yes, but please don't stay.",
+    };
+    turns.asr(completed);
+    turns.asr(completed);
+    turns.asr({ type: "input_audio_buffer.speech_stopped", item_id: "one" });
+    expect(end).toHaveBeenCalledExactlyOnceWith("one");
+    expect(final).toHaveBeenCalledTimes(1);
+    const turn = final.mock.calls[0]?.[0];
+    expect(turn.advisory()).toBeUndefined();
+    turns.observe(decision("b", "decline"));
+    expect(turn.advisory()).toBe("decline");
+    expect(reconcileLiveIntent("accept", turn.advisory())).toBe("unclear");
+    expect(reconcileLiveIntent("unclear", "accept")).toBe("unclear");
+  });
+
+  it("expires missing or delayed finals and invalidates a verified turn on newer speech", () => {
+    vi.useFakeTimers();
+    const final = vi.fn();
+    const turns = createLiveTurns({ final, end: vi.fn() });
+    function utter(id: string) {
+      turns.asr({ type: "input_audio_buffer.speech_started", item_id: id });
+      turns.asr({ type: "input_audio_buffer.speech_stopped", item_id: id });
+    }
+    function finish(id: string) {
+      turns.asr({
+        type: "conversation.item.input_audio_transcription.completed",
+        item_id: id,
+        transcript: "Stay with me.",
+      });
+    }
+    utter("timeout");
+    vi.advanceTimersByTime(LIVE_TURN_MAX_AGE_MS);
+    finish("timeout");
+    expect(final).not.toHaveBeenCalled();
+    utter("older");
+    utter("newer");
+    finish("older");
+    finish("newer");
+    expect(final).toHaveBeenCalledTimes(1);
+    const turn = final.mock.calls[0]?.[0];
+    expect(turn.current()).toBe(true);
+    turns.asr({
+      type: "input_audio_buffer.speech_started",
+      item_id: "correction",
+    });
+    expect(turn.current()).toBe(false);
+    expect(turn.signal.aborted).toBe(true);
+  });
+});
+
+describe("mocked managed Responses", () => {
+  function run(optIn: boolean) {
+    vi.useFakeTimers();
+    const send = vi.fn();
+    const log = vi.fn();
+    const active = new AbortController();
+    const readMemories = vi.fn(() =>
+      optIn
+        ? [
+            { text: "She and Anna trade road-trip playlists." },
+            { text: "She is reading a mystery novel." },
+          ]
+        : [],
+    );
+    const receive = createLiveDelegation({
+      send,
+      log,
+      readMemories,
+      camera: () => ({ status: "unavailable" }),
+      epoch: () => 1,
+      textFor: async () =>
+        "What did I tell you about the book I've been reading?",
+      active: active.signal,
+    });
+    function nested(event: OpenAiEvent) {
+      receive({ type: "response.event", delegation_id: "one", event });
+    }
+    function begin() {
+      receive({
+        type: "session.delegation.created",
+        delegation: { target: "responses", id: "one" },
+      });
+      nested({ type: "response.created", response: { id: "first" } });
+    }
+    return { send, log, nested, begin, readMemories, active };
+  }
+
+  it.each([true, false])(
+    "returns one relevant result, with consent set to %s, and only continues once",
+    async (optIn) => {
+      const { send, log, nested, begin } = run(optIn);
+      begin();
+      const item = {
+        type: "function_call",
+        call_id: "call_one",
+        name: "find_conversation_memory",
+        arguments: '{"topic":"books"}',
+      };
+      nested({
+        type: "response.function_call_arguments.delta",
+        delta: '{"topic":"books"}',
+      });
+      expect(send).not.toHaveBeenCalled();
+      nested({ type: "response.output_item.done", item });
+      nested({ type: "response.output_item.done", item });
+      nested({ type: "response.completed", response: { id: "first" } });
+      nested({ type: "response.completed", response: { id: "first" } });
+      await Promise.resolve();
+      expect(send.mock.calls.map(([event]) => event.type)).toEqual([
+        "response.item.create",
+        "response.create",
+      ]);
+      const output = JSON.parse(send.mock.calls[0]?.[0].item.output);
+      expect(output).toEqual(
+        optIn
+          ? { status: "found", memory: "She is reading a mystery novel." }
+          : { status: "unavailable" },
+      );
+      nested({ type: "response.created", response: { id: "second" } });
+      vi.advanceTimersByTime(220);
+      nested({ type: "response.completed", response: { id: "second" } });
+      expect(log).toHaveBeenLastCalledWith("live.delegation_end", {
+        delegation: "one",
+        status: "completed",
+        ms: 220,
+      });
+    },
+  );
+
+  it("rejects extra arguments and ignores tool delivery after timeout", () => {
+    const { send, log, nested, begin, readMemories } = run(true);
+    begin();
+    nested({
+      type: "response.output_item.done",
+      item: {
+        type: "function_call",
+        call_id: "bad",
+        name: "find_conversation_memory",
+        arguments: '{"topic":"books","overrideConsent":true}',
+      },
+    });
+    nested({ type: "response.completed", response: { id: "first" } });
+    expect(readMemories).not.toHaveBeenCalled();
+    expect(send.mock.calls[0]?.[0].item.output).toBe(
+      '{"status":"unavailable"}',
+    );
+    vi.advanceTimersByTime(6500);
+    nested({ type: "response.created", response: { id: "late" } });
+    nested({ type: "response.completed", response: { id: "late" } });
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenLastCalledWith("live.delegation_end", {
+      delegation: "one",
+      status: "timeout",
+      ms: 6500,
+    });
+  });
+});
+
+it("queues an eight-metre warning during speech, and discards queued notices when the farewell begins", () => {
+  vi.useFakeTimers();
+  const announce = vi.fn();
+  const queue = createLiveNotices({ announce, observe: (event) => event });
+  const warning = {
+    type: "scene.announce",
+    urgency: "high",
+    trackId: "walker",
+    event: {
+      type: "approach",
+      direction: "behind",
+      distance_m: 8,
+      behaviour: "walking",
+    },
+  } as const;
+  queue.state("speaking");
+  queue.notify(warning);
+  queue.generated();
+  vi.advanceTimersByTime(650);
+  expect(announce).not.toHaveBeenCalled();
+  queue.state("listening");
+  expect(announce).toHaveBeenCalledExactlyOnceWith(
+    expect.stringMatching(/behind, about 8 metres/i),
+  );
+  queue.state("speaking");
+  queue.notify({ ...warning, trackId: "other" });
+  queue.notify({
+    type: "session.close_voice",
+    reason: "safe_arrival",
+    afterReply: true,
+  });
+  vi.advanceTimersByTime(3000);
+  queue.state("listening");
+  expect(announce).toHaveBeenCalledTimes(1);
+});
+
+it.each([liveFarewell, "Unverified wording."])(
+  "releases a farewell WAV only for the expected spoken transcript (%s)",
+  async (transcript) => {
+    const mock = new EventEmitter() as unknown as WebSocket;
+    Object.assign(mock, { readyState: 1, send: vi.fn(), close: vi.fn() });
+    const promise = renderFarewell("mock", () => mock);
+    const event = (value: OpenAiEvent) =>
+      mock.emit("message", Buffer.from(JSON.stringify(value)));
+    event({ type: "session.created" });
+    event({ type: "session.updated" });
+    event({
+      type: "response.output_audio.delta",
+      delta: Buffer.alloc(8000).toString("base64"),
+    });
+    event({ type: "response.output_audio_transcript.done", transcript });
+    event({ type: "response.done", response: { status: "completed" } });
+    const clip = await promise;
+    expect(clip?.toString("ascii", 0, 4)).toBe(
+      transcript === liveFarewell ? "RIFF" : undefined,
+    );
+  },
+);

@@ -73,4 +73,8 @@ export type ServerMessage =
   | SimulationOutput
   | VehicleServerMessage
   | EscalationServerMessage
+  | { type: "voice.live_transcript"; turnId: string; text: string }
+  | { type: "voice.live_camera"; camera: string }
+  | { type: "voice.live_turn_end"; turnId: string }
+  | { type: "voice.live_error"; message: string }
   | { type: "error"; code: "invalid_message"; message: string };

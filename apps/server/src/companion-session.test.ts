@@ -611,3 +611,89 @@ describe("companion session", () => {
     expect(state()).toBe("ENDED_BY_USER");
   });
 });
+
+describe("GPT-Live verified turn policy", () => {
+  it("uses a current verified paraphrase to accept and preserves phone pickup", async () => {
+    const { park, voice, state, session, pickUp } = setup();
+    park();
+    voice("listening");
+    const interpret = vi.fn().mockResolvedValue("accept");
+    session.transcript("live-1", "Having you along would put me at ease.", {
+      current: () => true,
+      nearElevator: () => false,
+      interpret,
+    });
+    expect(state()).toBe("OFFERED");
+    await Promise.resolve();
+    expect(interpret).toHaveBeenCalledExactlyOnceWith("offer");
+    expect(state()).toBe("COMPANION_CAR");
+    expect(session.snapshot().ringing).toBe(true);
+    expect(pickUp()).toBe(true);
+    expect(state()).toBe("COMPANION_PHONE");
+  });
+
+  it("honors clear negation without asking a model, and discards an older acceptance", async () => {
+    const { park, voice, state, session } = setup();
+    park();
+    voice("listening");
+    let acceptOlder = () => {};
+    const late = new Promise<"accept">((resolve) => {
+      acceptOlder = () => resolve("accept");
+    });
+    let current = true;
+    const interpret = vi.fn().mockReturnValue(late);
+    session.transcript("live-1", "Some conversation would put me at ease.", {
+      current: () => current,
+      nearElevator: () => false,
+      interpret,
+    });
+    current = false;
+    session.transcript("live-2", "Actually, don't stay on the line.", {
+      current: () => true,
+      nearElevator: () => false,
+      interpret,
+    });
+    // The correction carries a hard negation, so there is no new classifier request.
+    expect(interpret).toHaveBeenCalledTimes(1);
+    acceptOlder();
+    await Promise.resolve();
+    expect(session.snapshot().ringing).toBeFalsy();
+    expect(state()).toBe("ENDED_BY_USER");
+  });
+
+  it("requires a fresh elevator observation for inferred arrival and schedules the farewell once", async () => {
+    const { accept, pickUp, session, state, messages } = setup();
+    accept();
+    pickUp();
+    let near = false;
+    const interpret = vi.fn().mockResolvedValue("arrived");
+    const turn = { current: () => true, nearElevator: () => near, interpret };
+    session.transcript(
+      "far",
+      "I am standing on the other side of the lift doors.",
+      turn,
+    );
+    expect(interpret).not.toHaveBeenCalled();
+    near = true;
+    session.transcript("negated", "I haven't reached the elevator yet.", turn);
+    expect(interpret).not.toHaveBeenCalled();
+    session.transcript(
+      "near",
+      "I am standing on the other side of the lift doors.",
+      turn,
+    );
+    session.transcript(
+      "near",
+      "I am standing on the other side of the lift doors.",
+      turn,
+    );
+    await Promise.resolve();
+    expect(state()).toBe("ENDED_SAFE");
+    expect(interpret).toHaveBeenCalledExactlyOnceWith("arrival");
+    expect(
+      messages.filter(({ type }) => type === "session.close_voice"),
+    ).toEqual([
+      { type: "session.close_voice", reason: "safe_arrival", afterReply: true },
+    ]);
+  });
+});

@@ -41,7 +41,7 @@ export function registerSafety(
   const store = createMemoryStore(dbPath);
   const summaries = createSessionMemories(
     store,
-    config.geminiApiKey
+    config.geminiApiKey && config.voiceProvider !== "gpt-live"
       ? createGeminiSummarizer(config.geminiApiKey)
       : undefined,
   );
@@ -65,15 +65,16 @@ export function registerSafety(
   const simulated = createSimulatedChannel((id, alert) => {
     publish(id, alert.contactId, { type: "escalation.phone", alert });
   });
-  const telegram = config.telegramBotToken
-    ? createTelegramChannel({
-        token: config.telegramBotToken,
-        linkContact: store.linkTelegram,
-        makeBriefing: config.geminiApiKey
-          ? createGeminiBriefing(config.geminiApiKey)
-          : undefined,
-      })
-    : undefined;
+  const telegram =
+    config.telegramBotToken && config.voiceProvider !== "gpt-live"
+      ? createTelegramChannel({
+          token: config.telegramBotToken,
+          linkContact: store.linkTelegram,
+          makeBriefing: config.geminiApiKey
+            ? createGeminiBriefing(config.geminiApiKey)
+            : undefined,
+        })
+      : undefined;
 
   const service = createSafetyService({
     contacts: store.getContacts,
@@ -133,6 +134,8 @@ export function registerSafety(
       : undefined,
     endPhrase: () => store.getPhrases().end,
     dynamicVariables: store.dynamicVariables,
+    memoriesForLive: () =>
+      store.getProfile().optIn ? store.getMemories() : [],
     hasContact: (firstName: string) =>
       store
         .getContacts()

@@ -27,6 +27,13 @@ const LOCATION_INTERVAL_MS = 2_000;
 const END_TRANSCRIPT_MAX_AGE_MS = 12_000;
 const END_TRANSCRIPT_WAIT_MS = 1200;
 
+export type LiveIntent = "accept" | "decline" | "arrived" | "unclear";
+type LiveTurn = {
+  current: () => boolean;
+  nearElevator: () => boolean;
+  interpret: (context: "offer" | "arrival") => Promise<LiveIntent>;
+};
+
 const stay = "(?:stay(?: with me| on the line)?|keep me company)";
 const filler = "(?:mara|thanks|thx|thank you|please|really|um|uh)";
 const reassurance = "i am (?:all right|alright|fine|okay|ok|good)";
@@ -344,6 +351,71 @@ export function createCompanionSession({
     return socketReady && voiceReady;
   }
 
+  function endWithFarewell(reason: EndReason) {
+    if (closing || !socketReady || !voiceReady) return;
+    if (!end(reason)) return;
+    closing = { reason, afterReply: true, sent: false };
+    publishVoiceClosure();
+  }
+
+  function interpretLiveTurn(text: string, turn: LiveTurn) {
+    if (!voiceReady || closing || !turn.current()) return;
+    const state = session.state;
+    const sessionId = session.sessionId;
+    if (confirmsEnd(text, "user_request", endPhrase()))
+      return endWithFarewell("user_request");
+    const offerPending = state === "OFFERED";
+    if (offerPending) {
+      const plain = offerResponse(
+        text.replace(/^\s*(?:actually|on second thought)[,\s]+/iu, ""),
+      );
+      if (plain !== undefined) return respond(plain, text);
+    }
+    const walking =
+      session.onPhone &&
+      (isCompanionActive(state) ||
+        state === "RESOLVED" ||
+        state === "ESCALATING");
+    const configuredArrival =
+      normalizeTranscript(text) === normalizeTranscript(endPhrase());
+    if (
+      walking &&
+      (configuredArrival ||
+        (turn.nearElevator() && confirmsEnd(text, "safe_arrival", endPhrase())))
+    )
+      return endWithFarewell("safe_arrival");
+    if (!offerPending && !(walking && turn.nearElevator())) return;
+    const spoken = normalizeTranscript(text);
+    // Keep an ambiguous correction, quotation, or a future or negated
+    // arrival out of the model-authorized path.
+    if (
+      /\b(?:not|never|unless|if|almost|soon|later|said|maybe)\b/u.test(
+        spoken,
+      ) ||
+      /^["“]/u.test(text.trim())
+    )
+      return;
+    const reply = ++offerReplies;
+    void turn
+      .interpret(offerPending ? "offer" : "arrival")
+      .then((intent) => {
+        if (
+          !turn.current() ||
+          !voiceReady ||
+          closing ||
+          state !== session.state ||
+          sessionId !== session.sessionId ||
+          reply !== offerReplies
+        )
+          return;
+        if (offerPending && (intent === "accept" || intent === "decline"))
+          respond(intent === "accept", text);
+        if (walking && intent === "arrived" && turn.nearElevator())
+          endWithFarewell("safe_arrival");
+      })
+      .catch(() => undefined);
+  }
+
   return {
     publish,
     snapshot: () => session,
@@ -353,6 +425,7 @@ export function createCompanionSession({
     drop,
     voiceConnected: () => socketReady && voiceReady,
     end,
+    endWithFarewell,
     reset() {
       if (session.startedAt !== undefined && session.endedAt === undefined)
         end("user_request");
@@ -441,7 +514,7 @@ export function createCompanionSession({
         waitingForEndTranscript.add(finish);
       });
     },
-    transcript(turnId: string, text: string) {
+    transcript(turnId: string, text: string, live?: LiveTurn) {
       if (!text.trim() || seenTurns.has(turnId)) return;
       seenTurns.add(turnId);
       if (seenTurns.size > 256) {
@@ -449,6 +522,10 @@ export function createCompanionSession({
         if (!oldest.done) seenTurns.delete(oldest.value);
       }
       lastUser = { text, at: Date.now() };
+      if (live) {
+        if (isCompanionActive(session.state)) resetSilence();
+        return interpretLiveTurn(text, live);
+      }
       if (
         !closing &&
         voiceReady &&

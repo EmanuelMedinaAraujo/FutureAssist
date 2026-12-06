@@ -2,7 +2,7 @@
 
 A voice companion for women arriving alone somewhere dark, built as a playable 3D demo. You are Lena, parking on level B2 at 23:47. The car sees the garage is dark and empty, and Mara offers to stay on the line. Say yes, get out, and walk to the lift while you talk. The car's cameras watch the aisle and Mara tells you calmly when someone approaches. Two secret phrases flash the lights or quietly alert a friend, without Mara giving anything away.
 
-The garage, the car and its sensors are simulated. The conversation is real: live speech-to-speech with Gemini.
+The garage, the car and its sensors are simulated. The conversation uses live speech-to-speech. Gemini Live is the default, and this branch also supports GPT-Live.
 
 ![Reversing into bay E5 from the driver's seat](docs/screenshots/cockpit.jpg)
 
@@ -17,6 +17,12 @@ docker compose up --build   # or: podman compose up --build
 When the server is up, the terminal prints <http://localhost:8080/> on the same line as the listening message: click it, or open it in Chromium. The system check comes first: select **Allow microphone**, then **Continue**. Then select **Start** and, once the garage has loaded, press any key. **Play without voice** starts the garage simulation on its own.
 
 For a background instance, use `docker compose up -d --build` and check `docker compose ps` for the healthy status. If port 8080 is taken, run `APP_PORT=8090 docker compose up -d --build` and open <http://localhost:8090/>. On a remote host, put the local Compose port behind an access-controlled HTTPS reverse proxy that supports WebSockets. The browser needs HTTPS for remote microphone access.
+
+## Run with OpenAI GPT-Live
+
+Set `VOICE_PROVIDER=gpt-live` and an authorized `OPENAI_API_KEY` in the ignored root `.env`, then start the app as above. Mara uses native browser WebRTC audio, managed Responses for a consented memory or fresh camera observations, and a Decisions trigger that advises the server's interpretation of a finalized offer reply or arrival. The phone pickup, eight-metre warning and simulated safety phrases use the existing companion state. The browser plays the full goodbye before closing.
+
+See the [GPT-Live architecture and evaluation](docs/gpt-live.md) and [manual walkthrough](docs/manual-test.md#gpt-live). The architecture and benchmark sections below describe the Gemini submission.
 
 ## Play: arrive at the garage
 
@@ -69,6 +75,6 @@ The unit tests and six live browser suites (`pnpm e2e:*`) cover the session flow
 
 ## Privacy and limits
 
-The prototype infers nothing about gender and sends microphone audio, simulated observations and requested camera stills to Gemini. Memories are opt-in and deletable. On the free Gemini tier, Google may use inputs to improve its products, so use fictional details. Night Companion cannot judge real-world danger and does not replace emergency services (112).
+The prototype infers nothing about gender. Gemini receives microphone audio, simulated observations and requested camera stills. The GPT-Live route sends audio and limited structured observations to OpenAI. Camera stills stay in the browser in GPT-Live mode. Memories are opt-in and deletable. On the free Gemini tier, Google may use inputs to improve its products, so use fictional details. Night Companion cannot judge real-world danger and does not replace emergency services (112).
 
 The car is the [BMW Vision Neue Klasse](https://sketchfab.com/3d-models/bmw-vision-neue-klasse-1c95afb9d4544d70a75b764f965c1b5f) fan model by koelkastasbers (Sketchfab Free Standard licence), not official BMW data. The characters are Microsoft Rocketbox avatars (MIT). See the [credits](apps/web/public/models/CREDITS.md).

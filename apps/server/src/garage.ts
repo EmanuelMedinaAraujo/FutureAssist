@@ -1,4 +1,5 @@
 import {
+  type AnnounceEvent,
   type Detection,
   type PerceptionFrame,
   parkedSignals,
@@ -36,6 +37,7 @@ export function createGarage(
 ) {
   let signals = { ...parkedSignals };
   let frame: PerceptionFrame | undefined;
+  let observedAt = -Infinity;
   let previousContext = "";
   const announcedTracks = new Map<string, "warned" | "away">();
   let reached = false;
@@ -188,6 +190,7 @@ export function createGarage(
         break;
       case "perception.frame": {
         frame = message;
+        observedAt = Date.now();
         const tracks = new Map(frame.detections.map((d) => [d.trackId, d]));
         if (tracks.size !== signals.exteriorPersonCount) {
           signals.exteriorPersonCount = tracks.size;
@@ -206,5 +209,43 @@ export function createGarage(
         break;
     }
   }
-  return { apply, dispose, handle, publish, publishContext };
+  const recent = () => (Date.now() - observedAt < 3000 ? frame : undefined);
+  return {
+    apply,
+    dispose,
+    handle,
+    publish,
+    publishContext,
+    nearElevator: () => (recent()?.landmarkDistance ?? Infinity) <= 3,
+    cameraObservation() {
+      const current = recent();
+      if (!current) return { status: "unavailable" } as const;
+      return {
+        status: "observed",
+        simulated: true,
+        landmark: "elevator",
+        landmark_distance_m: Math.round(current.landmarkDistance),
+        landmark_direction: current.landmarkDirection ?? null,
+        user_seen_by: current.userCameras ?? [],
+        people: current.detections
+          .slice(0, 8)
+          .map(({ camera, distance_m, direction, approaching }) => ({
+            camera,
+            distance_m,
+            direction,
+            approaching,
+          })),
+      } as const;
+    },
+    currentAnnouncement(event: AnnounceEvent, trackId?: string) {
+      if (event.type !== "approach" || !trackId) return event;
+      const track = recent()?.detections.find((d) => d.trackId === trackId);
+      if (track?.approaching && behindHer(track.direction))
+        return {
+          ...event,
+          direction: track.direction,
+          distance_m: track.distance,
+        };
+    },
+  };
 }

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import {
   type EscalationIncident,
   type EscalationServerMessage,
+  isCompanionActive,
   type ServerMessage,
   type SessionSnapshot,
   sessionInput,
@@ -14,8 +15,10 @@ import type { WebSocket } from "ws";
 import { z } from "zod";
 import { createCompanionSession } from "./companion-session.js";
 import { createGarage } from "./garage.js";
+import type { LiveOwner, LivePeer } from "./live/call.js";
 import { type PlaytestFields, playtestLog } from "./playtest-log.js";
 import { escalationInput, type SafetyRuntime } from "./safety/runtime.js";
+import { normalizeTranscript } from "./transcript-matcher.js";
 import { createVoiceActions } from "./voice-actions.js";
 
 const HEARTBEAT_INTERVAL_MS = 5_000;
@@ -76,6 +79,7 @@ export function createHeartbeatTracker(
   > &
     Partial<Pick<SafetyRuntime, "classifyEnd" | "classifyOffer">>,
   onTranscript?: (clientId: string, transcript: VoiceTranscriptMessage) => void,
+  mode?: "gpt-live",
 ) {
   function createClient() {
     const client = {
@@ -85,6 +89,7 @@ export function createHeartbeatTracker(
       disconnectedAt: undefined as number | undefined,
       voicePhase: undefined as "connecting" | "connected" | "ended" | undefined,
     };
+    let live: { controller: AbortController; peer?: LivePeer } | undefined;
     let lastSession: Pick<SessionSnapshot, "state" | "sessionId"> | undefined;
     const log = (event: string, fields?: PlaytestFields) =>
       playtestLog(companion.snapshot().sessionId, event, fields);
@@ -105,6 +110,7 @@ export function createHeartbeatTracker(
       const { socket } = client;
       if (!socket || socket.readyState !== socket.OPEN) return;
       socket.send(JSON.stringify(message));
+      live?.peer?.notify(message);
       switch (message.type) {
         case "scene.announce": {
           const { event, urgency, trackId } = message;
@@ -235,6 +241,115 @@ export function createHeartbeatTracker(
       actions.clear();
       toolResults.clear();
     }
+    function stopLive() {
+      const current = live;
+      live = undefined;
+      current?.controller.abort();
+      current?.peer?.close();
+    }
+
+    function reserveLive(clientId: string): LiveOwner | undefined {
+      if (
+        live ||
+        client.socket?.readyState !== client.socket?.OPEN ||
+        !client.socket
+      )
+        return;
+      const reserved = {
+        controller: new AbortController(),
+        peer: undefined as LivePeer | undefined,
+      };
+      live = reserved;
+      return {
+        signal: reserved.controller.signal,
+        name: () => safety.profile().name,
+        install(peer) {
+          if (live !== reserved) return peer.close();
+          reserved.peer = peer;
+          garage.publishContext(true);
+        },
+        error(message) {
+          if (live !== reserved) return;
+          send({ type: "voice.live_error", message });
+          stopLive();
+        },
+        log,
+        turnEnd(turnId) {
+          log("live.turn_end", { turn: turnId });
+          send({ type: "voice.live_turn_end", turnId });
+        },
+        transcript(turn, interpret) {
+          if (
+            live !== reserved ||
+            !turn.current() ||
+            !companion.voiceConnected()
+          )
+            return;
+          const { state, endedAt, sessionId } = companion.snapshot();
+          if (endedAt !== undefined && state !== "RESOLVED") return;
+          const transcript = {
+            type: "voice.transcript",
+            role: "user",
+            source: "microphone",
+            final: true,
+            turnId: turn.id,
+            text: turn.text,
+          } satisfies VoiceTranscriptMessage;
+          if (onTranscript) onTranscript(clientId, transcript);
+          else
+            log("live.transcript_final", {
+              turn: turn.id,
+              ms: Date.now() - turn.endedAt,
+            });
+          send({
+            type: "voice.live_transcript",
+            turnId: turn.id,
+            text: turn.text,
+          });
+          safety.transcript(sessionId, transcript);
+          // Both exact/configured code phrases can be handled in this turn.
+          // These actions are independent of any Decisions or Responses output.
+          actions.verifiedTranscript(turn.id, turn.text);
+          const spoken = normalizeTranscript(turn.text);
+          if (isCompanionActive(state)) {
+            const contact =
+              /^(?:mara )?(?:(?:can|could|would) you )?(?:please )?(?:call|contact|alert) ([\p{L}]+)(?: please)?$/u.exec(
+                spoken,
+              )?.[1];
+            if (contact && safety.hasContact(contact))
+              companion.alertFriends("explicit_request", contact);
+            const firstSentence = normalizeTranscript(
+              turn.text.split(/[.!?]/u, 1)[0] ?? "",
+            );
+            const camera =
+              /^(?:mara )?(?:(?:can|could|would) you )?(?:please )?show (?:me )?(?:all )?(?:(?:the|a) )?(?:(front|right|rear|left|back) )?cameras?(?: please)?$/u.exec(
+                firstSentence,
+              ) ??
+              /^(?:mara )?what (?:does|can) the (front|right|rear|left|back) camera see$/u.exec(
+                firstSentence,
+              );
+            if (camera && garage.cameraObservation().status === "observed")
+              send({
+                type: "voice.live_camera",
+                camera:
+                  camera[1] === "back"
+                    ? "rear"
+                    : (camera[1] ??
+                      (/\ball (?:the )?cameras\b/u.test(spoken)
+                        ? "all"
+                        : "auto")),
+              });
+          }
+          companion.transcript(turn.id, turn.text, {
+            current: turn.current,
+            nearElevator: garage.nearElevator,
+            interpret,
+          });
+        },
+        observe: garage.currentAnnouncement,
+        camera: garage.cameraObservation,
+      };
+    }
     return Object.assign(client, {
       send,
       log,
@@ -243,6 +358,9 @@ export function createHeartbeatTracker(
       actions,
       finishTool,
       clearVoice,
+      stopLive,
+      reserveLive,
+      livePeer: () => live?.peer,
       bindSafety,
       unbindSafety,
       forgetSafety,
@@ -264,6 +382,7 @@ export function createHeartbeatTracker(
       });
     client.voicePhase = undefined;
     client.companion.socket(false);
+    client.stopLive();
     client.clearVoice();
   }
 
@@ -331,6 +450,7 @@ export function createHeartbeatTracker(
           client.lastSeen = Date.now();
           break;
         case "voice.transcript":
+          if (mode === "gpt-live") return;
           if (onTranscript) onTranscript(clientId, parsed);
           else
             log("voice.transcript", {
@@ -344,6 +464,15 @@ export function createHeartbeatTracker(
             companion.transcript(parsed.turnId, parsed.text);
           break;
         case "voice.state": {
+          if (mode === "gpt-live") {
+            if (
+              (parsed.state === "listening" || parsed.state === "speaking") &&
+              !client.livePeer()
+            )
+              return;
+            if (parsed.state === "ended") client.stopLive();
+            else client.livePeer()?.state(parsed.state);
+          }
           const phase =
             parsed.state === "listening" || parsed.state === "speaking"
               ? "connected"
@@ -357,11 +486,16 @@ export function createHeartbeatTracker(
           }
           if (parsed.state === "connecting" || parsed.state === "ended")
             client.clearVoice();
-          companion.voice(parsed);
+          companion.voice(
+            mode === "gpt-live" && parsed.reason === "safe_arrival"
+              ? { ...parsed, reason: undefined }
+              : parsed,
+          );
           client.flushNotice();
           break;
         }
         case "vehicle.tool":
+          if (mode === "gpt-live") return;
           log("vehicle.tool", { tool: parsed.id, action: parsed.action });
           break;
         case "session.offer_response":
@@ -374,11 +508,15 @@ export function createHeartbeatTracker(
           });
           break;
         case "session.end":
-          if (parsed.id)
+          if (mode === "gpt-live" && parsed.id) return;
+          if (mode === "gpt-live" && parsed.reason === "safe_arrival") {
+            if (garage.nearElevator()) companion.endWithFarewell(parsed.reason);
+          } else if (parsed.id)
             finishTool(parsed.id, () => companion.endFromTool(parsed.reason));
           else companion.end(parsed.reason);
           break;
         case "session.contact_friend":
+          if (mode === "gpt-live") return;
           finishTool(parsed.id, () => {
             const firstName = parsed.name.trim();
             const accepted =
@@ -402,6 +540,7 @@ export function createHeartbeatTracker(
           const id = companion.snapshot().sessionId;
           garage.handle(parsed);
           companion.reset();
+          client.stopLive();
           client.forgetSafety(id);
           client.clearVoice();
           break;
@@ -447,6 +586,9 @@ export function createHeartbeatTracker(
 
   return {
     track,
+    reserveLive: (clientId: string) =>
+      clients.get(clientId)?.reserveLive(clientId),
+    hasLive: (clientId: string) => Boolean(clients.get(clientId)?.livePeer()),
     lastSeen: (clientId: string) => clients.get(clientId)?.lastSeen,
     onIncident(incident: EscalationIncident) {
       const companion = [...clients.values()].find(
@@ -471,6 +613,7 @@ export function createHeartbeatTracker(
       clearInterval(timer);
       for (const client of clients.values()) {
         client.garage.dispose();
+        client.stopLive();
         client.clearVoice();
         client.forgetSafety();
       }

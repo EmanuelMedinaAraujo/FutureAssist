@@ -12,6 +12,7 @@ import {
   provisionAgent,
 } from "./elevenlabs.js";
 import { createHeartbeatTracker } from "./heartbeat.js";
+import { registerLiveRoutes } from "./live/routes.js";
 import { createPreflight } from "./preflight.js";
 import { registerSafety } from "./safety/runtime.js";
 import { registerVoiceSession } from "./voice-session.js";
@@ -72,7 +73,20 @@ export async function start() {
   registerVoiceSession(app, config, readiness, fetch, safety.dynamicVariables);
   await app.register(fastifyWebsocket, { options: { maxPayload: 32_768 } });
 
-  const heartbeats = createHeartbeatTracker(safety);
+  const live = config.voiceProvider === "gpt-live";
+  const heartbeats = createHeartbeatTracker(
+    safety,
+    undefined,
+    live ? "gpt-live" : undefined,
+  );
+  if (live && config.openAiApiKey)
+    registerLiveRoutes(
+      app,
+      config.openAiApiKey,
+      heartbeats.reserveLive,
+      heartbeats.hasLive,
+      safety.memoriesForLive,
+    );
   app.addHook("onClose", () => heartbeats.stop());
   app.get("/api/health", () => ({ ok: true }));
   app.get("/api/preflight", async (_request, reply) => {
