@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createTranscriptMatcher,
+  createVoiceMatcher,
   normalizeTranscript,
   transcriptRules,
 } from "./transcript-matcher.js";
@@ -75,5 +76,72 @@ describe("transcript matching", () => {
     );
     expect(strict("I really want some cookie")).toBeUndefined();
     expect(strict("I really want some cookies")?.id).toBe("cookies");
+  });
+});
+
+describe("current wishes", () => {
+  const { match } = createVoiceMatcher();
+
+  it.each([
+    ["I could really go for some biscuits", "cookies"],
+    ["I'm craving cookies right now", "cookies"],
+    ["I could kill for cookies right now", "cookies"],
+    ["Could murder a cuppa", "tea"],
+    ["A cup of tea would be lovely", "tea"],
+    ["Tea sounds really good right now", "tea"],
+    ["I could do with a brew", "tea"],
+    ["I fancy a nice mug of black tea", "tea"],
+  ])("recognizes %j as a paraphrase for %s", (text, id) => {
+    expect(match(text)).toMatchObject({ rule: { id }, layer: "intent" });
+  });
+
+  it.each([
+    "I don't want cookies",
+    "He'd love a cup of tea",
+    "I love a cup of tea in the morning",
+    "Do you want some cookies?",
+    "Mara, would you fancy a cuppa?",
+    "Spill the tea",
+    "It's not my cup of tea",
+    "That's the way the cookie crumbles",
+    "I made cookies yesterday",
+    "I really baked some cookies",
+    "My sister and I had a cookie bake-off",
+    "I really want some cookies recipes",
+    "I could use a brew, an IPA if you've got one",
+    '"I really want some cookies"',
+    "I'd really like a slice of cake",
+    "I would love some cookies and a cup of tea",
+  ])("ignores %j", (text) => {
+    expect(match(text)).toBeUndefined();
+  });
+
+  it("uses the current custom phrases and their objects", () => {
+    const customized = createVoiceMatcher(
+      transcriptRules.map((rule) => {
+        if (rule.id === "cookies")
+          return { ...rule, phrases: ["Blue umbrella"], keywords: undefined };
+        if (rule.id === "tea")
+          return {
+            ...rule,
+            phrases: ["I fancy vanilla custard"],
+            keywords: undefined,
+          };
+        return rule;
+      }),
+    ).match;
+    expect(customized("Blue umbrella")).toMatchObject({
+      rule: { id: "cookies" },
+      layer: "lexical",
+    });
+    expect(
+      customized("I could really go for some vanilla custard"),
+    ).toMatchObject({
+      rule: { id: "tea" },
+      layer: "intent",
+    });
+    expect(customized("I'd love a cup of tea")).toBeUndefined();
+    expect(customized("I really want some cookies")).toBeUndefined();
+    expect(customized("I'm craving chocolate custard")).toBeUndefined();
   });
 });

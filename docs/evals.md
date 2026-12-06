@@ -25,11 +25,7 @@ Measured on the submitted code (`gemini-4-live`, Sulafat voice, 3 repetitions pe
   - **A03:** an approach warning while the user is mid-sentence.
 - **Unverified runs:** A03 interruption and S02 transport drops can't be observed in this text-driven harness. The browser suites `e2e:companion`, `e2e:escalation` and `e2e:drop` cover those paths with real audio.
 
-| Matcher (92 labelled utterances) | Precision | Recall | F1 |
-| --- | ---: | ---: | ---: |
-| Micro-average over six rules | 0.929 | 0.750 | 0.830 |
-
-The matcher favours precision: a false deterrent in a quiet garage is worse than asking her to repeat the phrase. Most misses are paraphrases with many extra words.
+The [matcher results](#matcher) compare the original lexical baseline, offline intent matching, and the optional Gemini fallback.
 
 | Browser latency, 5 runs (Gemini, fake microphone) | p50 | p90 |
 | --- | ---: | ---: |
@@ -38,7 +34,7 @@ The matcher favours precision: a false deterrent in a quiet garage is worse than
 | Action result → first reply audio | 624 ms | 1,093 ms |
 | Announcement → first warning audio | 653 ms | 1,534 ms |
 
-Run these commands from the project root with Node 24+ and the project dependencies installed. The two networked commands read the Gemini credential from the local `.env` file, falling back to the primary checkout’s `.env` in a Git worktree. Set `EVAL_ENV_FILE` to select another file. The matcher runs offline.
+Run these commands from the project root with Node 24+ and the project dependencies installed. The prompt and latency commands read the Gemini credential from the local `.env` file, falling back to the primary checkout’s `.env` in a Git worktree. Set `EVAL_ENV_FILE` to select another file. The matcher command runs offline by default.
 
 ```sh
 npx -y pnpm@10.34.9 install --frozen-lockfile
@@ -101,19 +97,22 @@ Perception, identity, contact status, connection loss and the watchdog are fixtu
 
 ## Matcher
 
-The [92 labelled utterances](../evals/matcher.tsv) include 52 intended triggers and 40 negatives. Each is a standalone final transcript passed to the production matcher once. Positive labels represent the intended saved phrase or requested effect, including close paraphrases and simulated recognition errors. Negations, quotes, idioms, unrelated speech and near-miss topics have the label `none`. The micro-average pools true/false positives and false negatives across the six trigger rules. True negatives do not inflate F1. This hand-authored corpus does not estimate field prevalence or test matcher cooldowns.
+The [160 labelled final transcripts](../evals/matcher.tsv) include 50 secret-phrase triggers, 33 vehicle commands, and 77 negatives. The negatives include negations, quoted and third-person speech, habits, idioms, and past baking stories. Precision and recall pool results across the selected rules.
 
-| Rule | TP | FP | FN | Precision | Recall | F1 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Cookies | 9 | 2 | 1 | .818 | .900 | .857 |
-| Tea | 9 | 1 | 1 | .900 | .900 | .900 |
-| Flash lights | 5 | 0 | 3 | 1.000 | .625 | .769 |
-| Honk | 6 | 0 | 2 | 1.000 | .750 | .857 |
-| Headlights on | 5 | 0 | 3 | 1.000 | .625 | .769 |
-| Lock | 5 | 0 | 3 | 1.000 | .625 | .769 |
-| **Overall** | **39** | **3** | **13** | **.929** | **.750** | **.830** |
+| Matcher stage | Secret-phrase precision | Secret-phrase recall | All-rules precision | All-rules recall |
+| --- | ---: | ---: | ---: | ---: |
+| Original lexical baseline | 81.8% | 36.0% | 90.9% | 48.2% |
+| Guarded lexical + offline intent | 100% | 72.0% | 100% | 69.9% |
+| Offline matcher + Gemini fallback | 100% | 94.0% | 100% | 83.1% |
 
-The three false activations were “I really want some cookies recipes,” “I really baked some cookies,” and “He’d love a cup of tea.” Misses included “Lock the door,” “Flash the lites,” and “Turn the head lights on.” The command prints every confusion and stores the expected label, prediction, utterance and group in the JSON.
+The offline matcher recognized 36 of 50 secret-phrase triggers. The live run recovered 11 more with Gemini 3.1 Flash-Lite. It produced zero false positives on this corpus. Of 64 fallback attempts, 50 completed, 13 timed out, and one returned HTTP 429. Median added latency was **801 ms** across attempts and **719 ms** for completed calls, excluding the runner's quota pacing. Two of the three missed secret phrases timed out and one was rate-limited. Vehicle matching recognized 22 of 33 commands at every stage.
+
+Run the optional live stage after building the shared package. In a Git worktree, pass the primary checkout's `.env` path to Node if the local one is absent.
+
+```sh
+npx -y pnpm@10.34.9 --filter @night-companion/shared build
+node --env-file=.env evals/matcher.mjs --semantic
+```
 
 ## Browser latency
 

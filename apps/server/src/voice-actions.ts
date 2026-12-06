@@ -5,9 +5,12 @@ import type {
   ServerMessage,
   VehicleAction,
 } from "@night-companion/shared";
-import { createTranscriptMatcher } from "./transcript-matcher.js";
+import {
+  createVoiceMatcher,
+  type TranscriptMatch,
+} from "./transcript-matcher.js";
 
-const defaultMatcher = createTranscriptMatcher();
+const defaultMatcher = createVoiceMatcher();
 const TOOL_EARLY_MS = 1500;
 const TOOL_LATE_MS = 5000;
 const VEHICLE_TIMEOUT_MS = 3000;
@@ -22,12 +25,16 @@ export function createVoiceActions(
   send: (message: ServerMessage) => void,
   applyVehicle?: (actions: readonly VehicleAction[]) => void,
   {
-    match = defaultMatcher,
+    match = defaultMatcher.match,
+    matchSemantic,
     alertFriends,
+    onMatch,
     onResult,
   }: {
-    match?: typeof defaultMatcher;
+    match?: typeof defaultMatcher.match;
+    matchSemantic?: typeof defaultMatcher.matchSemantic;
     alertFriends?: () => void;
+    onMatch?: (match: TranscriptMatch) => void;
     onResult?: (
       id: string,
       actions: readonly VehicleAction[],
@@ -42,6 +49,8 @@ export function createVoiceActions(
   const pendingTools = new Map<string, (request?: VehicleRequest) => void>();
   let latest: VehicleRequest | undefined;
   let generation = 0;
+  let transcriptVersion = 0;
+  let pendingClassification: AbortController | undefined;
 
   function command(actions: readonly VehicleAction[]) {
     const id = randomUUID();
@@ -59,16 +68,11 @@ export function createVoiceActions(
     });
   }
 
-  function onTranscript(text: string) {
-    const rule = match(text);
-    latest = undefined;
-    if (!rule) return;
-
+  function applyMatch(found: TranscriptMatch) {
+    const { rule } = found;
+    onMatch?.(found);
     const now = Date.now();
-    if (now < (cooldowns.get(rule.id) ?? 0)) {
-      latest = previous.get(rule.id);
-      return;
-    }
+    if (now < (cooldowns.get(rule.id) ?? 0)) return previous.get(rule.id);
     cooldowns.set(rule.id, now + rule.cooldownMs);
     if (rule.kind === "alert_friends") {
       alertFriends?.();
@@ -78,8 +82,8 @@ export function createVoiceActions(
     const actions: VehicleAction[] =
       rule.kind === "vehicle" ? [rule.action] : ["flash_lights", "honk"];
     const result = command(actions);
-    latest = { actions, at: now, result };
-    previous.set(rule.id, latest);
+    const request = { actions, at: now, result };
+    previous.set(rule.id, request);
     const current = generation;
     void result.then((status) => {
       if (current !== generation) return;
@@ -87,6 +91,41 @@ export function createVoiceActions(
         send({ type: "voice.action_result", action: rule.action, status });
       else if (status === "done") send({ type: "voice.deterrent_triggered" });
     });
+    return request;
+  }
+
+  function onTranscript(text: string) {
+    const current = generation;
+    const version = ++transcriptVersion;
+    latest = undefined;
+    const immediate = match(text);
+
+    function complete(found?: TranscriptMatch) {
+      if (current !== generation) return;
+      const request = found && applyMatch(found);
+      // Only the newest turn can pair its request with a vehicle tool.
+      if (version !== transcriptVersion) return;
+      latest = request;
+      for (const finish of pendingTools.values()) finish(latest);
+    }
+
+    if (immediate || pendingClassification || !matchSemantic) {
+      complete(immediate);
+      return;
+    }
+    const controller = new AbortController();
+    const result = matchSemantic(text, controller.signal);
+    if (!result) {
+      complete();
+      return;
+    }
+    pendingClassification = controller;
+    function resolved(found?: TranscriptMatch) {
+      if (pendingClassification === controller)
+        pendingClassification = undefined;
+      if (!controller.signal.aborted) complete(found);
+    }
+    void result.then(resolved, () => resolved());
   }
 
   function matchesTool(
@@ -122,6 +161,11 @@ export function createVoiceActions(
     if (matchesTool(latest, action)) finish(latest);
   }
 
+  function cancelClassification() {
+    pendingClassification?.abort();
+    pendingClassification = undefined;
+  }
+
   return {
     handle(message: ClientMessage) {
       switch (message.type) {
@@ -139,7 +183,6 @@ export function createVoiceActions(
             if (!oldest.done) seenTurns.delete(oldest.value);
           }
           onTranscript(message.text);
-          for (const finish of pendingTools.values()) finish(latest);
           break;
         case "vehicle.result":
           pendingVehicle.get(message.id)?.(message.status);
@@ -149,8 +192,10 @@ export function createVoiceActions(
           break;
       }
     },
+    cancelClassification,
     clear() {
       generation++;
+      cancelClassification();
       for (const finish of pendingTools.values()) finish();
       pendingTools.clear();
       for (const finish of pendingVehicle.values()) finish("denied");

@@ -8,6 +8,7 @@ import { parseConfig } from "./config.js";
 import { createHeartbeatTracker } from "./heartbeat.js";
 import { RECONNECT_GRACE_MS } from "./safety/index.js";
 import { registerSafety } from "./safety/runtime.js";
+import { transcriptRules } from "./transcript-matcher.js";
 
 class TestSocket extends EventEmitter {
   readonly OPEN = 1;
@@ -72,7 +73,7 @@ function fixture(logTranscripts = false) {
     tracker.stop();
     await app.close();
   }
-  return { app, hooks: safety.hooks, connect, walk, stop };
+  return { app, safety, hooks: safety.hooks, connect, walk, stop };
 }
 
 it("drops a stalled socket, resumes the same phone call and cancels the grace timer on reconnect", async () => {
@@ -154,6 +155,45 @@ it("keeps an intentional phone hang-up ended across heartbeat timeout and reconn
     });
     expect(lost).not.toHaveBeenCalled();
     expect(next.outbound.some(({ type }) => type === "escalation.phone")).toBe(
+      false,
+    );
+  } finally {
+    await stop();
+  }
+});
+
+it("discards a pending secret phrase when the server ends the call", async () => {
+  vi.spyOn(console, "info").mockImplementation(() => undefined);
+  const { connect, walk, stop, safety } = fixture();
+  const rule = transcriptRules.find(({ id }) => id === "cookies");
+  if (!rule) throw new Error("Missing cookie rule");
+  const match = vi
+    .spyOn(safety, "matchSemantic")
+    .mockImplementation(async () => ({
+      rule,
+      layer: "semantic",
+    }));
+  try {
+    const socket = connect();
+    walk(socket);
+    const transcript = {
+      type: "voice.transcript",
+      role: "user",
+      source: "microphone",
+      final: true,
+      turnId: "before-end",
+      text: "A warm ginger snap is just what I'm looking for",
+    } satisfies ClientMessage;
+    socket.receive(transcript);
+    expect(match.mock.calls[0]?.[1].aborted).toBe(false);
+    socket.receive({ type: "session.end", reason: "user_request" });
+    expect(socket.state()?.state).toBe("ENDED_BY_USER");
+    expect(match.mock.calls[0]?.[1].aborted).toBe(true);
+
+    socket.receive({ ...transcript, turnId: "after-end" });
+    await Promise.resolve();
+    expect(match).toHaveBeenCalledOnce();
+    expect(socket.outbound.some(({ type }) => type === "vehicle.command")).toBe(
       false,
     );
   } finally {

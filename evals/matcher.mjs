@@ -1,22 +1,69 @@
 import { readFileSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
+import { createGeminiPhraseClassifier } from "../apps/server/src/semantic-phrase.ts";
 import {
   createTranscriptMatcher,
+  createVoiceMatcher,
   transcriptRules,
 } from "../apps/server/src/transcript-matcher.ts";
 import { save } from "./common.mjs";
 
-const match = createTranscriptMatcher();
-const labels = transcriptRules.map((r) => r.id);
+const live = process.argv.includes("--semantic");
+const key = process.env.GEMINI_API_KEY?.trim();
+if (live && !key)
+  throw new Error(
+    "Load GEMINI_API_KEY with node --env-file before using --semantic.",
+  );
+
+const calls = [];
+let lastCall;
+let status;
+const classifier = live
+  ? createGeminiPhraseClassifier(key, fetch, (outcome) => {
+      status = outcome;
+    })
+  : undefined;
+const matcher = createVoiceMatcher(
+  transcriptRules,
+  classifier &&
+    (async (text, rules, signal) => {
+      const elapsed = performance.now() - (lastCall ?? -Infinity);
+      if (elapsed < 4100) await sleep(4100 - elapsed);
+      lastCall = performance.now();
+      status = undefined;
+      const id = await classifier(text, rules, signal);
+      calls.push({ text, status, ms: performance.now() - lastCall });
+      return id;
+    }),
+);
+const baseline = createTranscriptMatcher();
+const labels = transcriptRules.map(({ id }) => id);
+const codeLabels = transcriptRules
+  .filter(({ kind }) => kind !== "vehicle")
+  .map(({ id }) => id);
 const data = readFileSync(new URL("./matcher.tsv", import.meta.url), "utf8")
   .trimEnd()
   .split("\n")
   .slice(1);
-const predictions = data.map((line) => {
+const predictions = [];
+for (const line of data) {
   const [expected, group, text] = line.split("\t");
   if (![...labels, "none"].includes(expected) || !text || !group)
     throw Error("Invalid matcher label");
-  return { expected, group, text, predicted: match(text)?.id ?? "none" };
-});
+  const immediate = matcher.match(text);
+  const semantic =
+    immediate ??
+    (await matcher.matchSemantic(text, new AbortController().signal));
+  predictions.push({
+    expected,
+    group,
+    text,
+    lexical: baseline(text)?.id ?? "none",
+    intent: immediate?.rule.id ?? "none",
+    ...(live && { semantic: semantic?.rule.id ?? "none" }),
+  });
+}
+
 function metrics(tp, fp, fn) {
   const ratio = (n, d) => (d ? n / d : null);
   return {
@@ -28,26 +75,77 @@ function metrics(tp, fp, fn) {
     f1: ratio(2 * tp, 2 * tp + fp + fn),
   };
 }
-const perRule = Object.fromEntries(
-  labels.map((id) => {
-    const tp = predictions.filter(
-      (r) => r.expected === id && r.predicted === id,
-    ).length;
-    return [
+function evaluate(layer) {
+  const perRule = Object.fromEntries(
+    labels.map((id) => [
       id,
       metrics(
-        tp,
-        predictions.filter((r) => r.predicted === id && r.expected !== id)
-          .length,
-        predictions.filter((r) => r.expected === id && r.predicted !== id)
-          .length,
+        predictions.filter((r) => r.expected === id && r[layer] === id).length,
+        predictions.filter((r) => r[layer] === id && r.expected !== id).length,
+        predictions.filter((r) => r.expected === id && r[layer] !== id).length,
       ),
-    ];
-  }),
+    ]),
+  );
+  function summary(ids) {
+    const sum = (key) => ids.reduce((s, id) => s + perRule[id][key], 0);
+    return metrics(sum("tp"), sum("fp"), sum("fn"));
+  }
+  return {
+    perRule,
+    overall: summary(labels),
+    codePhrases: summary(codeLabels),
+    confusions: predictions
+      .filter((r) => r[layer] !== r.expected)
+      .map(({ expected, group, text, [layer]: predicted }) => ({
+        expected,
+        group,
+        text,
+        predicted,
+      })),
+  };
+}
+function median(values) {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  return (
+    (sorted[Math.floor((sorted.length - 1) / 2)] +
+      sorted[Math.floor(sorted.length / 2)]) /
+    2
+  );
+}
+
+const layers = live ? ["lexical", "intent", "semantic"] : ["lexical", "intent"];
+const results = Object.fromEntries(
+  layers.map((layer) => [layer, evaluate(layer)]),
 );
-const sum = (key) => Object.values(perRule).reduce((s, r) => s + r[key], 0);
-const overall = metrics(sum("tp"), sum("fp"), sum("fn"));
-const confusions = predictions.filter((r) => r.predicted !== r.expected);
-save("matcher", { size: predictions.length, perRule, overall, confusions });
-console.table({ ...perRule, overall });
-console.table(confusions);
+const statuses = Object.groupBy(calls, (call) => call.status);
+const latency = {
+  calls: calls.length,
+  statusCounts: Object.fromEntries(
+    Object.entries(statuses).map(([outcome, samples]) => [
+      outcome,
+      samples.length,
+    ]),
+  ),
+  medianMs: median(calls.map(({ ms }) => ms)),
+  medianSuccessfulMs: median((statuses.ok ?? []).map(({ ms }) => ms)),
+};
+save(live ? "matcherSemantic" : "matcher", {
+  size: predictions.length,
+  layers: results,
+  ...(live && { latency, calls }),
+});
+console.table(
+  Object.fromEntries(layers.map((layer) => [layer, results[layer].overall])),
+);
+console.log("Code phrases");
+console.table(
+  Object.fromEntries(
+    layers.map((layer) => [layer, results[layer].codePhrases]),
+  ),
+);
+console.table(results[layers.at(-1)].confusions);
+if (live) {
+  console.log("Gemini fallback", latency);
+  if (!statuses.ok?.length) process.exitCode = 1;
+}

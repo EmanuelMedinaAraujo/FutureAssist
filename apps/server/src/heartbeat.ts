@@ -68,6 +68,7 @@ export function createHeartbeatTracker(
     | "profile"
     | "endPhrase"
     | "matchTranscript"
+    | "matchSemantic"
     | "hasContact"
     | "transcript"
     | "bind"
@@ -94,6 +95,8 @@ export function createHeartbeatTracker(
           lastSession?.sessionId === sessionId ? lastSession.state : undefined;
         if (before !== state) log("session.state", { from: before, state });
         lastSession = { sessionId, state };
+        if (before !== state && message.endedAt !== undefined)
+          actions.cancelClassification();
       }
       const { socket } = client;
       if (!socket || socket.readyState !== socket.OPEN) return;
@@ -178,11 +181,17 @@ export function createHeartbeatTracker(
       }
     }
     const actions = createVoiceActions(send, garage.apply, {
-      match(text) {
-        const rule = safety.matchTranscript(text);
-        if (rule?.kind === "alert_friends" || rule?.kind === "deterrent")
-          log("voice.code_phrase", { rule: rule.id, kind: rule.kind });
-        return rule;
+      match: safety.matchTranscript,
+      matchSemantic(text, signal) {
+        if (
+          companion.snapshot().endedAt === undefined &&
+          client.voicePhase !== "ended"
+        )
+          return safety.matchSemantic(text, signal);
+      },
+      onMatch({ rule, layer }) {
+        if (rule.kind !== "vehicle")
+          log("voice.code_phrase", { rule: rule.id, kind: rule.kind, layer });
       },
       alertFriends: () => companion.alertFriends("code_phrase"),
       onResult(id, actions, status) {

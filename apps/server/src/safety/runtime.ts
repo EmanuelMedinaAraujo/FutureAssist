@@ -13,7 +13,8 @@ import {
   createGeminiSummarizer,
   createSessionMemories,
 } from "../memory/summary.js";
-import { createTranscriptMatcher } from "../transcript-matcher.js";
+import { createGeminiPhraseClassifier } from "../semantic-phrase.js";
+import { createVoiceMatcher } from "../transcript-matcher.js";
 import { createGeminiBriefing } from "./briefing.js";
 import { createSafetyService } from "./index.js";
 import { createSimulatedChannel } from "./simulated.js";
@@ -95,7 +96,17 @@ export function registerSafety(
   };
 
   let revision = -1;
-  let match = createTranscriptMatcher([]);
+  const classify = config.geminiApiKey
+    ? createGeminiPhraseClassifier(config.geminiApiKey)
+    : undefined;
+  let matcher = createVoiceMatcher([], classify);
+  function getMatcher() {
+    if (revision !== store.getRuleRevision()) {
+      revision = store.getRuleRevision();
+      matcher = createVoiceMatcher(store.getRules(), classify);
+    }
+    return matcher;
+  }
   registerSettings(app, store, Boolean(telegram));
   app.addHook("onListen", () => telegram?.start());
   app.addHook("onClose", async () => {
@@ -117,11 +128,14 @@ export function registerSafety(
             c.enabled && c.firstName.toLowerCase() === firstName.toLowerCase(),
         ),
     matchTranscript(text: string) {
-      if (revision !== store.getRuleRevision()) {
-        revision = store.getRuleRevision();
-        match = createTranscriptMatcher(store.getRules());
-      }
-      return match(text);
+      return getMatcher().match(text);
+    },
+    matchSemantic(text: string, signal: AbortSignal) {
+      const result = getMatcher().matchSemantic(text, signal);
+      const current = revision;
+      return result?.then((match) =>
+        current === store.getRuleRevision() ? match : undefined,
+      );
     },
     transcript: (id: string, message: VoiceTranscriptMessage) =>
       summaries.transcript(id, message),
