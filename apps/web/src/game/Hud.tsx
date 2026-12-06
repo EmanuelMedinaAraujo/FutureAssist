@@ -4,6 +4,7 @@ import type {
   SessionSnapshot,
 } from "@night-companion/shared";
 import { useEffect, useRef, useState } from "react";
+import { voiceLevels } from "../voice/levels";
 import type { VoiceControls } from "../voice/useVoice";
 import type { Game } from "./game";
 import { elevator } from "./layout";
@@ -66,7 +67,7 @@ export function Radar({ game }: { game: Game }) {
       c.arc(ex, ez, 7, 0, Math.PI * 2);
       c.fill();
       c.fillStyle = "#1a1a1a";
-      c.font = "bold 9px sans-serif";
+      c.font = '800 9px "Overpass Variable", sans-serif';
       c.textAlign = "center";
       c.textBaseline = "middle";
       c.save();
@@ -82,12 +83,12 @@ export function Radar({ game }: { game: Game }) {
         if (!seen.has(p.id)) continue;
         const [px, pz] = to(p.x, p.z);
         const approaching = seen.get(p.id);
-        c.fillStyle = approaching ? "#ff5a4a" : "#f0f0f0";
+        c.fillStyle = approaching ? "#ff4b3e" : "#f0f0f0";
         c.beginPath();
         c.arc(px, pz, approaching ? 6 : 5, 0, Math.PI * 2);
         c.fill();
         if (approaching) {
-          c.strokeStyle = "rgba(255,90,74,0.5)";
+          c.strokeStyle = "rgba(255,75,62,0.5)";
           c.lineWidth = 2;
           c.beginPath();
           c.arc(px, pz, 10 + ((performance.now() / 90) % 8), 0, Math.PI * 2);
@@ -246,6 +247,101 @@ export function Phone({
         )}
       </div>
     </section>
+  );
+}
+
+/* -------------------------------------------------------- voice ribbon */
+
+/**
+ * Mara's presence: one line of warm light across the bottom of the screen.
+ * It swells with her real output level, carries a cooler trace of your
+ * microphone, and runs a spark along itself while the call connects.
+ */
+export function VoiceRibbon({ voice }: { voice: VoiceControls }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const stateRef = useRef(voice.state);
+  stateRef.current = voice.state;
+  const mutedRef = useRef(voice.muted);
+  mutedRef.current = voice.muted;
+  useEffect(() => {
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let id = 0;
+    let agent = 0;
+    let user = 0;
+    const draw = (now: number) => {
+      id = requestAnimationFrame(draw);
+      const el = canvas.current;
+      const c = el?.getContext("2d");
+      if (!el || !c) return;
+      const w = el.width;
+      const h = el.height;
+      const mid = h / 2;
+      const t = still ? 0 : now / 1000;
+      const state = stateRef.current;
+      agent += (voiceLevels.agent() - agent) * 0.25;
+      user += ((mutedRef.current ? 0 : voiceLevels.user()) - user) * 0.25;
+      c.clearRect(0, 0, w, h);
+      const wave = (
+        amp: number,
+        freq: number,
+        speed: number,
+        colour: string,
+        width: number,
+        blur: number,
+      ) => {
+        const fade = c.createLinearGradient(0, 0, w, 0);
+        fade.addColorStop(0, "rgba(0,0,0,0)");
+        fade.addColorStop(0.5, colour);
+        fade.addColorStop(1, "rgba(0,0,0,0)");
+        c.strokeStyle = fade;
+        c.lineWidth = width;
+        c.shadowColor = colour;
+        c.shadowBlur = blur;
+        c.beginPath();
+        for (let x = 0; x <= w; x += 6) {
+          const u = x / w;
+          const envelope = Math.sin(Math.PI * u) ** 2;
+          const y =
+            mid +
+            Math.sin(u * freq + t * speed) *
+              Math.sin(u * freq * 0.37 - t * speed * 0.6) *
+              amp *
+              envelope;
+          if (x === 0) c.moveTo(x, y);
+          else c.lineTo(x, y);
+        }
+        c.stroke();
+      };
+      const breathing = 0.5 + 0.5 * Math.sin(t * 1.6);
+      const speaking = Math.max(agent, state === "speaking" ? 0.12 : 0);
+      // Your voice: a cool, thin trace.
+      wave(user * mid * 0.9, 21, 7, "rgba(190,220,255,0.75)", 2, 6);
+      // Mara: warm, brighter and wider as she speaks.
+      wave(
+        2 + speaking * mid * 0.95,
+        13,
+        4.5,
+        `rgba(255,181,71,${0.45 + speaking * 0.55 + breathing * 0.1})`,
+        2.5 + speaking * 3,
+        10 + speaking * 22,
+      );
+      if (state === "connecting") {
+        const x = ((t * 0.45) % 1) * w;
+        const glow = c.createRadialGradient(x, mid, 0, x, mid, 40);
+        glow.addColorStop(0, "rgba(255,214,150,0.95)");
+        glow.addColorStop(1, "rgba(255,181,71,0)");
+        c.shadowBlur = 0;
+        c.fillStyle = glow;
+        c.fillRect(x - 40, 0, 80, h);
+      }
+    };
+    id = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(id);
+  }, []);
+  return (
+    <div className="hud-ribbon" data-state={voice.state} aria-hidden="true">
+      <canvas ref={canvas} width={1200} height={90} />
+    </div>
   );
 }
 

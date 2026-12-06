@@ -1,4 +1,5 @@
 import captureUrl from "./gemini-capture.js?url&no-inline";
+import { voiceLevels } from "./levels";
 
 const JITTER_BUFFER_SECONDS = 0.06;
 const PLAYBACK_RATE = 24000;
@@ -25,8 +26,14 @@ export class WorkletGeminiLiveAudio implements GeminiLiveAudio {
   private closed = false;
   private sources = new Set<AudioBufferSourceNode>();
   private playbackEnd = 0;
+  /** Playback goes through an analyser so the HUD can show Mara's voice. */
+  private output = this.context.createAnalyser();
 
-  constructor(private readonly onDrain: () => void) {}
+  constructor(private readonly onDrain: () => void) {
+    this.output.fftSize = 512;
+    this.output.connect(this.context.destination);
+    voiceLevels.attachOutput(this.output);
+  }
 
   async start(onFrame: (frame: MicFrame) => void) {
     await Promise.all([
@@ -52,8 +59,10 @@ export class WorkletGeminiLiveAudio implements GeminiLiveAudio {
       channelCount: 1,
       channelCountMode: "explicit",
     });
-    this.capture.port.onmessage = ({ data }: MessageEvent<MicFrame>) =>
+    this.capture.port.onmessage = ({ data }: MessageEvent<MicFrame>) => {
+      voiceLevels.setUser(this.muted ? 0 : data.rms);
       onFrame(data);
+    };
     this.context.createMediaStreamSource(stream).connect(this.capture);
     // The processor writes no output. Connecting it keeps capture active.
     this.capture.connect(this.context.destination);
@@ -80,7 +89,7 @@ export class WorkletGeminiLiveAudio implements GeminiLiveAudio {
 
     const source = this.context.createBufferSource();
     source.buffer = audio;
-    source.connect(this.context.destination);
+    source.connect(this.output);
     source.onended = () => {
       source.disconnect();
       this.sources.delete(source);
@@ -107,6 +116,8 @@ export class WorkletGeminiLiveAudio implements GeminiLiveAudio {
   async close() {
     if (this.closed) return;
     this.closed = true;
+    voiceLevels.detachOutput(this.output);
+    voiceLevels.setUser(0);
     if (this.capture) {
       this.capture.port.close();
       this.capture.disconnect();

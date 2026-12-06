@@ -5,6 +5,7 @@ import { reversePaths } from "./carDisplay";
 import { drivePose, Game, parkedCars } from "./game";
 import {
   CAR_HALF,
+  DRIVE,
   DRIVE_SECONDS,
   GARAGE,
   PILLAR_HALF,
@@ -71,6 +72,17 @@ function newGame() {
 }
 
 describe("reverse parking", () => {
+  it("rolls in at garage speed, never faster than 30 km/h", () => {
+    let prev = drivePose(0);
+    for (let t = 0.05; t <= DRIVE_SECONDS; t += 0.05) {
+      const pose = drivePose(t);
+      expect(Math.hypot(pose.x - prev.x, pose.z - prev.z) / 0.05).toBeLessThan(
+        30 / 3.6,
+      );
+      prev = pose;
+    }
+  });
+
   it("keeps clear of every pillar and parked car on the way into the bay", () => {
     expect(DRIVE_SECONDS).toBeGreaterThan(5);
     let closest = Number.POSITIVE_INFINITY;
@@ -178,7 +190,8 @@ describe("reverse guide lines", () => {
     // During the reverse arc the wheels point right and the car's tail
     // swings east, towards bay E5.
     const { game } = newGame();
-    while (game.gear !== "R" || game.introTime < 9) game.tick(1 / 60);
+    const midArc = DRIVE.forward + DRIVE.stop + DRIVE.arc / 2;
+    while (game.gear !== "R" || game.introTime < midArc) game.tick(1 / 60);
     expect(game.wheelAngle).toBeGreaterThan(0.2);
     expect(playerBay.x).toBeGreaterThan(game.world.car.x);
   });

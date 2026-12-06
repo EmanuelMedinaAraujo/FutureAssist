@@ -1,4 +1,4 @@
-import "@fontsource-variable/manrope/wght.css";
+import "@fontsource-variable/overpass/wght.css";
 import "@fontsource/anton/400.css";
 import "./styles.css";
 import { StrictMode } from "react";

@@ -72,7 +72,7 @@ export const forwardPath: [number, number][] = [
   [reverseStart.x, reverseStart.z],
 ];
 export const DRIVE = {
-  forward: 6.6,
+  forward: 9,
   stop: 0.9,
   arc: 3.4,
   straight: 1.9,

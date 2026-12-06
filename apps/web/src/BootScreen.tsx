@@ -197,34 +197,49 @@ export function BootScreen({
     <main className="boot-screen">
       <div className="boot-content">
         <header className="boot-heading">
-          <p className="boot-kicker">BMW · Neue Klasse · voice companion</p>
-          <h1>Night Companion</h1>
-          <p>
-            It’s 23:47 and the garage is empty. Mara stays on the line from your
-            parking spot to the lift.
+          <h1 className="boot-sign">
+            <span>Night</span> <span>Companion</span>
+          </h1>
+          <p className="boot-lede">
+            23:47, level B2, and the garage is empty. Mara stays on the line
+            from your parking bay to the lift.
           </p>
           <ol className="boot-howto">
             <li>
-              <b>Park.</b> Mara offers a call. Say <q>Yes, please</q>.
+              <span className="boot-step" aria-hidden="true">
+                1
+              </span>
+              <p>
+                <b>Park.</b> When Mara offers to stay on the line, say{" "}
+                <q>Yes, please</q>.
+              </p>
             </li>
             <li>
-              <b>
-                <kbd>E</kbd> get out, <kbd>W</kbd>
+              <span className="boot-step" aria-hidden="true">
+                2
+              </span>
+              <p>
+                <b>Walk to the lift.</b> <kbd>E</kbd> gets you out, <kbd>W</kbd>
                 <kbd>A</kbd>
                 <kbd>S</kbd>
-                <kbd>D</kbd> walk
-              </b>{" "}
-              to the lift. <kbd>V</kbd> switches the camera.
+                <kbd>D</kbd> walks, <kbd>V</kbd> switches the camera.
+              </p>
             </li>
             <li>
-              <b>Secret phrases:</b> <q>I really want some cookies</q> flashes
-              the lights and honks. <q>I’d love a cup of tea</q> quietly alerts
-              a friend.
+              <span className="boot-step" aria-hidden="true">
+                3
+              </span>
+              <p>
+                <b>If something feels off,</b> say{" "}
+                <q>I really want some cookies</q> to flash the lights and sound
+                the horn, or <q>I’d love a cup of tea</q> to quietly alert a
+                friend.
+              </p>
             </li>
           </ol>
         </header>
         <div className="boot-card">
-          <h2>Before you start</h2>
+          <h2>System check</h2>
           <ol className="checklist" aria-live="polite">
             <CheckRow
               title="Connecting to car services"
@@ -279,7 +294,7 @@ export function BootScreen({
                 onClick={onStart}
                 disabled={!ready}
               >
-                Start <span aria-hidden="true">→</span>
+                Start
               </button>
             )}
           </div>

@@ -21,9 +21,10 @@ const SAFE = {
   top: 0.06 * H,
   bottom: 0.87 * H,
 };
-const RED = "#ff5a4a";
+const FONT = '"Overpass Variable", sans-serif';
+const RED = "#ff4b3e";
 const BLUE = "#5aaaff";
-const YELLOW = "#ffcf3f";
+const YELLOW = "#ffb547";
 
 const directionLabel: Record<string, string> = {
   ahead: "ahead",
@@ -238,7 +239,7 @@ export class CarDisplay {
     c.translate(ex, ez);
     c.rotate(game.carHeading);
     c.fillStyle = "#111";
-    c.font = "bold 16px sans-serif";
+    c.font = `800 16px ${FONT}`;
     c.textAlign = "center";
     c.textBaseline = "middle";
     c.fillText("L", 0, 1);
@@ -337,7 +338,7 @@ export class CarDisplay {
       c.save();
       c.translate(px, py);
       c.rotate(game.carHeading);
-      c.font = "bold 22px sans-serif";
+      c.font = `800 22px ${FONT}`;
       c.textAlign = "left";
       c.textBaseline = "middle";
       c.fillText(`${info.distance} m`, 18, 0);
@@ -345,11 +346,11 @@ export class CarDisplay {
     }
     c.restore();
     c.fillStyle = "rgba(230,240,245,0.85)";
-    c.font = "bold 20px sans-serif";
+    c.font = `800 20px ${FONT}`;
     c.textAlign = "left";
     c.textBaseline = "top";
     c.fillText(
-      game.gear === "R" ? "REAR VIEW · R" : "SURROUND VIEW",
+      game.gear === "R" ? "Rear view" : "Surround view",
       x0 + 18,
       y0 + 14,
     );
@@ -360,13 +361,13 @@ export class CarDisplay {
     let y = SAFE.top + 6;
     const line = (text: string, size: number, colour: string, gap = 10) => {
       c.fillStyle = colour;
-      c.font = `${size >= 34 ? "400" : "600"} ${size}px ${size >= 34 ? "Anton, sans-serif" : "sans-serif"}`;
+      c.font = `${size >= 34 ? "900" : "600"} ${size}px ${FONT}`;
       c.textAlign = "left";
       c.textBaseline = "top";
       c.fillText(text, x, y, right - x);
       y += size + gap;
     };
-    line("LEVEL B2", 40, "#ffffff", 6);
+    line("Level B2", 40, "#ffffff", 6);
     line("Altstadt Garage · 23:47", 20, "#9fb0ba", 22);
 
     const dark = game.signals.ambientLux < 25;
@@ -420,7 +421,7 @@ export class CarDisplay {
       roundRect(c, x - 10, SAFE.bottom - 58, right - x + 10, 46, 12);
       c.fill();
       c.fillStyle = "#cfe6ff";
-      c.font = "600 22px sans-serif";
+      c.font = `650 22px ${FONT}`;
       c.textBaseline = "middle";
       c.fillText(status, x + 4, SAFE.bottom - 35, right - x - 10);
     }

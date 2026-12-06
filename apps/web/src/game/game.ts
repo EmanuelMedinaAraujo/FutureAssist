@@ -72,8 +72,42 @@ function forwardPose(f: number) {
   return { x, z, heading: Math.atan2(dx, -dz) };
 }
 
-/** Rolls in at speed, then brakes gently. */
-const easeOut = (t: number) => 1 - (1 - clamp(t, 0, 1)) ** 2.4;
+/**
+ * The spline's own parameter runs faster on long segments, so map distance
+ * travelled to it through an arc-length table: the car's speed then follows
+ * the easing alone.
+ */
+const arcTable = (() => {
+  const steps = 600;
+  const lengths = [0];
+  let prev = forwardPose(0);
+  for (let i = 1; i <= steps; i++) {
+    const next = forwardPose(i / steps);
+    lengths.push(
+      (lengths[i - 1] ?? 0) + Math.hypot(next.x - prev.x, next.z - prev.z),
+    );
+    prev = next;
+  }
+  return lengths;
+})();
+const FORWARD_LENGTH = arcTable[arcTable.length - 1] ?? 1;
+function forwardAt(distanceFraction: number) {
+  const target = clamp(distanceFraction, 0, 1) * FORWARD_LENGTH;
+  let lo = 0;
+  let hi = arcTable.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if ((arcTable[mid] ?? 0) < target) lo = mid;
+    else hi = mid;
+  }
+  const a = arcTable[lo] ?? 0;
+  const b = arcTable[hi] ?? a + 1;
+  const u = (lo + (b > a ? (target - a) / (b - a) : 0)) / (arcTable.length - 1);
+  return forwardPose(u);
+}
+
+/** Rolls in at garage speed (about 25 km/h), then brakes gently. */
+const easeOut = (t: number) => 1 - (1 - clamp(t, 0, 1)) ** 1.6;
 const easeInOut = (t: number) => {
   const c = clamp(t, 0, 1);
   return c * c * (3 - 2 * c);
@@ -94,7 +128,7 @@ type DrivePose = {
 export function drivePose(t: number): DrivePose {
   const { forward, stop, arc, straight } = DRIVE;
   if (t < forward) {
-    const p = forwardPose(easeOut(t / forward));
+    const p = forwardAt(easeOut(t / forward));
     return { ...p, gear: "D", braking: t > forward - 1.6 };
   }
   // Reverse arc: the centre of rotation sits R metres east of the stop point.

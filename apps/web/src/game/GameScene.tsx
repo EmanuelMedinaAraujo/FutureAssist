@@ -1,3 +1,4 @@
+import { useProgress } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import {
   Bloom,
@@ -38,6 +39,8 @@ function CameraRig({ game }: { game: Game }) {
   const { camera } = useThree();
   const pos = useRef(new THREE.Vector3(1.7, 3, 44));
   const target = useRef(new THREE.Vector3(1.7, 1, 30));
+  const mode = useRef("");
+  const blend = useRef(0);
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.1);
     const onFoot = game.phase === "walking" || game.phase === "exiting";
@@ -117,9 +120,16 @@ function CameraRig({ game }: { game: Game }) {
     desired.y = THREE.MathUtils.clamp(desired.y, 0.4, GARAGE.ceiling - 0.25);
     desired.z = Math.max(desired.z, GARAGE.minZ + 0.25);
     // First person is bolted to the head: damping it would trail the moving
-    // car by a few dozen centimetres and put the eye inside the seat. Damp
-    // only while the camera is still travelling to the seat after a switch.
-    const rigid = first && pos.current.distanceTo(desired) < 0.8;
+    // car and put the eye inside the seat. Glide only for a moment after the
+    // view or the phase changes (getting in or out, pressing V).
+    const key = `${first}:${onFoot}`;
+    if (key !== mode.current) {
+      // The very first frame snaps straight to the seat.
+      blend.current = mode.current ? 0.6 : 0;
+      mode.current = key;
+    }
+    blend.current = Math.max(0, blend.current - dt);
+    const rigid = first && blend.current === 0;
     if (rigid) {
       pos.current.copy(desired);
       target.current.copy(aim);
@@ -427,18 +437,57 @@ function QualityGovernor({
   return null;
 }
 
-/** Steps the game first in every rendered frame, so nothing reads a half-updated state. */
-function GameLoop({ onFrame }: { onFrame: (dt: number) => void }) {
-  useFrame((_, dt) => onFrame(dt), -10);
+/**
+ * Steps the game first in every rendered frame, so nothing reads a
+ * half-updated state. The clock starts only once the models have loaded and
+ * their shaders are compiled: otherwise the drive-in would begin with
+ * placeholder cars and stutter while the GPU catches up.
+ */
+function GameLoop({
+  onFrame,
+  onReady,
+}: {
+  onFrame: (dt: number) => void;
+  onReady: () => void;
+}) {
+  const { active } = useProgress();
+  const { gl, scene, camera } = useThree();
+  const stage = useRef<"loading" | "compiling" | "running">("loading");
+  const idleFrames = useRef(0);
+  const waited = useRef(0);
+  useFrame((_, dt) => {
+    if (stage.current === "running") {
+      onFrame(dt);
+      return;
+    }
+    idleFrames.current = active ? 0 : idleFrames.current + 1;
+    waited.current += dt;
+    // A model that never finishes must not hold the game forever.
+    if (
+      stage.current === "loading" &&
+      (idleFrames.current > 3 || waited.current > 20)
+    ) {
+      stage.current = "compiling";
+      void gl
+        .compileAsync(scene, camera)
+        .catch(() => undefined)
+        .finally(() => {
+          stage.current = "running";
+          onReady();
+        });
+    }
+  }, -10);
   return null;
 }
 
 export function GameScene({
   game,
   onFrame,
+  onReady,
 }: {
   game: Game;
   onFrame: (dt: number) => void;
+  onReady: () => void;
 }) {
   const [quality, setQuality] = useState<Quality>(initialQuality);
   return (
@@ -451,7 +500,7 @@ export function GameScene({
       >
         <color attach="background" args={["#040607"]} />
         <fogExp2 attach="fog" args={["#0a0f12", 0.032]} />
-        <GameLoop onFrame={onFrame} />
+        <GameLoop onFrame={onFrame} onReady={onReady} />
         <hemisphereLight args={["#a9bccb", "#24272a", 0.85]} />
         <Garage3D quality={quality} />
         <QualityGovernor quality={quality} setQuality={setQuality} />

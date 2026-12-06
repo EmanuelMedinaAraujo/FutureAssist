@@ -18,7 +18,14 @@ import { DemoEvents } from "../voice/DemoEvents";
 import { useVoice } from "../voice/useVoice";
 import { GameAudio } from "./audio";
 import { Game } from "./game";
-import { KeyPrompt, Notifications, Phone, Radar, Subtitles } from "./Hud";
+import {
+  KeyPrompt,
+  Notifications,
+  Phone,
+  Radar,
+  Subtitles,
+  VoiceRibbon,
+} from "./Hud";
 import "./game.css";
 
 const GameScene = lazy(() =>
@@ -68,11 +75,14 @@ export function GameApp({
   const voiceApi = useRef(voice);
   voiceApi.current = voice;
   const viewport = useRef<HTMLDivElement>(null);
-  // Floor markings and signs are drawn with Anton, so load it before the scene.
+  // Floor markings and signs use Anton, the car display Overpass: load both first.
   const [fontsReady, setFontsReady] = useState(false);
+  const [sceneReady, setSceneReady] = useState(false);
   useEffect(() => {
-    document.fonts
-      .load("110px Anton")
+    Promise.all([
+      document.fonts.load("110px Anton"),
+      document.fonts.load('800 20px "Overpass Variable"'),
+    ])
       .catch(() => undefined)
       .finally(() => setFontsReady(true));
   }, []);
@@ -347,7 +357,12 @@ export function GameApp({
   }
 
   return (
-    <div className="game" data-phase={game.phase} data-view={game.view}>
+    <div
+      className="game"
+      data-phase={game.phase}
+      data-view={game.view}
+      data-ready={sceneReady}
+    >
       {/* biome-ignore lint/a11y/noStaticElementInteractions: clicking the 3D view captures the mouse; the keyboard works without it */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: keyboard controls are global, see the keydown handler */}
       <div
@@ -361,8 +376,15 @@ export function GameApp({
         <Suspense
           fallback={<div className="game-loading">Loading garage…</div>}
         >
-          {fontsReady && <GameScene game={game} onFrame={onFrame} />}
+          {fontsReady && (
+            <GameScene
+              game={game}
+              onFrame={onFrame}
+              onReady={() => setSceneReady(true)}
+            />
+          )}
         </Suspense>
+        {!sceneReady && <div className="game-loading">Loading garage…</div>}
       </div>
 
       {game.phase === "intro" && (
@@ -378,6 +400,9 @@ export function GameApp({
       <Notifications voice={voice} alerts={alerts} />
       <Radar game={game} />
       <div className="hud-bottom">
+        {(callLive || voice.state === "connecting") && (
+          <VoiceRibbon voice={voice} />
+        )}
         <Subtitles voice={voice} />
         <div className="hud-prompts">{prompt}</div>
       </div>

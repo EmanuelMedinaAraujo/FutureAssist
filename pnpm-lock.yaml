@@ -54,9 +54,9 @@ importers:
       '@elevenlabs/client':
         specifier: 1.39.1
         version: 1.39.1(@types/dom-mediacapture-record@1.0.22)
-      '@fontsource-variable/manrope':
-        specifier: ^5.2.0
-        version: 5.3.0
+      '@fontsource-variable/overpass':
+        specifier: 5.2.5
+        version: 5.2.5
       '@fontsource/anton':
         specifier: 5.2.6
         version: 5.2.6
@@ -395,8 +395,8 @@ packages:
   '@fastify/websocket@11.3.8':
     resolution: {integrity: sha512-S4FhzLUOl0RNz0/sk93TP1DX4vhObG4y9nG3RzTH2O/iyrVhJm1uSxvYbpj8EGI1pCfFOz0BUOBR9I1aOwqy3g==}
 
-  '@fontsource-variable/manrope@5.3.0':
-    resolution: {integrity: sha512-6D5dgokHsWDDMtmXHznKa0hK229NN+1a4BLPmUCLqcO1Pw5EEhWY5RFt0AcXnVRAljFFPfRtLkJePQj6LSsV6g==}
+  '@fontsource-variable/overpass@5.2.5':
+    resolution: {integrity: sha512-kNYPClOJbXrwCPfsKeQTiAPk2cgHbQrU/6HNh5Kj+YjK0M8c5QYBVk6fWCG9LTt/OWQV2A2GwwYrWxkcdpL3dQ==}
 
   '@fontsource/anton@5.2.6':
     resolution: {integrity: sha512-tVKRAqItGgBVk7EkrJoLxpYwFd9PVB+KjA9lAAQKOcW+JCmqcY728182hHoOsIVoKqm210AmX6jL4N0gJ7gSAw==}
@@ -1776,7 +1776,7 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@fontsource-variable/manrope@5.3.0': {}
+  '@fontsource-variable/overpass@5.2.5': {}
 
   '@fontsource/anton@5.2.6': {}
 
