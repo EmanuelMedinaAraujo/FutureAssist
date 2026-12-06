@@ -288,6 +288,75 @@ describe("companion session", () => {
     expect(safety.sessionEnded).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["Hang up.", "Bye, you can hang up.", "Goodbye, Mara."])(
+    "ends on %s without waiting for a model tool",
+    async (text) => {
+      const {
+        accept,
+        openDoor,
+        session,
+        state,
+        safety,
+        messages,
+        voice,
+        tick,
+      } = setup();
+      accept();
+      openDoor();
+      const tool = session.endFromTool("user_request");
+      session.transcript("hangup", text);
+      expect(await tool).toBe(true);
+      expect(state()).toBe("ENDED_BY_USER");
+      expect(messages).toContainEqual({
+        type: "session.close_voice",
+        reason: "user_request",
+        afterReply: true,
+      });
+      session.socket(false);
+      session.socket(true);
+      voice("listening");
+      expect(
+        messages.filter((message) => message.type === "session.close_voice"),
+      ).toHaveLength(2);
+      voice("ended");
+      tick(30_000);
+      expect(safety.sessionEnded).toHaveBeenCalledOnce();
+      expect(safety.connectionLost).not.toHaveBeenCalled();
+      expect(safety.reconnected).not.toHaveBeenCalled();
+      expect(safety.silenceUnanswered).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps the call open for humour requests, negation, and quoted commands", () => {
+    const { accept, session, state, messages } = setup();
+    accept();
+    for (const text of [
+      "Tell me a joke.",
+      "Don't hang up.",
+      "She told me to hang up.",
+      "What if I say bye?",
+    ]) {
+      session.transcript(text, text);
+      expect(state()).toBe("COMPANION_CAR");
+    }
+    expect(
+      messages.some((message) => message.type === "session.close_voice"),
+    ).toBe(false);
+  });
+
+  it("treats a terminal voice event carrying the hang-up reason as intentional", () => {
+    const { accept, session, state, safety } = setup();
+    accept();
+    session.voice({
+      type: "voice.state",
+      state: "ended",
+      reason: "user_request",
+    });
+    session.socket(false);
+    expect(state()).toBe("ENDED_BY_USER");
+    expect(safety.connectionLost).not.toHaveBeenCalled();
+  });
+
   it("closes a declined voice offer after the reply and resends closure on reconnect", () => {
     const { session, state, voice, park, messages, safety } = setup();
     park();

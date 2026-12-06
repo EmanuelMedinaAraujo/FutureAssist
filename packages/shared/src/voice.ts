@@ -30,6 +30,7 @@ export interface SceneContext {
 
 export type AnnounceEvent =
   | { type: "arrival_offer" }
+  | { type: "handover_to_phone" }
   | {
       type: "approach";
       direction: Direction | null;

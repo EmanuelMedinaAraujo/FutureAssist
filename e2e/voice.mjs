@@ -12,7 +12,11 @@ import { chromium } from "playwright";
 import { bootGame, installMicrophone, openDeveloperTools } from "./browser.mjs";
 
 const { values } = parseArgs({
-  options: { provider: { type: "string" }, "env-file": { type: "string" } },
+  options: {
+    provider: { type: "string" },
+    "env-file": { type: "string" },
+    "hangup-key": { type: "boolean" },
+  },
 });
 const provider = values.provider ?? process.env.VOICE_PROVIDER ?? "gemini";
 if (provider !== "gemini" && provider !== "elevenlabs")
@@ -389,11 +393,9 @@ async function run() {
 
   await page.keyboard.press("Escape");
   const endClicked = performance.now();
-  await phone.getByRole("button", { name: "End call" }).click();
-  await phone
-    .getByRole("status")
-    .filter({ hasText: /^Call ended$/ })
-    .waitFor();
+  if (values["hangup-key"]) await page.keyboard.press("h");
+  else await phone.getByRole("button", { name: "End call" }).click();
+  await phone.waitFor({ state: "hidden" });
   await until("the server to see a clean hangup", () =>
     sent(
       "voice.state",

@@ -130,6 +130,37 @@ it("drops a stalled socket, resumes the same phone call and cancels the grace ti
   }
 });
 
+it("keeps an intentional phone hang-up ended across heartbeat timeout and reconnect", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, "info").mockImplementation(() => undefined);
+  const { connect, walk, stop, hooks } = fixture();
+  const lost = vi.spyOn(hooks, "connectionLost");
+  try {
+    const first = connect();
+    walk(first);
+    const id = first.state()?.sessionId;
+    first.receive({ type: "session.end", reason: "user_request" });
+    first.receive({
+      type: "voice.state",
+      state: "ended",
+      reason: "user_request",
+    });
+    vi.advanceTimersByTime(12_000 + RECONNECT_GRACE_MS);
+
+    const next = connect();
+    expect(next.state()).toMatchObject({
+      state: "ENDED_BY_USER",
+      sessionId: id,
+    });
+    expect(lost).not.toHaveBeenCalled();
+    expect(next.outbound.some(({ type }) => type === "escalation.phone")).toBe(
+      false,
+    );
+  } finally {
+    await stop();
+  }
+});
+
 it("starts a single escalation per trigger and delivers one deferred acknowledgement to the resumed call", async () => {
   vi.spyOn(console, "info").mockImplementation(() => undefined);
   const { connect, walk, stop, hooks, app } = fixture();

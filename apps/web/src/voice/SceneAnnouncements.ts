@@ -14,7 +14,7 @@ type PendingAnnouncement = {
   urgency: Urgency;
   dispatchAt: number;
   expiresAt: number;
-  timer: ReturnType<typeof setTimeout>;
+  timer?: ReturnType<typeof setTimeout>;
   resolve: () => void;
   reject: (error: unknown) => void;
 };
@@ -69,12 +69,18 @@ export class SceneAnnouncements {
         resolve,
         reject,
         dispatchAt,
-        expiresAt: track === undefined ? Infinity : now + SAFETY_MAX_AGE_MS,
-        timer: setTimeout(
+        expiresAt:
+          track === undefined && event.type !== "handover_to_phone"
+            ? Infinity
+            : now + SAFETY_MAX_AGE_MS,
+      };
+      // A handover acknowledgment can wait for a break in conversation.
+      if (event.type !== "handover_to_phone") {
+        item.timer = setTimeout(
           () => this.dispatch(item, true),
           Math.max(0, dispatchAt - now),
-        ),
-      };
+        );
+      }
       this.pending.add(item);
       this.flush();
     });

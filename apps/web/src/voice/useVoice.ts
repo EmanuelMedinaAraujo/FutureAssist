@@ -42,7 +42,7 @@ type ActiveCall = {
   state: VoiceState;
   endReason?: EndReason | "offer_declined";
   endTimer?: ReturnType<typeof setTimeout>;
-  declineReplyStarted?: boolean;
+  replyStarted?: boolean;
   vehicleResults: Map<string, ActionStatus | "pending">;
   vehicleTools: Map<string, (status: ActionStatus) => void>;
   sessionTools: Map<string, (status: "requested" | "denied") => void>;
@@ -53,8 +53,10 @@ export function useVoice(
   getSurroundings?: () => unknown,
 ) {
   const active = useRef<ActiveCall>(null);
+  const pendingEnd = useRef<EndReason>(undefined);
   const sceneContext = useRef<SceneContext>(null);
   const [state, setState] = useState<VoiceState | "idle">("idle");
+  const [dismissed, setDismissed] = useState(false);
   const [muted, setMuted] = useState(false);
   const [turns, setTurns] = useState<VoiceTranscriptMessage[]>([]);
   const [error, setError] = useState<string>();
@@ -68,6 +70,7 @@ export function useVoice(
       active.current = null;
       send({ type: "voice.state", state: "ended", reason });
       setState("ended");
+      if (reason === "user_request") setDismissed(true);
       setMuted(false);
       for (const finish of call.vehicleTools.values()) finish("denied");
       for (const finish of call.sessionTools.values()) finish("denied");
@@ -80,12 +83,11 @@ export function useVoice(
     async (call: ActiveCall, reason: string) => {
       if (active.current !== call || call.controller.signal.aborted) return;
       call.controller.abort();
+      completeCall(call, reason);
       try {
         await call.provider?.end(reason);
       } catch {
         setError("Mara’s connection closed unexpectedly.");
-      } finally {
-        completeCall(call, reason);
       }
     },
     [completeCall],
@@ -95,7 +97,8 @@ export function useVoice(
     (call: ActiveCall, reason: NonNullable<ActiveCall["endReason"]>) => {
       if (active.current !== call || call.endReason) return;
       call.endReason = reason;
-      call.declineReplyStarted = false;
+      call.replyStarted =
+        reason !== "offer_declined" && call.state === "speaking";
       call.endTimer = setTimeout(
         () => void closeTransport(call, reason),
         reason === "offer_declined"
@@ -128,6 +131,11 @@ export function useVoice(
         const call = active.current;
         switch (message.type) {
           case "hello":
+            if (
+              pendingEnd.current &&
+              send({ type: "session.end", reason: pendingEnd.current })
+            )
+              pendingEnd.current = undefined;
             if (!message.resumed) sceneContext.current = null;
             if (call) send({ type: "voice.state", state: call.state });
             else if (message.resumed)
@@ -145,11 +153,16 @@ export function useVoice(
                 .catch(() => undefined);
             break;
           case "session.event":
-            call?.provider?.injectContext(formatSession(message.event));
+            if (message.event === "handover_to_phone") {
+              if (call && !call.endReason)
+                void call.provider
+                  ?.announce({ type: "handover_to_phone" }, "low")
+                  .catch(() => undefined);
+            } else call?.provider?.injectContext(formatSession(message.event));
             break;
           case "session.close_voice":
             if (call && message.afterReply)
-              closeAfterReply(call, "offer_declined");
+              closeAfterReply(call, message.reason ?? "offer_declined");
             else if (call) void closeTransport(call, "session_closed");
             break;
           case "session.tool_result":
@@ -230,13 +243,12 @@ export function useVoice(
   function updateState(call: ActiveCall, next: VoiceState, reason?: string) {
     if (active.current !== call) return;
     if (next === "ended") {
-      completeCall(call, reason);
+      completeCall(call, call.endReason ?? reason);
       return;
     }
     if (call.state !== next || next === "connecting") {
       const wasConnecting = call.state === "connecting";
-      if (next === "speaking" && call.endReason === "offer_declined")
-        call.declineReplyStarted = true;
+      if (next === "speaking" && call.endReason) call.replyStarted = true;
       call.state = next;
       if (next === "listening" && wasConnecting && sceneContext.current)
         call.provider?.injectContext(formatContext(sceneContext.current));
@@ -245,11 +257,7 @@ export function useVoice(
     }
     // If the offer was still playing when the user declined, its drain
     // can precede the reply. The deadline covers missing replies and drains.
-    if (
-      next === "listening" &&
-      call.endReason &&
-      (call.endReason !== "offer_declined" || call.declineReplyStarted)
-    )
+    if (next === "listening" && call.endReason && call.replyStarted)
       void closeTransport(call, call.endReason);
   }
 
@@ -391,6 +399,7 @@ export function useVoice(
       sessionTools: new Map(),
     };
     active.current = call;
+    setDismissed(false);
     setError(undefined);
     setMuted(false);
     if (!resume) setTurns([]);
@@ -459,6 +468,7 @@ export function useVoice(
 
   return {
     state,
+    dismissed,
     muted,
     turns,
     error,
@@ -471,7 +481,10 @@ export function useVoice(
     toast,
     start,
     close(reason: EndReason = "user_request") {
-      send({ type: "session.end", reason });
+      if (!send({ type: "session.end", reason })) pendingEnd.current = reason;
+      else pendingEnd.current = undefined;
+      setState("ended");
+      if (reason === "user_request") setDismissed(true);
       if (active.current) return closeTransport(active.current, reason);
     },
     drop() {

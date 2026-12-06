@@ -69,6 +69,15 @@ describe("voice session endpoint", () => {
         expect.objectContaining({ name: "vehicle_action" }),
       ]),
     });
+    expect(credentials.systemPrompt).toContain(
+      "tell one short, light joke or make a funny remark in voice",
+    );
+    expect(credentials.systemPrompt).toContain(
+      "Fresh approach warnings always come first.",
+    );
+    expect(credentials.systemPrompt).toContain(
+      "The server handles hidden phrases independently.",
+    );
     expect(credentials.systemPrompt).not.toContain("{{user_name}}");
     expect(response.body).not.toMatch(/server-key|upstream-detail/);
     const [url, options] = request.mock.calls[0] ?? [];

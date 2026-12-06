@@ -208,6 +208,50 @@ describe("Gemini Live browser adapter", () => {
     await rejected;
   });
 
+  it("preserves playback during the phone handover and acknowledges it after a warning", async () => {
+    const { provider, emit, sent, audio, socket, drain } = await connected();
+    const context = '[CONTEXT] {"session_state":"COMPANION_PHONE"}';
+    const handover = { type: "handover_to_phone" } as const;
+
+    emit({ serverContent: { modelTurn: { parts: [audioPart] } } });
+    provider.injectContext(context);
+    const acknowledgment = provider.announce(handover, "low");
+    await vi.advanceTimersByTimeAsync(5100);
+    expect(sent).toEqual([]);
+    expect(audio.playing).toBe(true);
+    expect(audio.flush).not.toHaveBeenCalled();
+
+    const warning = provider.announce(medium, "medium", "person-1");
+    emit({ serverContent: { turnComplete: true } });
+    drain();
+    await warning;
+    expect(sent).toEqual([
+      textTurn(context, false),
+      textTurn(formatAnnouncement(medium, "medium"), true),
+    ]);
+    emit({
+      serverContent: { modelTurn: { parts: [audioPart] }, turnComplete: true },
+    });
+    drain();
+    await acknowledgment;
+    expect(sent.at(-1)).toEqual(
+      textTurn(formatAnnouncement(handover, "low"), true),
+    );
+    expect(socket.close).not.toHaveBeenCalled();
+    await provider.end();
+  });
+
+  it("closes the live socket and audio when hung up during playback", async () => {
+    const { provider, emit, audio, socket } = await connected();
+    emit({ serverContent: { modelTurn: { parts: [audioPart] } } });
+
+    const ending = provider.end("user_request");
+    expect(socket.close).toHaveBeenCalledExactlyOnceWith(1000);
+    expect(audio.close).toHaveBeenCalledOnce();
+    expect(socket.onmessage).toBeNull();
+    await ending;
+  });
+
   it("dispatches high urgency immediately and flushes queued PCM on interruption", async () => {
     const { provider, emit, sent, audio, session, socket } = await connected();
     emit({ serverContent: { modelTurn: { parts: [audioPart] } } });

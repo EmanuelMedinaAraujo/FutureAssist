@@ -365,7 +365,7 @@ async function run() {
     .waitFor();
   measure("Door open → phone display active", door.at);
   const sessionEvent = await until("Mara receiving the handover", () =>
-    delivered("[SESSION handover_to_phone]", handover.at),
+    delivered('"type":"handover_to_phone"', handover.at),
   );
   measure("Door open → handover event delivered", door.at, sessionEvent.at);
 
@@ -379,6 +379,9 @@ async function run() {
   if (mode === "drop") return verifyDrop(page, handover);
   if (mode === "escalation") return verifyEscalation(page, handover);
   if (mode === "phrases") return verifyPhrases(page, yesAt);
+
+  await callSpeech("Handover", sessionEvent, /walk|lift|elevator/i);
+  assert.equal(event("voice socket closed", undefined, door.at), undefined);
 
   await page.evaluate(() => window.__nightCompanion.game.teleport(0, 0, 0));
   await page.keyboard.down("w");

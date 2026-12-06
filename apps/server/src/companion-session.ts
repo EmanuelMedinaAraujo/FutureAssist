@@ -66,8 +66,9 @@ function confirmsEnd(text: string, reason: EndReason, endPhrase: string) {
       `^(?:${arrived} ${destination}|i am (?:here|safe|inside)|i made it(?: to ${destination})?)$`,
     ).test(spoken);
   }
+  if (/^(?:goodbye|bye)$/.test(spoken)) return true;
   return /^(?:(?:can|could|will|would) you |(?:you can|you may|i want to|i would like to|let us) )?(?:(?:end|stop|close) (?:the |this |our )?call|hang up)$/.test(
-    spoken,
+    spoken.replace(/^(?:goodbye|bye) /, ""),
   );
 }
 
@@ -101,7 +102,9 @@ export function createCompanionSession({
   let socketReady = false;
   let voiceReady = false;
   let walkAccepted = false;
-  let offerDeclined: { afterReply: boolean; sent: boolean } | undefined;
+  let closing:
+    | { afterReply: boolean; sent: boolean; reason?: EndReason }
+    | undefined;
   let checkIns = 0;
   let silenceAt = Infinity;
   let locationAt = Infinity;
@@ -164,10 +167,15 @@ export function createCompanionSession({
     reportLocation(Date.now());
   }
 
-  function closeDeclinedOffer() {
-    if (!socketReady || !offerDeclined || offerDeclined.sent) return;
-    offerDeclined.sent = true;
-    send({ type: "session.close_voice", afterReply: offerDeclined.afterReply });
+  function publishVoiceClosure() {
+    if (!socketReady || !closing || closing.sent) return;
+    closing.sent = true;
+    const { afterReply, reason } = closing;
+    send({
+      type: "session.close_voice",
+      afterReply,
+      ...(reason && { reason }),
+    });
   }
 
   function respond(accept: boolean | undefined, text?: string) {
@@ -181,8 +189,8 @@ export function createCompanionSession({
     if (!accept) {
       session.endedAt = Date.now();
       transition("ENDED_BY_USER");
-      offerDeclined = { afterReply: text !== undefined, sent: false };
-      closeDeclinedOffer();
+      closing = { afterReply: text !== undefined, sent: false };
+      publishVoiceClosure();
       return;
     }
     if (!socketReady || !voiceReady) return;
@@ -275,7 +283,8 @@ export function createCompanionSession({
       return true;
     }
     if (session.state === "OFFERED" || session.state === "GUARD_MODE") {
-      respond(false);
+      session.endedAt = Date.now();
+      transition("ENDED_BY_USER");
       return true;
     }
     return socketReady && voiceReady;
@@ -305,7 +314,7 @@ export function createCompanionSession({
         send({ type: "session.close_voice" });
       session = fresh();
       walkAccepted = false;
-      offerDeclined = undefined;
+      closing = undefined;
       signals = frame = lastLocation = undefined;
       locationAt = silenceAt = Infinity;
       seenTurns.clear();
@@ -319,7 +328,7 @@ export function createCompanionSession({
       // The next socket must report whether its voice transport is alive.
       voiceReady = false;
       if (!ready) {
-        if (offerDeclined) offerDeclined.sent = false;
+        if (closing) closing.sent = false;
         drop();
       }
     },
@@ -327,11 +336,16 @@ export function createCompanionSession({
       voiceReady =
         message.state === "listening" || message.state === "speaking";
       if (message.state === "ended") {
-        drop();
+        if (
+          message.reason === "user_request" ||
+          message.reason === "safe_arrival"
+        )
+          end(message.reason);
+        else drop();
         if (session.state === "OFFERED") transition("GUARD_MODE");
       }
       if (voiceReady) {
-        closeDeclinedOffer();
+        publishVoiceClosure();
         reconnect(Date.now());
         offer();
       }
@@ -342,7 +356,8 @@ export function createCompanionSession({
         lastUser &&
         Date.now() - lastUser.at <= END_TRANSCRIPT_MAX_AGE_MS &&
         confirmsEnd(lastUser.text, reason, endPhrase());
-      if (authorized()) return Promise.resolve(end(reason));
+      const finishEnd = () => closing?.reason === reason || end(reason);
+      if (authorized()) return Promise.resolve(finishEnd());
       // A provider can invoke a tool before it commits the same speech turn.
       return new Promise<boolean>((resolve) => {
         function finish() {
@@ -351,7 +366,7 @@ export function createCompanionSession({
           resolve(
             session.sessionId === sessionId &&
               Boolean(authorized()) &&
-              end(reason),
+              finishEnd(),
           );
         }
         const timer = setTimeout(finish, END_TRANSCRIPT_WAIT_MS);
@@ -366,7 +381,15 @@ export function createCompanionSession({
         if (!oldest.done) seenTurns.delete(oldest.value);
       }
       lastUser = { text, at: Date.now() };
-      if (isCompanionActive(session.state)) resetSilence();
+      if (
+        !closing &&
+        voiceReady &&
+        confirmsEnd(text, "user_request", endPhrase())
+      ) {
+        closing = { reason: "user_request", afterReply: true, sent: false };
+        end("user_request");
+        publishVoiceClosure();
+      } else if (isCompanionActive(session.state)) resetSilence();
       else if (session.state === "OFFERED") {
         respond(offerResponse(text), text);
       }

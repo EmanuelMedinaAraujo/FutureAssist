@@ -76,5 +76,5 @@ export type SessionInput = z.infer<typeof sessionInput>;
 export type SessionOutput =
   | ({ type: "session.state" } & SessionSnapshot)
   | { type: "session.event"; event: SessionEvent }
-  | { type: "session.close_voice"; afterReply?: boolean }
+  | { type: "session.close_voice"; afterReply?: boolean; reason?: EndReason }
   | { type: "session.tool_result"; id: string; status: "requested" | "denied" };

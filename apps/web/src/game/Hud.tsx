@@ -207,17 +207,21 @@ export function Phone({
             </ul>
           </div>
         )}
-        {live && (
+        {(live ||
+          voice.state === "connecting" ||
+          session?.state === "DROPPED") && (
           <div className="hud-phone-buttons">
-            <button
-              type="button"
-              aria-pressed={voice.muted}
-              aria-label={voice.muted ? "Unmute" : "Mute"}
-              onClick={voice.toggleMute}
-            >
-              {voice.muted ? "Unmute" : "Mute"}
-              <kbd>M</kbd>
-            </button>
+            {live && (
+              <button
+                type="button"
+                aria-pressed={voice.muted}
+                aria-label={voice.muted ? "Unmute" : "Mute"}
+                onClick={voice.toggleMute}
+              >
+                {voice.muted ? "Unmute" : "Mute"}
+                <kbd>M</kbd>
+              </button>
+            )}
             <button
               type="button"
               className="end"

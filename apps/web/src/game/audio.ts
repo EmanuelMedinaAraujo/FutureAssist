@@ -105,9 +105,11 @@ export class GameAudio {
     src.stop(now + duration + 0.05);
   }
 
-  door() {
-    this.burst(0.25, 220, 1.6, 0.8);
-    window.setTimeout(() => this.burst(0.18, 140, 2.2, 1.2), 1300);
+  door(quiet = false) {
+    // The full-volume door can bleed into the live microphone on speakers.
+    const gain = quiet ? 0.08 : 1;
+    this.burst(0.25, 220, 1.6 * gain, 0.8);
+    window.setTimeout(() => this.burst(0.18, 140, 2.2 * gain, 1.2), 1300);
   }
 
   /** Called every frame while walking; emits a scuff per step. */

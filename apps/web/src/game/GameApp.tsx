@@ -192,7 +192,19 @@ export function GameApp({
         );
         return;
       }
-      if (paused || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (
+        key === "h" &&
+        !event.repeat &&
+        (callActive ||
+          callLive ||
+          stage === "DROPPED" ||
+          voiceApi.current.state === "connecting")
+      ) {
+        void voiceApi.current.close();
+        return;
+      }
+      if (paused) return;
       // A focused side-panel button must not swallow game keys.
       if (document.activeElement instanceof HTMLButtonElement)
         document.activeElement.blur();
@@ -204,11 +216,10 @@ export function GameApp({
       if (event.repeat) return;
       // Phone shortcuts, so the call works while the mouse is captured.
       if (callLive && key === "m") voiceApi.current.toggleMute();
-      if (callLive && key === "h") void voiceApi.current.close();
-      if (key === "e" && game.exitCar()) sound.current.door();
+      if (key === "e" && game.exitCar()) sound.current.door(callLive);
       if (key === "v") game.toggleView();
       if (key === " " && game.phase === "intro") game.skipIntro();
-      if (session?.state === "OFFERED" && (key === "y" || key === "n"))
+      if (stage === "OFFERED" && (key === "y" || key === "n"))
         respond(key === "y");
       if (key === "enter" && game.arrived && callActive)
         void voiceApi.current.close("safe_arrival");
@@ -225,7 +236,7 @@ export function GameApp({
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", clear);
     };
-  }, [game, paused, session?.state, callActive, callLive, respond]);
+  }, [game, paused, stage, callActive, callLive, respond]);
 
   // Mouse look: click to capture the mouse; Esc releases it and pauses.
   useEffect(() => {
@@ -280,7 +291,9 @@ export function GameApp({
   const showPhone =
     Boolean(session?.startedAt) &&
     state !== "OFFERED" &&
-    state !== "GUARD_MODE";
+    state !== "GUARD_MODE" &&
+    state !== "ENDED_BY_USER" &&
+    !voice.dismissed;
 
   let objective: React.ReactNode = null;
   let prompt: React.ReactNode = null;
