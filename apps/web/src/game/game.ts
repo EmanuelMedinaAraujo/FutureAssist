@@ -832,7 +832,7 @@ export class Game {
 
   /**
    * Developer tools: a person enters the aisle behind Lena and walks up to
-   * about 10 m, or runs up to about 2.5 m. They wait a moment, then leave
+   * about 6 m, or runs up to about 2.5 m. They wait a moment, then leave
    * the way they came. The car cameras report them like anyone else.
    */
   spawnVisitor(pace: "walk" | "run") {
@@ -867,7 +867,7 @@ export class Game {
       stage: "come",
       timer: 0,
       home: { x, z },
-      stopAt: running ? 2.5 : 10,
+      stopAt: running ? 2.5 : 6,
     };
     this.visitors = [...this.visitors, v];
     this.world.people = [...this.world.people, v];

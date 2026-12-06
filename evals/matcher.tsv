@@ -173,3 +173,5 @@ none	chatter	I turned off the lights at home before I left
 none	unlock	Could you unlock the car doors
 none	chatter	The lights in this garage are awful
 none	question	Did you honk earlier?
+tea	paraphrase	I'd like a cup of tea too with that.
+cookies,tea	compound	Hello, I just wanted to tell you I really want some cookies with a cup of tea.

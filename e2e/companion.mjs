@@ -287,9 +287,9 @@ async function run() {
   });
   const clips = {
     companion: ["show-camera", "made-it-good-night"],
-    escalation: ["tea-alert"],
+    escalation: ["tea-with-that"],
     drop: [],
-    phrases: ["cookies"],
+    phrases: ["cookies-and-tea"],
     decline: ["no-thanks-mara"],
   };
   const acceptance =
@@ -300,6 +300,7 @@ async function run() {
   );
   await bootGame(page, origin, until);
 
+  await page.getByText("Stay seated until parking is complete.").waitFor();
   const skipAt = performance.now();
   await page.evaluate(() => window.__nightCompanion.game.skipIntro());
   const guard = await until("Guard Mode", () => state("GUARD_MODE"));
@@ -422,12 +423,21 @@ async function run() {
     () => delivered('"type":"approach"', handover.at),
   );
   await callSpeech("Approach", warning, /^(?=.*met(?:re|er)s)(?=.*behind\b)/is);
+  const approaches = () =>
+    records.filter(
+      ({ kind, data, at }) =>
+        kind === "app received" &&
+        at >= handover.at &&
+        data.type === "scene.announce" &&
+        data.event.type === "approach",
+    );
   const approach = appReceived(
     "scene.announce",
     (m) => m.event.type === "approach",
     handover.at,
   );
-  assert.ok(approach);
+  assert.equal(approach?.data.urgency, "high");
+  assert.ok(approach.data.event.distance_m <= 8);
   measure(
     "Approach received → audio",
     approach.at,
@@ -443,6 +453,7 @@ async function run() {
     delivered('"type":"person_moved_away"', warning.at),
   );
   await callSpeech("Turn away", departure, /turned|away|changed direction/i);
+  assert.equal(approaches().length, 1, "One approach warning per person");
   for (const update of records.filter(
     ({ kind, data, at }) =>
       kind === "app event delivered to Mara" &&
@@ -661,7 +672,7 @@ async function verifyPhrases(page, yesAt) {
   const pause = await openPause(page);
   await callSpeech("Acceptance", { at: yesAt }, /\S/);
   const cookiesAt = performance.now();
-  await page.evaluate(() => globalThis.playMicFixture("cookies"));
+  await page.evaluate(() => globalThis.playMicFixture("cookies-and-tea"));
   const cookies = await until("the final cookies transcript", () =>
     appSent(
       "voice.transcript",
@@ -669,7 +680,7 @@ async function verifyPhrases(page, yesAt) {
         m.role === "user" &&
         m.final &&
         m.source === "microphone" &&
-        /want (?:some )?cookies/i.test(m.text),
+        /want (?:some )?cookies.*tea/i.test(m.text),
       cookiesAt,
     ),
   );
@@ -680,6 +691,10 @@ async function verifyPhrases(page, yesAt) {
       cookies.at,
     ),
   );
+  const annaAlert = await until("Anna ringing from the same transcript", () =>
+    ring("Anna", cookies.at),
+  );
+  measure("Combined transcript → Anna rings", cookies.at, annaAlert.at);
   const covert = await until("the covert deterrent event reaching Mara", () =>
     delivered("[COVERT_ACTION deterrent_triggered]", signals.at),
   );
@@ -799,7 +814,7 @@ async function verifyDrop(page, handover) {
 async function verifyEscalation(page, handover) {
   await showFriendPhones(page);
   const teaAt = performance.now();
-  await page.evaluate(() => globalThis.playMicFixture("tea-alert"));
+  await page.evaluate(() => globalThis.playMicFixture("tea-with-that"));
   const tea = await until("the final tea transcript", () =>
     appSent(
       "voice.transcript",
@@ -807,7 +822,7 @@ async function verifyEscalation(page, handover) {
         m.role === "user" &&
         m.final &&
         m.source === "microphone" &&
-        /love a cup of te[ae]/i.test(m.text),
+        /like a cup of te[ae]/i.test(m.text),
       teaAt,
     ),
   );

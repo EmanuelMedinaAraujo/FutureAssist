@@ -265,7 +265,8 @@ describe("developer-tools visitors", () => {
         );
     }
     expect(approaching).toBe(true);
-    expect(closest).toBeGreaterThan(8);
+    expect(closest).toBeLessThan(8);
+    expect(closest).toBeGreaterThan(5);
     expect(game.visitors).toHaveLength(0);
     expect(game.world.people.some((p) => p.id === v.id)).toBe(false);
     const frames = sent.filter((m) => m.type === "perception.frame");

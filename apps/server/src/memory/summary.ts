@@ -46,7 +46,7 @@ export function createSessionMemories(
       normalized.length > 0 &&
       !safetyLanguage.test(normalized) &&
       !privateDetail.test(normalized) &&
-      !match(text) &&
+      match(text).length === 0 &&
       !configured.some((phrase) => ` ${normalized} `.includes(` ${phrase} `))
     );
   }

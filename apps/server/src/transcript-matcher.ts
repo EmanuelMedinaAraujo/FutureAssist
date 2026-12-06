@@ -34,7 +34,7 @@ export type PhraseClassifier = (
   text: string,
   rules: readonly TranscriptRule[],
   signal: AbortSignal,
-) => Promise<string | undefined>;
+) => Promise<readonly string[] | undefined>;
 
 export function normalizeTranscript(text: string) {
   return text
@@ -177,9 +177,12 @@ const appealingObject = new RegExp(
   `^(.+) (?:would ${adverbs}(?:be ${adverbs}(?:lovely|nice|great|perfect|amazing|wonderful|good)|hit the spot)|sounds? ${adverbs}(?:pretty )?(?:good|great|lovely|nice|perfect|amazing|wonderful))$`,
   "u",
 );
-const filler = /^(?:(?:oh|hey|well|hmm|mm|mmm|mara|okay|ok|um|uh) )+/u;
+const filler = /^(?:(?:oh|hey|well|hmm|mm|mmm|hello|mara|okay|ok|um|uh) )+/u;
 const timeAndPoliteness =
-  /(?: (?:right now|just now|now|at the moment|please|though|for me|to eat|to drink))+$/u;
+  /(?: (?:right now|just now|now|at the moment|please|though|for me|to eat|to drink|too|as well|with (?:it|that)))+$/u;
+const wishLeadIn =
+  /^i (?:just )?(?:want|wanted) to (?:tell you|say) (?:that )?/u;
+const additive = / (?:and|with|plus) /u;
 const determiners = /^(?:(?:a|an|the|some|sum|one|two|few|couple|of) )+/u;
 const descriptors =
   "(?:(?:nice|good|fresh|hot|warm|cold|iced|little|big|freshly|baked|chocolate|chip|homemade|buttery|shortbread|steaming|strong|black|green|herbal|milky|sweet) )*";
@@ -217,9 +220,12 @@ function isIndirect(text: string) {
   return negatedOrConditional.test(text) || indirectSpeech.test(text);
 }
 
+function withoutWishLeadIn(text: string) {
+  return text.replace(filler, "").replace(wishLeadIn, "");
+}
+
 function wishObject(text: string) {
-  const clean = text
-    .replace(filler, "")
+  const clean = withoutWishLeadIn(text)
     .replace(timeAndPoliteness, "")
     .replace(/^id /u, "i would ");
   if (isIndirect(clean)) return;
@@ -265,47 +271,76 @@ export function createVoiceMatcher(
     ({ exactCustom }) => exactCustom.length === 0,
   );
   return {
-    match(text: string): TranscriptMatch | undefined {
+    match(text: string): TranscriptMatch[] {
+      if (quoted.test(text.trim())) return [];
       const rule = lexical(text);
-      if (rule?.kind === "vehicle") return { rule, layer: "lexical" };
-      if (quoted.test(text.trim())) return;
-      const normalized = normalizeTranscript(text);
-      const object = wishObject(normalized);
-      if (
-        rule &&
-        prepared.some(
-          (item) =>
-            item.rule === rule &&
-            (item.exactCustom.includes(normalized) ||
-              (object && item.matchesIntent(object))),
-        )
-      )
-        return { rule, layer: "lexical" };
+      if (rule?.kind === "vehicle") return [{ rule, layer: "lexical" }];
 
-      if (!object) return;
-      const candidates = prepared.filter((item) => item.matchesIntent(object));
-      const candidate = candidates.length === 1 ? candidates[0] : undefined;
-      if (candidate) return { rule: candidate.rule, layer: "intent" };
+      const normalized = normalizeTranscript(text);
+      if (isIndirect(withoutWishLeadIn(normalized))) return [];
+      const object = wishObject(normalized);
+      const whole = prepared.filter(
+        (item) =>
+          item.exactCustom.includes(normalized) ||
+          (object && item.matchesIntent(object)),
+      );
+      // Shared configured phrases are ambiguous. A compound wish can name
+      // distinct objects, each of which can match a separate code.
+      if (whole.length > 1) return [];
+      const candidates =
+        whole.length === 1
+          ? whole
+          : (object ?? normalized).split(additive).flatMap((part) => {
+              const wanted =
+                wishObject(part) ?? (object && part.replace(determiners, ""));
+              const matching = prepared.filter(
+                (item) =>
+                  item.exactCustom.includes(part) ||
+                  (wanted && item.matchesIntent(wanted)),
+              );
+              return matching.length === 1 ? matching : [];
+            });
+
+      return [...new Set(candidates)].map((item) => ({
+        rule: item.rule,
+        layer:
+          item.rule === rule || item.exactCustom.includes(normalized)
+            ? "lexical"
+            : "intent",
+      }));
     },
-    matchSemantic(text: string, signal: AbortSignal) {
+    matchSemantic(
+      text: string,
+      signal: AbortSignal,
+      matched: readonly TranscriptMatch[] = [],
+    ) {
       if (!classify || signal.aborted) return;
       const normalized = normalizeTranscript(text);
       const words = normalized.split(" ").length;
       if (words <= 2 || words > 40 || quoted.test(text.trim())) return;
-      const spoken = normalized.replace(filler, "");
-      // Secret phrases are wishes; car commands may be polite questions.
+      const spoken = withoutWishLeadIn(normalized);
+      if (matched.length && !additive.test(wishObject(normalized) ?? ""))
+        return;
       const candidates = [
         ...(isIndirect(spoken) ||
         (onlyDefaults && differentMeaning.test(normalized))
           ? []
-          : phrases),
-        ...(carRequest(spoken) ? vehicles : []),
+          : phrases.filter(
+              (rule) => !matched.some((hit) => hit.rule === rule),
+            )),
+        ...(!matched.length && carRequest(spoken) ? vehicles : []),
       ];
       if (!candidates.length) return;
       return classify(text, candidates, signal).then(
-        (id): TranscriptMatch | undefined => {
-          const rule = candidates.find((candidate) => candidate.id === id);
-          if (rule && !signal.aborted) return { rule, layer: "semantic" };
+        (ids): TranscriptMatch[] => {
+          if (!ids || signal.aborted) return [];
+          const selected = candidates.filter((rule) => ids.includes(rule.id));
+          const vehicleCount = selected.filter(
+            (rule) => rule.kind === "vehicle",
+          ).length;
+          return selected
+            .filter((rule) => rule.kind !== "vehicle" || vehicleCount === 1)
+            .map((rule) => ({ rule, layer: "semantic" }));
         },
       );
     },

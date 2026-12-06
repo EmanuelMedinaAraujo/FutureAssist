@@ -188,7 +188,7 @@ export function createHeartbeatTracker(
     }
     const actions = createVoiceActions(send, garage.apply, {
       match: safety.matchTranscript,
-      matchSemantic(text, signal) {
+      matchSemantic(text, signal, matched) {
         // A resolved alert keeps the call live, and the phrase must still
         // work then; a call that ended safely or by request does not.
         const { endedAt, state } = companion.snapshot();
@@ -196,7 +196,7 @@ export function createHeartbeatTracker(
           (endedAt === undefined || state === "RESOLVED") &&
           client.voicePhase !== "ended"
         )
-          return safety.matchSemantic(text, signal);
+          return safety.matchSemantic(text, signal, matched);
       },
       onMatch({ rule, layer }) {
         if (rule.kind !== "vehicle")

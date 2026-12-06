@@ -126,7 +126,7 @@
 
   <rect x="680" y="538" width="460" height="58" rx="8" class="box"/>
   <text x="696" y="562" class="t">Perception → warnings</text>
-  <text x="696" y="582" class="s">someone approaching from behind: within 20 m medium, within 8 m high</text>
+  <text x="696" y="582" class="s">one warning when a person approaches from behind within 8 m</text>
 
   <rect x="680" y="608" width="460" height="58" rx="8" class="box"/>
   <text x="696" y="632" class="t">Session state and watchdog</text>

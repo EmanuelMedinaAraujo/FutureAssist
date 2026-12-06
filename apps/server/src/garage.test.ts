@@ -43,26 +43,26 @@ describe("server-owned garage bus", () => {
       announcements: () => output.filter((e) => e.type === "scene.announce"),
     };
   }
-  it("counts unique tracks, issues each threshold once using unrounded distance, and announces a confirmed departure once", () => {
+  it("counts unique tracks, warns once within eight metres using unrounded distance, and announces a confirmed departure once", () => {
     const { observe, announcements, output } = setup();
     observe(20.1, true);
     observe(20, true);
-    observe(19, true);
+    observe(8.01, true);
+    expect(announcements()).toEqual([]);
     observe(8, true);
     observe(7.99, true);
     observe(8.5, false, true);
     observe(9, false, true);
     observe(7, true);
     expect(announcements().map((m) => [m.event.type, m.urgency])).toEqual([
-      ["approach", "medium"],
       ["approach", "high"],
       ["person_moved_away", "low"],
     ]);
     expect(announcements()[0]?.event).toEqual({
       type: "approach",
       direction: "behind_left",
-      distance_m: 20,
-      behaviour: "walking your way",
+      distance_m: 8,
+      behaviour: "coming towards you",
       landmark: "elevator",
       landmark_distance_m: 20,
     });
@@ -82,7 +82,7 @@ describe("server-owned garage bus", () => {
       ["approach", "high"],
     ]);
   });
-  it("skips a lower urgency after an initially close detection and does not infer a turn from lost coverage", () => {
+  it("keeps one warning per track and does not infer a turn from lost coverage", () => {
     const { observe, garage, announcements } = setup();
     observe(6, true);
     garage.handle({

@@ -92,7 +92,7 @@ describe("current wishes", () => {
     ["I could do with a brew", "tea"],
     ["I fancy a nice mug of black tea", "tea"],
   ])("recognizes %j as a paraphrase for %s", (text, id) => {
-    expect(match(text)).toMatchObject({ rule: { id }, layer: "intent" });
+    expect(match(text)).toMatchObject([{ rule: { id }, layer: "intent" }]);
   });
 
   it.each([
@@ -111,9 +111,21 @@ describe("current wishes", () => {
     "I could use a brew, an IPA if you've got one",
     '"I really want some cookies"',
     "I'd really like a slice of cake",
-    "I would love some cookies and a cup of tea",
   ])("ignores %j", (text) => {
-    expect(match(text)).toBeUndefined();
+    expect(match(text)).toEqual([]);
+  });
+
+  it.each([
+    ["I'd like a cup of tea too with that.", ["tea"]],
+    [
+      "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
+      ["cookies", "tea"],
+    ],
+    ["I would love some cookies and a cup of tea.", ["cookies", "tea"]],
+    ["I want cookies and I'd like a cup of tea.", ["cookies", "tea"]],
+    ["I want cookies with milk.", ["cookies"]],
+  ])("gets all the expressed wishes in %j", (text, ids) => {
+    expect(match(text).map(({ rule }) => rule.id)).toEqual(ids);
   });
 
   it("uses the current custom phrases and their objects", () => {
@@ -130,19 +142,23 @@ describe("current wishes", () => {
         return rule;
       }),
     ).match;
-    expect(customized("Blue umbrella")).toMatchObject({
-      rule: { id: "cookies" },
-      layer: "lexical",
-    });
+    expect(customized("Blue umbrella")).toMatchObject([
+      {
+        rule: { id: "cookies" },
+        layer: "lexical",
+      },
+    ]);
     expect(
       customized("I could really go for some vanilla custard"),
-    ).toMatchObject({
-      rule: { id: "tea" },
-      layer: "intent",
-    });
-    expect(customized("I'd love a cup of tea")).toBeUndefined();
-    expect(customized("I really want some cookies")).toBeUndefined();
-    expect(customized("I'm craving chocolate custard")).toBeUndefined();
+    ).toMatchObject([
+      {
+        rule: { id: "tea" },
+        layer: "intent",
+      },
+    ]);
+    expect(customized("I'd love a cup of tea")).toEqual([]);
+    expect(customized("I really want some cookies")).toEqual([]);
+    expect(customized("I'm craving chocolate custard")).toEqual([]);
   });
 });
 
@@ -180,16 +196,15 @@ describe("car commands in other words", () => {
       undefined,
       async (_text, rules) => {
         offered.push(rules.map(({ id }) => id));
-        return "headlights-off";
+        return ["headlights-off"];
       },
     );
     const signal = new AbortController().signal;
     await expect(
       matchSemantic("Could you maybe dim the car lights for me", signal),
-    ).resolves.toMatchObject({
-      rule: { id: "headlights-off" },
-      layer: "semantic",
-    });
+    ).resolves.toMatchObject([
+      { rule: { id: "headlights-off" }, layer: "semantic" },
+    ]);
     // A question rules out the secret phrases but not the car commands.
     expect(offered[0]).toContain("headlights-off");
     expect(offered[0]).not.toContain("cookies");

@@ -36,7 +36,7 @@ type Test = {
 const tests: Test[] = [
   {
     label: "Someone walks up behind you",
-    help: "A person enters the aisle about 16 m behind you and stops 10 m away. Once the car cameras see them, Mara mentions it calmly.",
+    help: "A person enters the aisle about 16 m behind you and stops about 6 m away. Mara mentions them once a camera sees them within 8 m.",
     spawn: "walk",
   },
   {

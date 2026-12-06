@@ -37,10 +37,7 @@ export function createGarage(
   let signals = { ...parkedSignals };
   let frame: PerceptionFrame | undefined;
   let previousContext = "";
-  let level = new Map<
-    string,
-    { urgency: "medium" | "high"; movedAway: boolean }
-  >();
+  const announcedTracks = new Map<string, "warned" | "away">();
   let reached = false;
   let flashTimer: ReturnType<typeof setTimeout>;
   let hornTimer: ReturnType<typeof setTimeout>;
@@ -81,45 +78,41 @@ export function createGarage(
   }
 
   function observe(person: Detection, landmarkDistance: number) {
-    const previous = level.get(person.trackId);
-    if (previous && !previous.movedAway && person.receding) {
-      previous.movedAway = true;
-      companion?.noticed?.();
-      send({
-        type: "scene.announce",
-        urgency: "low",
-        trackId: person.trackId,
-        event: {
-          type: "person_moved_away",
-          direction: person.direction,
-          behaviour: "moving away from you",
-        },
-      });
+    const previous = announcedTracks.get(person.trackId);
+    if (previous) {
+      if (person.receding && previous === "warned") {
+        announcedTracks.set(person.trackId, "away");
+        companion?.noticed?.();
+        send({
+          type: "scene.announce",
+          urgency: "low",
+          trackId: person.trackId,
+          event: {
+            type: "person_moved_away",
+            direction: person.direction,
+            behaviour: "moving away from you",
+          },
+        });
+      }
+      return;
     }
     if (
       !person.approaching ||
-      person.distance > 20 ||
+      person.distance > 8 ||
       !behindHer(person.direction)
     )
       return;
-    const urgency = person.distance < 8 ? "high" : "medium";
-    if (
-      previous &&
-      (previous.urgency === "high" || previous.urgency === urgency)
-    )
-      return;
-    level.set(person.trackId, { urgency, movedAway: false });
+    announcedTracks.set(person.trackId, "warned");
     companion?.noticed?.();
     send({
       type: "scene.announce",
-      urgency,
+      urgency: "high",
       trackId: person.trackId,
       event: {
         type: "approach",
         direction: person.direction,
         distance_m: person.distance_m,
-        behaviour:
-          urgency === "high" ? "coming towards you" : "walking your way",
+        behaviour: "coming towards you",
         landmark: "elevator",
         landmark_distance_m: Math.round(landmarkDistance),
       },
@@ -176,7 +169,7 @@ export function createGarage(
         signals = { ...parkedSignals };
         frame = undefined;
         previousContext = "";
-        level = new Map();
+        announcedTracks.clear();
         reached = false;
         publish();
         break;

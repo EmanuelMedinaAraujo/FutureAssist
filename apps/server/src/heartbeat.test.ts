@@ -169,10 +169,7 @@ it("discards a pending secret phrase when the server ends the call", async () =>
   if (!rule) throw new Error("Missing cookie rule");
   const match = vi
     .spyOn(safety, "matchSemantic")
-    .mockImplementation(async () => ({
-      rule,
-      layer: "semantic",
-    }));
+    .mockResolvedValue([{ rule, layer: "semantic" }]);
   try {
     const socket = connect();
     walk(socket);
@@ -226,11 +223,20 @@ it("starts a single escalation per trigger and delivers one deferred acknowledge
       source: "microphone",
       final: true,
       turnId: "turn-1",
-      text: "I'd love a hot chocolate.",
+      text: "I'd like some cookies and a hot chocolate.",
     } as const;
     first.receive(transcript);
     first.receive(transcript);
     expect(alert).toHaveBeenCalledExactlyOnceWith(id, "code_phrase");
+    expect(
+      first.outbound.filter(({ type }) => type === "vehicle.command"),
+    ).toEqual([
+      {
+        type: "vehicle.command",
+        id: expect.any(String),
+        actions: ["flash_lights", "honk"],
+      },
+    ]);
     expect(first.state()).toMatchObject({ state: "ESCALATING", sessionId: id });
     const ring = first.outbound.find(
       (message) => message.type === "escalation.phone",

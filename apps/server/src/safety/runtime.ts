@@ -18,7 +18,10 @@ import {
   createGeminiOfferClassifier,
   createGeminiPhraseClassifier,
 } from "../semantic-phrase.js";
-import { createVoiceMatcher } from "../transcript-matcher.js";
+import {
+  createVoiceMatcher,
+  type TranscriptMatch,
+} from "../transcript-matcher.js";
 import { createGeminiBriefing } from "./briefing.js";
 import { createSafetyService } from "./index.js";
 import { createSimulatedChannel } from "./simulated.js";
@@ -140,11 +143,15 @@ export function registerSafety(
     matchTranscript(text: string) {
       return getMatcher().match(text);
     },
-    matchSemantic(text: string, signal: AbortSignal) {
-      const result = getMatcher().matchSemantic(text, signal);
+    matchSemantic(
+      text: string,
+      signal: AbortSignal,
+      matched: readonly TranscriptMatch[] = [],
+    ) {
+      const result = getMatcher().matchSemantic(text, signal, matched);
       const current = revision;
       return result?.then((match) =>
-        current === store.getRuleRevision() ? match : undefined,
+        current === store.getRuleRevision() ? match : [],
       );
     },
     transcript: (id: string, message: VoiceTranscriptMessage) =>

@@ -47,8 +47,14 @@ export function createVoiceActions(
   const cooldowns = new Map<string, number>();
   const previous = new Map<string, VehicleRequest>();
   const pendingVehicle = new Map<string, (status: ActionStatus) => void>();
-  const pendingTools = new Map<string, (request?: VehicleRequest) => void>();
-  let latest: VehicleRequest | undefined;
+  const pendingTools = new Map<
+    string,
+    {
+      action: VehicleAction;
+      finish: (request?: VehicleRequest) => void;
+    }
+  >();
+  let latest: readonly VehicleRequest[] = [];
   let generation = 0;
   let transcriptVersion = 0;
   let pendingClassification: AbortController | undefined;
@@ -98,33 +104,39 @@ export function createVoiceActions(
   function onTranscript(text: string) {
     const current = generation;
     const version = ++transcriptVersion;
-    latest = undefined;
+    latest = [];
     const immediate = match(text);
+    const requests: VehicleRequest[] = [];
 
-    function complete(found?: TranscriptMatch) {
+    function complete(matches: readonly TranscriptMatch[], final: boolean) {
       if (current !== generation) return;
-      const request = found && applyMatch(found);
-      // Only the newest turn can pair its request with a vehicle tool.
+      for (const found of matches) {
+        const request = applyMatch(found);
+        if (request) requests.push(request);
+      }
+      // Only the newest turn can pair its requests with a vehicle tool.
       if (version !== transcriptVersion) return;
-      latest = request;
-      for (const finish of pendingTools.values()) finish(latest);
+      latest = requests;
+      for (const { action, finish } of pendingTools.values()) {
+        const request = latest.find((candidate) =>
+          matchesTool(candidate, action),
+        );
+        if (request || final) finish(request);
+      }
     }
 
-    if (immediate || pendingClassification || !matchSemantic) {
-      complete(immediate);
-      return;
-    }
     const controller = new AbortController();
-    const result = matchSemantic(text, controller.signal);
-    if (!result) {
-      complete();
-      return;
-    }
+    const result = pendingClassification
+      ? undefined
+      : matchSemantic?.(text, controller.signal, immediate);
+    complete(immediate, !result);
+    if (!result) return;
+
     pendingClassification = controller;
-    function resolved(found?: TranscriptMatch) {
+    function resolved(found: readonly TranscriptMatch[] = []) {
       if (pendingClassification === controller)
         pendingClassification = undefined;
-      if (!controller.signal.aborted) complete(found);
+      if (!controller.signal.aborted) complete(found, true);
     }
     void result.then(resolved, () => resolved());
   }
@@ -167,8 +179,9 @@ export function createVoiceActions(
       finish();
     };
     let timer = setTimeout(expire, TOOL_EARLY_MS);
-    pendingTools.set(id, finish);
-    if (matchesTool(latest, action)) finish(latest);
+    pendingTools.set(id, { action, finish });
+    const request = latest.find((candidate) => matchesTool(candidate, action));
+    if (request) finish(request);
   }
 
   function cancelClassification() {
@@ -206,10 +219,10 @@ export function createVoiceActions(
     clear() {
       generation++;
       cancelClassification();
-      for (const finish of pendingTools.values()) finish();
+      for (const { finish } of pendingTools.values()) finish();
       pendingTools.clear();
       for (const finish of pendingVehicle.values()) finish("denied");
-      latest = undefined;
+      latest = [];
       previous.clear();
       seenTurns.clear();
       cooldowns.clear();

@@ -224,6 +224,11 @@
   font-size: 1rem;
   font-weight: 750;
 }
+.park-assist-hint {
+  margin: 0.25rem 0 0;
+  color: var(--concrete);
+  font-size: 0.82rem;
+}
 .park-assist-bar {
   display: block;
   height: 4px;

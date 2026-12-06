@@ -42,9 +42,9 @@ function setup(matcher?: ReturnType<typeof createVoiceMatcher>) {
   return { handle, clear, outgoing, commands, alertFriends, onMatch };
 }
 
-function verdict(id: string) {
+function verdict(...ids: string[]) {
   return Response.json({
-    candidates: [{ content: { parts: [{ text: JSON.stringify(id) }] } }],
+    candidates: [{ content: { parts: [{ text: JSON.stringify(ids) }] } }],
   });
 }
 
@@ -158,6 +158,58 @@ describe("voice actions", () => {
     handle(mic("I would love a cup of tea", "turn-4"));
     expect(outgoing).toHaveLength(3);
     expect(alertFriends).toHaveBeenCalledOnce();
+  });
+
+  it("fires both effects once when the same transcript contains both wishes", () => {
+    const { handle, clear, commands, alertFriends } = setup();
+    const turn = mic(
+      "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
+    );
+    handle(turn);
+    handle(turn);
+    expect(commands().map(({ actions }) => actions)).toEqual([
+      ["flash_lights", "honk"],
+    ]);
+    expect(alertFriends).toHaveBeenCalledOnce();
+    clear();
+  });
+
+  it("fires both effects when Gemini matches two unfamiliar wishes", async () => {
+    const request = vi.fn<typeof fetch>(async () => verdict("cookies", "tea"));
+    const matcher = createVoiceMatcher(
+      undefined,
+      createGeminiPhraseClassifier("test-key", request),
+    );
+    const { handle, clear, commands, alertFriends } = setup(matcher);
+    handle(
+      mic(
+        "I'd give anything for a homemade ginger snap and a spot of jasmine.",
+      ),
+    );
+    await vi.waitFor(() => expect(alertFriends).toHaveBeenCalledOnce());
+    expect(commands().map(({ actions }) => actions)).toEqual([
+      ["flash_lights", "honk"],
+    ]);
+    expect(request).toHaveBeenCalledOnce();
+    clear();
+  });
+
+  it("keeps the first effect when the other wish needs the fallback", async () => {
+    const classify = vi.fn(async () => ["tea"]);
+    const { handle, clear, commands, alertFriends } = setup(
+      createVoiceMatcher(undefined, classify),
+    );
+    handle(mic("I want cookies with a fresh pot of Earl Grey."));
+    expect(commands()).toHaveLength(1);
+    expect(alertFriends).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(alertFriends).toHaveBeenCalledOnce());
+    expect(commands()).toHaveLength(1);
+    expect(classify).toHaveBeenCalledWith(
+      expect.any(String),
+      [expect.objectContaining({ id: "tea" })],
+      expect.any(AbortSignal),
+    );
+    clear();
   });
 
   it("uses the Gemini fallback once at a time and shares dedupe and cooldowns", async () => {
@@ -287,7 +339,7 @@ describe("voice actions", () => {
       undefined,
       (_text, _rules, signal) =>
         new Promise((resolve) => {
-          const timer = setTimeout(() => resolve("headlights-off"), 2500);
+          const timer = setTimeout(() => resolve(["headlights-off"]), 2500);
           signal.addEventListener("abort", () => clearTimeout(timer));
         }),
     );

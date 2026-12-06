@@ -46,10 +46,11 @@ export function ParkAssist({ game }: { game: Game }) {
   }, []);
   const status = parkAssistStatus(game);
   useEffect(() => {
-    if (status?.done && doneAt === undefined) setDoneAt(performance.now());
-  }, [status?.done, doneAt]);
+    setDoneAt(status?.done ? performance.now() : undefined);
+  }, [status?.done]);
   if (!status) return null;
-  if (doneAt !== undefined && performance.now() - doneAt > 2500) return null;
+  if (status.done && doneAt !== undefined && performance.now() - doneAt > 2500)
+    return null;
   return (
     <section
       className="park-assist"
@@ -64,6 +65,11 @@ export function ParkAssist({ game }: { game: Game }) {
         <p className="park-assist-step" role="status">
           {status.step}
         </p>
+        {!status.done && (
+          <p className="park-assist-hint">
+            Stay seated until parking is complete.
+          </p>
+        )}
         <span className="park-assist-bar" aria-hidden="true">
           <span style={{ width: `${Math.round(status.progress * 100)}%` }} />
         </span>

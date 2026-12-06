@@ -50,20 +50,24 @@ const data = readFileSync(new URL("./matcher.tsv", import.meta.url), "utf8")
   .slice(1);
 const predictions = [];
 for (const line of data) {
-  const [expected, group, text] = line.split("\t");
-  if (![...labels, "none"].includes(expected) || !text || !group)
+  const [target, group, text] = line.split("\t");
+  const expected = target === "none" ? [] : target.split(",");
+  if (expected.some((id) => !labels.includes(id)) || !text || !group)
     throw Error("Invalid matcher label");
   const immediate = matcher.match(text);
-  const semantic =
-    immediate ??
-    (await matcher.matchSemantic(text, new AbortController().signal));
+  const semantic = live
+    ? await matcher.matchSemantic(text, new AbortController().signal, immediate)
+    : [];
+  const lexical = baseline(text);
   predictions.push({
     expected,
     group,
     text,
-    lexical: baseline(text)?.id ?? "none",
-    intent: immediate?.rule.id ?? "none",
-    ...(live && { semantic: semantic?.rule.id ?? "none" }),
+    lexical: lexical ? [lexical.id] : [],
+    intent: immediate.map(({ rule }) => rule.id),
+    ...(live && {
+      semantic: [...immediate, ...(semantic ?? [])].map(({ rule }) => rule.id),
+    }),
   });
 }
 
@@ -83,9 +87,15 @@ function evaluate(layer) {
     labels.map((id) => [
       id,
       metrics(
-        predictions.filter((r) => r.expected === id && r[layer] === id).length,
-        predictions.filter((r) => r[layer] === id && r.expected !== id).length,
-        predictions.filter((r) => r.expected === id && r[layer] !== id).length,
+        predictions.filter(
+          (r) => r.expected.includes(id) && r[layer].includes(id),
+        ).length,
+        predictions.filter(
+          (r) => r[layer].includes(id) && !r.expected.includes(id),
+        ).length,
+        predictions.filter(
+          (r) => r.expected.includes(id) && !r[layer].includes(id),
+        ).length,
       ),
     ]),
   );
@@ -99,7 +109,11 @@ function evaluate(layer) {
     codePhrases: summary(codeLabels),
     carCommands: summary(carLabels),
     confusions: predictions
-      .filter((r) => r[layer] !== r.expected)
+      .filter(
+        (r) =>
+          r.expected.length !== r[layer].length ||
+          r.expected.some((id) => !r[layer].includes(id)),
+      )
       .map(({ expected, group, text, [layer]: predicted }) => ({
         expected,
         group,

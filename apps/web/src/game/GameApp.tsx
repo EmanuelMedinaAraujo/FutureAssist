@@ -496,18 +496,17 @@ export function GameApp({
       objective = <>Mara is offering to call you while you walk.</>;
       prompt = offerPrompts;
     } else if (
-      state === "COMPANION_CAR" ||
-      state === "COMPANION_PHONE" ||
-      state === "ENDED_BY_USER" ||
-      state === "ESCALATING"
+      game.canExit &&
+      (state === "COMPANION_CAR" ||
+        state === "COMPANION_PHONE" ||
+        state === "ENDED_BY_USER" ||
+        state === "ESCALATING")
     ) {
       objective = <>Get out of the car.</>;
       prompt = <KeyPrompt keys={["E"]}>Get out</KeyPrompt>;
     } else if (game.canExit) {
       objective = <>The car is checking the surroundings…</>;
       prompt = <KeyPrompt keys={["E"]}>Get out</KeyPrompt>;
-    } else {
-      objective = <>Parking…</>;
     }
   } else if (!passed) {
     if (state === "DROPPED") {

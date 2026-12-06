@@ -81,7 +81,7 @@ it("validates REST settings and reloads the running matcher's rules after an edi
   const app = Fastify();
   const runtime = registerSafety(app, parseConfig({}), { dbPath: ":memory:" });
   try {
-    expect(runtime.matchTranscript("I'd love a cup of tea")?.rule.kind).toBe(
+    expect(runtime.matchTranscript("I'd love a cup of tea")[0]?.rule.kind).toBe(
       "alert_friends",
     );
     const get = await app.inject({ url: "/api/settings" });
@@ -109,12 +109,12 @@ it("validates REST settings and reloads the running matcher's rules after an edi
         })
       ).statusCode,
     ).toBe(200);
-    expect(runtime.matchTranscript("I'd love a cup of tea")).toBeUndefined();
-    expect(runtime.matchTranscript("I fancy custard")?.rule.kind).toBe(
+    expect(runtime.matchTranscript("I'd love a cup of tea")).toEqual([]);
+    expect(runtime.matchTranscript("I fancy custard")[0]?.rule.kind).toBe(
       "alert_friends",
     );
     expect(
-      runtime.matchTranscript("Mara please flash my lights")?.rule.kind,
+      runtime.matchTranscript("Mara please flash my lights")[0]?.rule.kind,
     ).toBe("vehicle");
   } finally {
     await app.close();
