@@ -50,11 +50,11 @@ export function Radar({ game }: { game: Game }) {
       c.fillRect(ax, az, 6.8 * k, 49.2 * k);
       // Camera coverage around the parked car.
       const [cx, cz] = to(game.world.car.x, game.world.car.z);
-      c.fillStyle = "rgba(90,170,255,0.08)";
+      c.fillStyle = "rgba(238,243,245,0.06)";
       c.beginPath();
       c.arc(cx, cz, 30 * k, 0, Math.PI * 2);
       c.fill();
-      c.fillStyle = "#5aaaff";
+      c.fillStyle = "#eef3f5";
       c.save();
       c.translate(cx, cz);
       c.rotate(game.carHeading);
@@ -330,7 +330,7 @@ export function VoiceRibbon({ voice }: { voice: VoiceControls }) {
       const breathing = 0.5 + 0.5 * Math.sin(t * 1.6);
       const speaking = Math.max(agent, state === "speaking" ? 0.12 : 0);
       // Your voice: a cool, thin trace.
-      if (user > 0.01) wave(user * mid * 0.9, 21, 7, "190,220,255", 0.8, 1.5);
+      if (user > 0.01) wave(user * mid * 0.9, 21, 7, "238,243,245", 0.8, 1.5);
       // Mara: warm, brighter and wider as she speaks.
       wave(
         2 + speaking * mid * 0.95,

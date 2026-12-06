@@ -1,6 +1,6 @@
 /*
- * In-game HUD. Tokens come from styles.css: signage blue is the car and the
- * garage, sodium amber is Mara, signal red is someone approaching.
+ * In-game HUD. Tokens come from styles.css: dark plates with an amber edge are the
+ * garage's signs, sodium amber is Mara, signal red is someone approaching.
  */
 .game {
   position: fixed;
@@ -71,8 +71,9 @@
 .hud-location p {
   margin: 0;
   padding: 0.28em 0.45em 0.12em;
-  border-right: 8px solid var(--lamp);
-  background: var(--signage);
+  border: 1px solid var(--line);
+  border-right: 8px solid var(--plate-edge);
+  background: var(--plate);
   font-size: clamp(1.8rem, 3.6vw, 3.1rem);
   font-weight: 900;
   letter-spacing: -0.03em;
@@ -293,7 +294,7 @@
   transform: translateY(-1px);
 }
 .hud-notes li[data-tone="car"] {
-  --tone: #5f9bff;
+  --tone: var(--lamp);
 }
 .hud-notes li[data-tone="friend"] {
   --tone: var(--go);
@@ -521,8 +522,9 @@
   align-self: flex-start;
   margin: 0 0 1.4rem;
   padding: 0.2em 0.4em 0.06em 0.3em;
-  border-left: 8px solid var(--lamp);
-  background: var(--signage);
+  border: 1px solid var(--line);
+  border-left: 8px solid var(--plate-edge);
+  background: var(--plate);
   font-size: clamp(2.6rem, 5.5vw, 4.4rem);
   font-weight: 900;
   letter-spacing: -0.035em;
@@ -580,8 +582,8 @@
 }
 .menu-buttons button:hover:not(:disabled),
 .menu-buttons button:focus-visible {
-  background: var(--signage);
-  box-shadow: inset 6px 0 0 var(--lamp);
+  background: rgba(238, 243, 245, 0.12);
+  box-shadow: inset 6px 0 0 var(--sodium);
   outline: none;
 }
 .menu-buttons button:disabled {

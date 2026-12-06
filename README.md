@@ -15,7 +15,7 @@ cp .env.example .env        # put the key in GEMINI_API_KEY
 docker compose up --build   # or: podman compose up --build
 ```
 
-Open <http://localhost:8080>, select **Allow microphone**, then **Start**. **Play without voice** works without a key.
+Open <http://localhost:8080>. The system check comes first: select **Allow microphone**, then **Continue**. Pick a scenario and select **Start**. **Play without voice** works without a key.
 
 ## Play: arrive at the garage
 

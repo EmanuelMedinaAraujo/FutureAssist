@@ -34,8 +34,9 @@
 .following-heading h1 {
   margin: 0;
   padding: 0.24em 0.45em 0.08em 0.35em;
-  border-left: 7px solid var(--lamp);
-  background: var(--signage);
+  border: 1px solid var(--line);
+  border-left: 7px solid var(--plate-edge);
+  background: var(--plate);
   font-size: clamp(22px, 2.6vw, 34px);
   font-weight: 900;
   letter-spacing: -0.03em;

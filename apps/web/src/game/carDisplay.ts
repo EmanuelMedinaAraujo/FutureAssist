@@ -23,7 +23,7 @@ const SAFE = {
 };
 const FONT = '"Overpass Variable", sans-serif';
 const RED = "#ff4b3e";
-const BLUE = "#5aaaff";
+const LAMP = "#eef3f5";
 const YELLOW = "#ffb547";
 
 const directionLabel: Record<string, string> = {
@@ -256,8 +256,8 @@ export class CarDisplay {
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2 - Math.PI / 2;
       const g = c.createRadialGradient(cx, cy, 20, cx, cy, h * 0.7);
-      g.addColorStop(0, "rgba(90,170,255,0.16)");
-      g.addColorStop(1, "rgba(90,170,255,0)");
+      g.addColorStop(0, "rgba(238,243,245,0.12)");
+      g.addColorStop(1, "rgba(238,243,245,0)");
       c.fillStyle = g;
       c.beginPath();
       c.moveTo(cx, cy);
@@ -302,7 +302,7 @@ export class CarDisplay {
       0.45 * k,
     );
     c.fill();
-    c.fillStyle = BLUE;
+    c.fillStyle = LAMP;
     roundRect(c, cx - 0.7 * k, cy - 1.3 * k, 1.4 * k, 0.6 * k, 6);
     c.fill();
     c.restore();
@@ -417,10 +417,10 @@ export class CarDisplay {
                 ? "Parking assistant"
                 : "";
     if (status) {
-      c.fillStyle = "rgba(90,170,255,0.18)";
+      c.fillStyle = "rgba(238,243,245,0.1)";
       roundRect(c, x - 10, SAFE.bottom - 58, right - x + 10, 46, 12);
       c.fill();
-      c.fillStyle = "#cfe6ff";
+      c.fillStyle = "#eef3f5";
       c.font = `650 22px ${FONT}`;
       c.textBaseline = "middle";
       c.fillText(status, x + 4, SAFE.bottom - 35, right - x - 10);

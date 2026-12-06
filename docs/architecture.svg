@@ -8,7 +8,7 @@
       <path d="M0 0L10 5L0 10z" fill="#ffb547"/>
     </marker>
     <marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0 0L10 5L0 10z" fill="#5f9bff"/>
+      <path d="M0 0L10 5L0 10z" fill="#c9d2d6"/>
     </marker>
     <style>
       .t { fill: #eef3f5; font-size: 15px; font-weight: 700; }
@@ -16,7 +16,7 @@
       .h { fill: #eef3f5; font-size: 19px; font-weight: 900; }
       .l { fill: #c9d2d6; font-size: 12px; }
       .la { fill: #ffb547; font-size: 12px; font-weight: 700; }
-      .lb { fill: #8fb8ff; font-size: 12px; font-weight: 700; }
+      .lb { fill: #c9d2d6; font-size: 12px; font-weight: 700; }
       .box { fill: #111a22; stroke: rgba(238,243,245,0.18); }
     </style>
   </defs>
@@ -24,9 +24,10 @@
 
   <!-- Columns -->
   <rect x="24" y="24" width="300" height="512" rx="10" fill="none" stroke="rgba(238,243,245,0.12)"/>
-  <rect x="24" y="24" width="300" height="40" rx="10" fill="#1f5fd6"/>
-  <rect x="24" y="50" width="300" height="14" fill="#1f5fd6"/>
-  <text x="40" y="51" class="h">Browser</text>
+  <rect x="24" y="24" width="300" height="40" rx="10" fill="#18222b"/>
+  <rect x="24" y="50" width="300" height="14" fill="#18222b"/>
+  <rect x="36" y="33" width="5" height="22" fill="#ffb547"/>
+  <text x="50" y="51" class="h">Browser</text>
 
   <rect x="376" y="24" width="248" height="512" rx="10" fill="none" stroke="rgba(255,181,71,0.35)"/>
   <rect x="376" y="24" width="248" height="40" rx="10" fill="#ffb547"/>
@@ -34,9 +35,10 @@
   <text x="392" y="51" class="h" style="fill:#1a1206">Gemini Live</text>
 
   <rect x="676" y="24" width="300" height="512" rx="10" fill="none" stroke="rgba(238,243,245,0.12)"/>
-  <rect x="676" y="24" width="300" height="40" rx="10" fill="#1f5fd6"/>
-  <rect x="676" y="50" width="300" height="14" fill="#1f5fd6"/>
-  <text x="692" y="51" class="h">Car services (Fastify)</text>
+  <rect x="676" y="24" width="300" height="40" rx="10" fill="#18222b"/>
+  <rect x="676" y="50" width="300" height="14" fill="#18222b"/>
+  <rect x="688" y="33" width="5" height="22" fill="#ffb547"/>
+  <text x="702" y="51" class="h">Car services (Fastify)</text>
 
   <!-- Browser boxes -->
   <rect x="44" y="84" width="260" height="62" rx="8" class="box"/>
@@ -122,11 +124,11 @@
   <text x="312" y="396" class="l">tool calls</text>
 
   <!-- Token -->
-  <path d="M696 115 C 650 115, 650 283, 604 283" stroke="#5f9bff" stroke-width="1.5" fill="none" marker-end="url(#blue)"/>
+  <path d="M696 115 C 650 115, 650 283, 604 283" stroke="#c9d2d6" stroke-width="1.5" fill="none" marker-end="url(#blue)"/>
   <text x="632" y="160" class="lb">token</text>
 
   <!-- Browser ↔ server WebSocket -->
-  <path d="M304 478 C 390 540, 610 540, 696 400" stroke="#5f9bff" stroke-width="1.5" fill="none" stroke-dasharray="5 4" marker-start="url(#blue)" marker-end="url(#blue)"/>
+  <path d="M304 478 C 390 540, 610 540, 696 400" stroke="#c9d2d6" stroke-width="1.5" fill="none" stroke-dasharray="5 4" marker-start="url(#blue)" marker-end="url(#blue)"/>
   <text x="392" y="452" class="lb">app WebSocket: perception, transcripts,</text>
   <text x="392" y="468" class="lb">heartbeats, warnings, car commands</text>
 </svg>

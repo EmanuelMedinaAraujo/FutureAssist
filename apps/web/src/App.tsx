@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { BootScreen } from "./BootScreen";
+import { SystemCheck, TitleScreen } from "./BootScreen";
 import { GameApp } from "./game/GameApp";
 import "./safety/safety.css";
 
@@ -16,10 +16,13 @@ export function App() {
     scenario: Scenario;
     voice: boolean;
   }>();
-  const preferred =
+  // The system check runs once; quitting a game returns to the title.
+  const [voice, setVoice] = useState<boolean>();
+  const [scenario, setScenario] = useState<Scenario>(() =>
     new URLSearchParams(location.search).get("scenario") === "following"
       ? "following"
-      : "garage";
+      : "garage",
+  );
   const quit = () => setStarted(undefined);
   const audio = useRef<AudioContext>(null);
 
@@ -52,11 +55,15 @@ export function App() {
       </Suspense>
     );
   if (started) return <GameApp audio={audio.current} onQuit={quit} />;
+  if (voice === undefined)
+    return <SystemCheck unlockAudio={unlockAudio} onDone={setVoice} />;
   return (
-    <BootScreen
-      preferred={preferred}
-      unlockAudio={unlockAudio}
-      onStart={(scenario, voice) => {
+    <TitleScreen
+      scenario={scenario}
+      onScenario={setScenario}
+      voice={voice}
+      onRecheck={() => setVoice(undefined)}
+      onStart={() => {
         unlockAudio();
         setStarted({ scenario, voice });
       }}

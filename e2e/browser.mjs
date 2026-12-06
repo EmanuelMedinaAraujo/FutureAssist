@@ -46,7 +46,7 @@ export async function installMicrophone(page, names) {
 export async function bootGame(page, origin, until) {
   await page.goto(new URL("/?quality=low", origin).href);
   await page.getByRole("button", { name: "Allow microphone" }).click();
-  const start = page.getByRole("button", { name: "Start", exact: true });
+  const proceed = page.getByRole("button", { name: "Continue", exact: true });
   await until("startup checks", async () => {
     const failed = page.locator(
       '.check-row[data-status="error"], .check-row[data-status="warn"]',
@@ -56,9 +56,10 @@ export async function bootGame(page, origin, until) {
         (await failed.first().locator(".check-hint").textContent()) ??
           "Startup check failed.",
       );
-    return start.isEnabled();
+    return proceed.isEnabled();
   });
-  await start.click();
+  await proceed.click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   // Wait for the server to acknowledge the drive-in setup before skipping it.
   await page.waitForFunction(
     () => window.__nightCompanion?.game.signals.gear === "D",

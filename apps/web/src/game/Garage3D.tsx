@@ -217,7 +217,7 @@ function Walls() {
             rotation-y={x < 0 ? Math.PI / 2 : -Math.PI / 2}
           >
             <planeGeometry args={[depth + 12, 1.1]} />
-            <meshStandardMaterial color="#2c5b7c" roughness={0.7} />
+            <meshStandardMaterial color="#2a3036" roughness={0.7} />
           </mesh>
           <mesh
             position={[x + (x < 0 ? 0.012 : -0.012), 1.12, cz + 6]}
@@ -235,7 +235,7 @@ function Walls() {
       </mesh>
       <mesh position={[cx, 0.55, GARAGE.minZ + 0.01]}>
         <planeGeometry args={[width, 1.1]} />
-        <meshStandardMaterial color="#2c5b7c" roughness={0.7} />
+        <meshStandardMaterial color="#2a3036" roughness={0.7} />
       </mesh>
       {/* Entrance tunnel walls to the south (car comes in here). */}
       {[-3.8, 4.2].map((x) => (
@@ -338,7 +338,11 @@ function Fixtures() {
 }
 
 function Lobby() {
-  const lift = signTexture("LIFT  ↑  AUFZUG", { bg: "#163a59", width: 640 });
+  const lift = signTexture("LIFT  ↑  AUFZUG", {
+    bg: "#18222b",
+    fg: "#ffb547",
+    width: 640,
+  });
   const exit = signTexture("EXIT  →", { bg: "#0d5c3a" });
   const level = signTexture("LEVEL B2", { bg: "#1b1d1f", fg: "#f2c230" });
   const door = elevatorDoor;

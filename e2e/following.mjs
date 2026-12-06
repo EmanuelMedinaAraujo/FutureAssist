@@ -74,13 +74,14 @@ try {
   });
 
   await page.goto(new URL("/?scenario=following&quality=low", origin).href);
+  await page.getByRole("button", { name: "Play without voice" }).click();
   await page.getByRole("radio", { name: /^Arrive at the garage/ }).waitFor();
   const following = page.getByRole("radio", {
     name: /^Drive home: someone following/,
   });
   if (!(await following.isChecked()))
     throw new Error("?scenario=following did not preselect the scenario.");
-  await page.getByRole("button", { name: "Play without voice" }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("heading", { name: "Drive home" }).waitFor();
   await page
     .getByRole("img", { name: "Rear radar and navigation map" })

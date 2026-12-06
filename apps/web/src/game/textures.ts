@@ -149,12 +149,15 @@ export const ceilingTexture = () =>
     [8, 16],
   );
 
-/** Pillar: grey concrete, blue level band, hazard stripes at the base. */
+/** Pillar: grey concrete, a dark level band edged in amber, hazard stripes. */
 export const pillarTexture = (level: string) =>
   canvasTexture(`pillar-${level}`, 256, 512, (c) => {
     speckle(c, 256, 512, [150, 150, 146], 5, 10);
-    c.fillStyle = "#1f5f8f";
+    c.fillStyle = "#18222b";
     c.fillRect(0, 150, 256, 140);
+    c.fillStyle = "#ffb547";
+    c.fillRect(0, 150, 256, 10);
+    c.fillRect(0, 280, 256, 10);
     c.fillStyle = "#f4f4ef";
     c.font = "bold 110px Anton, Impact, sans-serif";
     c.textAlign = "center";

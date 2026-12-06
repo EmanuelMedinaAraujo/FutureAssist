@@ -23,7 +23,7 @@ export class DriveDisplay {
     c.fillStyle = "#0a1016";
     c.fillRect(0, 0, 480, 200);
     c.font = '700 14px "Overpass Variable", sans-serif';
-    c.fillStyle = "#bcd8ff";
+    c.fillStyle = "#c3ccd1";
     c.fillText("Rear radar", 18, 28);
     c.fillText(
       drive.detouring ? "Detour to the petrol station" : "Navigation home",
@@ -70,7 +70,7 @@ export class DriveDisplay {
       c.stroke();
       c.lineWidth = 1;
     }
-    line(mapRoutes.home, drive.detouring ? "#3a4a57" : "#5f9bff");
+    line(mapRoutes.home, drive.detouring ? "#3a4a57" : "#eef3f5");
     if (drive.detouring) line(mapRoutes.station, "#ffb547");
     const player = drive.player;
     c.fillStyle = "#fff";
