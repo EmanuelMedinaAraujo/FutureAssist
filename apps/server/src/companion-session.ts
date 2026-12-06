@@ -33,8 +33,11 @@ const reassurance = "i am (?:all right|alright|fine|okay|ok|good)";
 const no =
   "(?:no|nope|nah|not now|not tonight|no need|i will be fine|that is okay|that is ok)";
 const yes = "(?:yes|yeah|yep|sure|okay|ok)";
-const positive =
-  "that would be (?:nice|great|lovely|wonderful|good|perfect|helpful|kind)|i would like that|i would love that";
+const company = "(?:(?:some|the) )?company";
+const positive = [
+  `(?:that|(?:having )?${company}) would be (?:really )?(?:nice|great|lovely|wonderful|good|perfect|helpful|kind)`,
+  `i would (?:like|love|appreciate) (?:that|${company})`,
+].join("|");
 const declineTail = `(?: (?:${filler}|${reassurance}))*$`;
 const acceptTail = `(?: ${filler})*$`;
 const decline = new RegExp(
@@ -64,13 +67,16 @@ function confirmsEnd(text: string, reason: EndReason, endPhrase: string) {
   if (reason === "safe_arrival") {
     const phrase = normalizeTranscript(endPhrase);
     if (normalizeTranscript(text) === phrase) return true;
+    const arrival = spoken
+      .replace(/^(?:(?:mara|thanks|thank you) )+/, "")
+      .replace(/(?: (?:(?:have a )?good night|goodnight))+$/, "");
     const destination =
       "(?:the )?(?:elevator|lift|exit|stairs|stairwell|lobby|entrance|door|doors)";
     const arrived =
       "(?:i am (?:at|by|in|inside)|i (?:have )?(?:arrived at|reached|got to|made it to))";
     return new RegExp(
       `^(?:${arrived} ${destination}|i am (?:here|safe|inside)|i made it(?: to ${destination})?)$`,
-    ).test(spoken);
+    ).test(arrival);
   }
   if (/^(?:goodbye|bye)$/.test(spoken)) return true;
   return /^(?:(?:can|could|will|would) you |(?:you can|you may|i want to|i would like to|let us) )?(?:(?:end|stop|close) (?:the |this |our )?call|hang up)$/.test(

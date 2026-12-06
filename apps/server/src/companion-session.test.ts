@@ -382,6 +382,24 @@ describe("companion session", () => {
     expect(state()).toBe("ENDED_SAFE");
   });
 
+  it("recognizes safe arrival with a spoken thank-you and farewell without a classifier", async () => {
+    const { accept, pickUp, session, state, tick } = setup();
+    accept();
+    pickUp();
+    session.transcript(
+      "1",
+      "Thanks Mara, I'm almost there. Have a good night!",
+    );
+    const premature = session.endFromTool("safe_arrival");
+    tick(1200);
+    expect(await premature).toBe(false);
+    expect(state()).toBe("COMPANION_PHONE");
+
+    session.transcript("2", "Thanks Mara, I made it. Have a good night!");
+    expect(await session.endFromTool("safe_arrival")).toBe(true);
+    expect(state()).toBe("ENDED_SAFE");
+  });
+
   it("keeps the call when the meaning check disagrees", async () => {
     const classify = vi.fn<EndClassifier>(async () => false);
     const { accept, pickUp, session, state } = setup(classify);
@@ -514,6 +532,8 @@ describe("companion session", () => {
     ["That would be great", true],
     ["That would be wonderful", true],
     ["Yes, that would be wonderful", true],
+    ["Having some company would be wonderful", true],
+    ["I'd appreciate the company", true],
     ["I'd love that", true],
     ["I'd like that", true],
     ["Mara, please stay with me", true],
@@ -526,8 +546,21 @@ describe("companion session", () => {
     ["She said yes", undefined],
     ["No thanks, I might want you to stay", undefined],
     ["I don't think I want company", undefined],
+    ["Having company would be wonderful if you could stay", undefined],
+    ["She said having some company would be wonderful", undefined],
   ])("interprets %j as %s", (text, expected) => {
     expect(offerResponse(text)).toBe(expected);
+  });
+
+  it("rings on a clear request for company without waiting for a meaning check", () => {
+    const classify = vi.fn<OfferClassifier>(async () => undefined);
+    const { session, state, voice, park } = setup(undefined, classify);
+    park();
+    voice("listening");
+    session.transcript("1", "Having some company would be wonderful.");
+    expect(state()).toBe("COMPANION_CAR");
+    expect(session.snapshot().ringing).toBe(true);
+    expect(classify).not.toHaveBeenCalled();
   });
 
   it("reads a reply in other words by its meaning", async () => {
