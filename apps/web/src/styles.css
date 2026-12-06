@@ -188,10 +188,15 @@ kbd {
   outline-offset: 3px;
 }
 
+/* The radio covers the whole option, invisible but clickable. */
 .boot-scenario input {
   position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
   opacity: 0;
-  pointer-events: none;
+  cursor: pointer;
 }
 
 .boot-scenario-title {

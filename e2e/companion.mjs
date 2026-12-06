@@ -396,11 +396,7 @@ async function run() {
     "the car cameras to report the stranger's approach",
     () => delivered('"type":"approach"', handover.at),
   );
-  await callSpeech(
-    "Approach",
-    warning,
-    /^(?=.*\bmet(?:re|er)s)(?=.*behind\b)/is,
-  );
+  await callSpeech("Approach", warning, /^(?=.*met(?:re|er)s)(?=.*behind\b)/is);
   const approach = appReceived(
     "scene.announce",
     (m) => m.event.type === "approach",

@@ -94,14 +94,6 @@
   font-weight: 800;
 }
 
-.following-emergency {
-  color: var(--concrete);
-}
-
-.following-emergency b {
-  color: var(--lamp);
-}
-
 .following-display {
   right: 24px;
   bottom: 70px;

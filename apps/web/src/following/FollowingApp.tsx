@@ -170,11 +170,6 @@ export function FollowingApp({
           </button>
         )}
         {help && live && <p>Say “Alert my friend” with their first name.</p>}
-        {help && (
-          <p className="following-emergency">
-            In an emergency, call <b>112</b>.
-          </p>
-        )}
         {voice.error && <p role="status">{voice.error}</p>}
       </section>
       <div

@@ -178,7 +178,8 @@ function PlayerCar({ game }: { game: Game }) {
     () =>
       [-0.7, 0.7].map((x) => {
         const o = new THREE.Object3D();
-        o.position.set(x, 0, 14);
+        // Aim low so the beams pool on the floor ahead, like dipped lights.
+        o.position.set(x * 1.6, 0, 9);
         return o;
       }),
     [],
@@ -205,7 +206,7 @@ function PlayerCar({ game }: { game: Game }) {
     if (root.current) root.current.rotation.y = Math.PI - game.carHeading;
     const blink = s.flashing && clock.elapsedTime % 0.5 < 0.27;
     const beams = s.headlights || blink;
-    for (const light of heads.current) light.intensity = beams ? 60 : 0;
+    for (const light of heads.current) light.intensity = beams ? 150 : 0;
     const braking = game.phase === "intro" && game.braking;
     const reversing = game.phase === "intro" && game.gear === "R";
     if (reverse.current) reverse.current.intensity = reversing ? 5 : 0;
@@ -260,10 +261,10 @@ function PlayerCar({ game }: { game: Game }) {
           }}
           position={[x, 0.72, 2.35]}
           target={targets[i]}
-          angle={0.5}
-          penumbra={0.55}
-          distance={26}
-          decay={1.4}
+          angle={0.62}
+          penumbra={0.6}
+          distance={30}
+          decay={1.25}
           color="#eef5ff"
           castShadow={i === 0}
           shadow-mapSize={[1024, 1024]}
