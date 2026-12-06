@@ -28,6 +28,9 @@ export interface ServerConfig {
   elevenLabsVoiceId?: string;
   elevenLabsRealtimeModel: ElevenLabsRealtimeModel;
   openAiApiKey?: string;
+  openAiOrganization?: string;
+  openAiProject?: string;
+  gptLive?: { origin?: string; maxSessions: number; startsPerMinute: number };
   geminiApiKey?: string;
   geminiLiveModel: string;
   geminiVoice: string;

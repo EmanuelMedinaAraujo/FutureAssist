@@ -246,6 +246,17 @@ describe("reverse guide lines", () => {
 });
 
 describe("developer-tools visitors", () => {
+  it("refreshes the last observation while the car and caller stand still", () => {
+    const { game, sent } = newGame();
+    game.skipIntro();
+    for (let i = 0; i < 180; i++) game.tick(1 / 30);
+    sent.length = 0;
+    for (let i = 0; i < 90; i++) game.tick(1 / 30);
+    const observations = sent.filter(({ type }) => type === "perception.frame");
+    expect(observations.length).toBeGreaterThanOrEqual(2);
+    expect(observations[0]).toEqual(observations.at(-1));
+  });
+
   it("walk up where the car cameras see them, wait, then leave", () => {
     const { game, sent } = newGame();
     game.skipIntro();

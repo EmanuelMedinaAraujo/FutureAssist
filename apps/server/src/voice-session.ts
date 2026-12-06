@@ -11,6 +11,7 @@ import {
 import type { FastifyInstance } from "fastify";
 import demoProfile from "./demo-profile.json" with { type: "json" };
 import { elevenLabsRequest, type ProvisionedAgent } from "./elevenlabs.js";
+import { openAiCredentials, openAiHeaders } from "./openai-headers.js";
 
 export function registerVoiceSession(
   app: FastifyInstance,
@@ -142,7 +143,7 @@ export function registerVoiceSession(
         {
           method: "POST",
           headers: {
-            Authorization: `Bearer ${config.openAiApiKey}`,
+            ...openAiHeaders(openAiCredentials(config.openAiApiKey, config)),
             "Content-Type": "application/json",
           },
           body: JSON.stringify({

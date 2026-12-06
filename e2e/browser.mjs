@@ -1,6 +1,10 @@
 import { readFile } from "node:fs/promises";
 
-export async function installMicrophone(page, names) {
+export async function installMicrophone(
+  page,
+  names,
+  { keepAlive = false } = {},
+) {
   const fixtures = Object.fromEntries(
     await Promise.all(
       names.map(async (name) => {
@@ -13,34 +17,47 @@ export async function installMicrophone(page, names) {
   );
   // Chromium loops a --use-file-for-fake-audio-capture WAV. Use one silent
   // MediaStream and play each WAV once into it when the app is ready.
-  await page.addInitScript((clips) => {
-    let audio;
-    let microphone;
-    navigator.mediaDevices.getUserMedia = async () => {
-      audio ??= new AudioContext();
-      await audio.resume();
-      microphone = audio.createMediaStreamDestination();
-      return microphone.stream;
-    };
-    globalThis.playMicFixture = async (name) => {
-      if (
-        !microphone?.stream
-          .getAudioTracks()
-          .some((track) => track.readyState === "live")
-      )
-        throw new Error(
-          "The voice provider is not capturing microphone audio.",
+  await page.addInitScript(
+    ({ clips, keepAlive }) => {
+      let audio;
+      let microphone;
+      let roomTone;
+      navigator.mediaDevices.getUserMedia = async () => {
+        audio ??= new AudioContext();
+        await audio.resume();
+        microphone = audio.createMediaStreamDestination();
+        if (keepAlive) {
+          roomTone?.stop();
+          roomTone = audio.createOscillator();
+          roomTone.frequency.value = 83;
+          const quiet = audio.createGain();
+          quiet.gain.value = 0.004;
+          roomTone.connect(quiet).connect(microphone);
+          roomTone.start();
+        }
+        return microphone.stream;
+      };
+      globalThis.playMicFixture = async (name) => {
+        if (
+          !microphone?.stream
+            .getAudioTracks()
+            .some((track) => track.readyState === "live")
+        )
+          throw new Error(
+            "The voice provider is not capturing microphone audio.",
+          );
+        const wav = Uint8Array.from(atob(clips[name]), (byte) =>
+          byte.charCodeAt(0),
         );
-      const wav = Uint8Array.from(atob(clips[name]), (byte) =>
-        byte.charCodeAt(0),
-      );
-      const source = audio.createBufferSource();
-      source.buffer = await audio.decodeAudioData(wav.buffer);
-      source.connect(microphone);
-      source.onended = () => source.disconnect();
-      source.start();
-    };
-  }, fixtures);
+        const source = audio.createBufferSource();
+        source.buffer = await audio.decodeAudioData(wav.buffer);
+        source.connect(microphone);
+        source.onended = () => source.disconnect();
+        source.start();
+      };
+    },
+    { clips: fixtures, keepAlive },
+  );
 }
 
 export async function bootGame(page, origin, until) {

@@ -22,7 +22,7 @@ For a background instance, use `docker compose up -d --build` and check `docker 
 
 Set `VOICE_PROVIDER=gpt-live` and an authorized `OPENAI_API_KEY` in the ignored root `.env`, then start the app as above. Mara uses native browser WebRTC audio, managed Responses for a consented memory or fresh camera observations, and a Decisions trigger that advises the server's interpretation of a finalized offer reply or arrival. The phone pickup, eight-metre warning and simulated safety phrases use the existing companion state. The browser plays the full goodbye before closing.
 
-See the [GPT-Live architecture and evaluation](docs/gpt-live.md) and [manual walkthrough](docs/manual-test.md#gpt-live). The architecture and benchmark sections below describe the Gemini submission.
+The [GPT-Live architecture and evaluation](docs/gpt-live.md), [manual walkthrough](docs/manual-test.md#gpt-live), and [production runbook](docs/production.md) cover the OpenAI setup. The architecture and benchmark sections below describe the Gemini submission.
 
 ## Play: arrive at the garage
 

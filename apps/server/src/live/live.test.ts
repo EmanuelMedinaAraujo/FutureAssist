@@ -1,10 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
+import { zstdDecompressSync } from "node:zlib";
 import { liveFarewell } from "@night-companion/shared";
 import Fastify from "fastify";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type WebSocket from "ws";
-import { exchangeLiveOffer, type OpenAiEvent, renderFarewell } from "./api.js";
+import {
+  exchangeLiveOffer,
+  type OpenAiEvent,
+  renderFarewell,
+  verifyLiveIntent,
+} from "./api.js";
 import { connectLiveCall, createLiveNotices, type LiveOwner } from "./call.js";
 import { createLiveDelegation } from "./delegation.js";
 import { registerLiveRoutes } from "./routes.js";
@@ -42,15 +48,22 @@ describe("mocked GPT-Live signaling", () => {
       ),
     );
     const attach = vi.fn().mockResolvedValue(undefined);
+    const credentials = {
+      key: "test-server-key",
+      organization: "org-demo",
+      project: "proj_demo",
+    };
     registerLiveRoutes(
       app,
-      "test-server-key",
+      credentials,
       (candidate) => (candidate === clientId ? owner : undefined),
       () => true,
       () => [],
-      (key, id, name, sdp, signal) =>
-        exchangeLiveOffer(key, id, name, sdp, signal, request),
-      attach,
+      {
+        exchange: (access, id, name, sdp, signal) =>
+          exchangeLiveOffer(access, id, name, sdp, signal, request),
+        attach,
+      },
     );
 
     try {
@@ -75,23 +88,40 @@ describe("mocked GPT-Live signaling", () => {
       expect(reply.json()).toEqual({ sdp: "test answer" });
       expect(reply.headers["cache-control"]).toBe("no-store");
       expect(attach).toHaveBeenCalledWith(
-        "test-server-key",
+        credentials,
         "live_mock",
         owner,
         expect.any(Function),
         expect.any(AbortSignal),
+        undefined,
+        false,
       );
       const [url, options] = request.mock.calls[0] ?? [];
       expect(url).toBe("https://api.openai.com/v1/live/sessions");
       expect(new Headers(options?.headers).get("authorization")).toBe(
         "Bearer test-server-key",
       );
+      expect(new Headers(options?.headers).get("openai-project")).toBe(
+        "proj_demo",
+      );
+      expect(new Headers(options?.headers).get("openai-organization")).toBe(
+        "org-demo",
+      );
       const body = JSON.parse(String(options?.body));
       expect(body.transport).toEqual({ type: "webrtc", sdp: offer });
       expect(body.session).toMatchObject({
         model: "gpt-live-1.1",
         store: false,
-        client: { data_channel: { allowed_client_events: [] } },
+        client: {
+          data_channel: {
+            allowed_client_events: [],
+            allowed_server_events: [
+              { type: "session.started" },
+              { type: "session.output_transcript.delta" },
+              { type: "session.closed" },
+            ],
+          },
+        },
         delegation: { type: "responses" },
         triggers: [
           { type: "decisions", event_type: "session.input_transcript.delta" },
@@ -137,7 +167,7 @@ describe("mocked GPT-Live signaling", () => {
     const transcript = vi.fn<LiveOwner["transcript"]>();
     const error = vi.fn();
     const attach = connectLiveCall(
-      "server-key",
+      { key: "server-key" },
       "live_test",
       {
         signal: ownership.signal,
@@ -333,7 +363,7 @@ describe("mocked managed Responses", () => {
           ]
         : [],
     );
-    const receive = createLiveDelegation({
+    const { receive, requestLookup } = createLiveDelegation({
       send,
       log,
       readMemories,
@@ -353,8 +383,30 @@ describe("mocked managed Responses", () => {
       });
       nested({ type: "response.created", response: { id: "first" } });
     }
-    return { send, log, nested, begin, readMemories, active };
+    return { send, log, nested, begin, readMemories, active, requestLookup };
   }
+
+  it("requests a fallback lookup once for a current finalized ask and leaves an existing delegation alone", () => {
+    const first = run(true);
+    first.requestLookup("Please do not show me the cameras.");
+    expect(first.send).not.toHaveBeenCalled();
+    first.requestLookup("Mara, show me the cameras. Who's out there?");
+    first.requestLookup("Mara, show me the cameras. Who's out there?");
+    expect(first.send.mock.calls.map(([event]) => event.type)).toEqual([
+      "response.item.create",
+      "response.create",
+    ]);
+    const second = run(true);
+    second.begin();
+    second.requestLookup("Do you remember the book I told you about?");
+    expect(second.send).not.toHaveBeenCalled();
+    second.nested({ type: "response.completed", response: { id: "first" } });
+    expect(second.send.mock.calls.map(([event]) => event.type)).toEqual([
+      "response.item.create",
+      "response.create",
+    ]);
+    second.active.abort();
+  });
 
   it.each([true, false])(
     "returns one relevant result, with consent set to %s, and only continues once",
@@ -394,6 +446,7 @@ describe("mocked managed Responses", () => {
         delegation: "one",
         status: "completed",
         ms: 220,
+        toolCalls: 1,
       });
     },
   );
@@ -423,6 +476,7 @@ describe("mocked managed Responses", () => {
       delegation: "one",
       status: "timeout",
       ms: 6500,
+      toolCalls: 1,
     });
   });
 });
@@ -468,7 +522,7 @@ it.each([liveFarewell, "Unverified wording."])(
   async (transcript) => {
     const mock = new EventEmitter() as unknown as WebSocket;
     Object.assign(mock, { readyState: 1, send: vi.fn(), close: vi.fn() });
-    const promise = renderFarewell("mock", () => mock);
+    const promise = renderFarewell({ key: "mock" }, () => mock);
     const event = (value: OpenAiEvent) =>
       mock.emit("message", Buffer.from(JSON.stringify(value)));
     event({ type: "session.created" });
@@ -485,3 +539,99 @@ it.each([liveFarewell, "Unverified wording."])(
     );
   },
 );
+
+it("limits both concurrent calls and starts per minute", async () => {
+  const app = Fastify();
+  const slots: AbortController[] = [];
+  const exchange = vi.fn().mockResolvedValue({
+    session: { id: "live_mock" },
+    transport: { type: "webrtc", sdp: "test answer" },
+  });
+  registerLiveRoutes(
+    app,
+    { key: "mock" },
+    () => {
+      const controller = new AbortController();
+      slots.push(controller);
+      return {
+        signal: controller.signal,
+        name: () => "Lena",
+        install: vi.fn(),
+        error: () => controller.abort(),
+        log: vi.fn(),
+        turnEnd: vi.fn(),
+        transcript: vi.fn(),
+        observe: (event) => event,
+        camera: () => ({}),
+      };
+    },
+    () => true,
+    () => [],
+    {
+      exchange,
+      attach: vi.fn().mockResolvedValue(undefined),
+      maxSessions: 1,
+      startsPerMinute: 2,
+    },
+  );
+  const origin = await app.listen({ host: "127.0.0.1", port: 0 });
+  const start = () =>
+    fetch(`${origin}/api/voice/live`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        clientId: randomUUID(),
+        sdp: "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n",
+      }),
+    });
+  try {
+    expect((await start()).status).toBe(200);
+    expect((await start()).status).toBe(503);
+    slots[0]?.abort();
+    expect((await start()).status).toBe(200);
+    slots[1]?.abort();
+    const limited = await start();
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(exchange).toHaveBeenCalledTimes(2);
+  } finally {
+    for (const slot of slots) slot.abort();
+    await app.close();
+  }
+});
+
+it("compresses large standalone Responses JSON and keeps the model's completion bounded", async () => {
+  const request = vi.fn<typeof fetch>().mockResolvedValue(
+    Response.json({
+      status: "completed",
+      output: [
+        {
+          type: "message",
+          content: [{ type: "output_text", text: '{"intent":"accept"}' }],
+        },
+      ],
+    }),
+  );
+  const text = "Having you along would put me at ease. ".repeat(45);
+  const result = await verifyLiveIntent(
+    { key: "mock" },
+    text,
+    "offer",
+    new AbortController().signal,
+    request,
+  );
+  expect(result).toBe("accept");
+  const [url, options] = request.mock.calls[0] ?? [];
+  expect(url).toBe("https://api.openai.com/v1/responses");
+  expect(new Headers(options?.headers).get("content-encoding")).toBe("zstd");
+  expect(
+    JSON.parse(
+      zstdDecompressSync(Buffer.from(options?.body as Uint8Array)).toString(),
+    ),
+  ).toMatchObject({
+    input: text,
+    max_output_tokens: 64,
+    reasoning: { effort: "none" },
+    store: false,
+  });
+});

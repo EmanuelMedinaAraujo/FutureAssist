@@ -39,6 +39,33 @@ describe("parseConfig", () => {
     ).toThrow("ELEVENLABS_REALTIME_MODEL");
   });
 
+  it("scopes GPT-Live credentials and validates deployment limits", () => {
+    expect(
+      parseConfig({
+        VOICE_PROVIDER: "gpt-live",
+        OPENAI_ORGANIZATION_ID: "org-demo",
+        OPENAI_PROJECT_ID: "proj_demo",
+        GPT_LIVE_ORIGIN: "https://companion.example.net",
+        GPT_LIVE_MAX_SESSIONS: "8",
+        GPT_LIVE_STARTS_PER_MINUTE: "20",
+      }),
+    ).toMatchObject({
+      openAiOrganization: "org-demo",
+      openAiProject: "proj_demo",
+      gptLive: {
+        origin: "https://companion.example.net",
+        maxSessions: 8,
+        startsPerMinute: 20,
+      },
+    });
+    expect(() =>
+      parseConfig({ GPT_LIVE_ORIGIN: "https://companion.example.net/path" }),
+    ).toThrow("GPT_LIVE_ORIGIN");
+    expect(() => parseConfig({ GPT_LIVE_MAX_SESSIONS: "0" })).toThrow(
+      "GPT_LIVE_MAX_SESSIONS",
+    );
+  });
+
   it.each(["0", "NaN", "65536", "8080.5", ""])(
     "rejects invalid port %j",
     (PORT) => {

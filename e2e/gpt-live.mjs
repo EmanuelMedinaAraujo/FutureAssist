@@ -207,6 +207,46 @@ async function mock(page, origin) {
 
 async function live(page, origin, providerLog) {
   const app = [];
+  const setup = [];
+  await page.exposeFunction("recordLiveSetup", (entry) => setup.push(entry));
+  await page.addInitScript(() => {
+    const Peer = globalThis.RTCPeerConnection;
+    globalThis.RTCPeerConnection = class extends Peer {
+      constructor(...args) {
+        super(...args);
+        for (const [event, state] of [
+          ["connectionstatechange", "connectionState"],
+          ["iceconnectionstatechange", "iceConnectionState"],
+        ]) {
+          this.addEventListener(event, () =>
+            globalThis.recordLiveSetup({ event, state: this[state] }),
+          );
+        }
+        this.addEventListener("track", () =>
+          globalThis.recordLiveSetup({ event: "track" }),
+        );
+      }
+
+      createDataChannel(...args) {
+        const channel = super.createDataChannel(...args);
+        channel.addEventListener("open", () =>
+          globalThis.recordLiveSetup({ event: "datachannel.open" }),
+        );
+        channel.addEventListener("message", ({ data }) => {
+          try {
+            const { type } = JSON.parse(data);
+            if (type === "session.started" || type === "session.closed")
+              void globalThis.recordLiveSetup({ event: type });
+          } catch {}
+        });
+        return channel;
+      }
+    };
+  });
+  page.on("response", (response) => {
+    if (new URL(response.url()).pathname === "/api/voice/live")
+      setup.push({ event: "signaling", status: response.status() });
+  });
   page.on("websocket", (socket) => {
     if (new URL(socket.url()).pathname !== "/ws") return;
     socket.on("framereceived", ({ payload }) =>
@@ -226,15 +266,26 @@ async function live(page, origin, providerLog) {
   const clip = "company-would-be-wonderful";
   const ending = "made-it-good-night";
   const camera = "show-camera";
-  await installMicrophone(page, [clip, ending, camera]);
+  // Keep the synthetic track producing frames while waiting for Mara.
+  await installMicrophone(page, [clip, ending, camera], { keepAlive: true });
   await bootGame(page, origin, until);
   await page.evaluate(() => window.__nightCompanion.game.skipIntro());
-  await until(
-    "GPT-Live offer and audible WebRTC playback",
-    () =>
-      state("OFFERED") &&
-      find("voice.state", ({ state }) => state === "speaking"),
-  );
+  try {
+    await until(
+      "GPT-Live offer and audible WebRTC playback",
+      () =>
+        state("OFFERED") &&
+        find("voice.state", ({ state }) => state === "speaking"),
+      25_000,
+    );
+  } catch (error) {
+    const states = app
+      .filter(({ type }) => type === "voice.state")
+      .map(({ state }) => state);
+    throw new Error(
+      `${error.message} Browser setup: ${JSON.stringify(setup)}. Voice states: ${states.join(", ")}.`,
+    );
+  }
   await until("Mara to finish the offer", () => {
     const voice = app.filter(({ type }) => type === "voice.state");
     return voice.at(-1)?.state === "listening";
@@ -286,11 +337,12 @@ async function live(page, origin, providerLog) {
 const envFile = resolve(
   values["env-file"] ?? fileURLToPath(new URL(".env", root)),
 );
+const fileEnv =
+  values.live && existsSync(envFile)
+    ? parseEnv(await readFile(envFile, "utf8"))
+    : {};
 const localKey = values.live
-  ? process.env.OPENAI_API_KEY?.trim() ||
-    (existsSync(envFile)
-      ? parseEnv(await readFile(envFile, "utf8")).OPENAI_API_KEY?.trim()
-      : undefined)
+  ? (process.env.OPENAI_API_KEY || fileEnv.OPENAI_API_KEY)?.trim()
   : undefined;
 if (values.live && !localKey) {
   console.error(
@@ -317,7 +369,12 @@ if (values.live && !localKey) {
       ...process.env,
       PORT: String(port),
       VOICE_PROVIDER: "gpt-live",
+      GPT_LIVE_ORIGIN: origin,
       OPENAI_API_KEY: localKey ?? "",
+      OPENAI_ORGANIZATION_ID:
+        process.env.OPENAI_ORGANIZATION_ID ?? fileEnv.OPENAI_ORGANIZATION_ID,
+      OPENAI_PROJECT_ID:
+        process.env.OPENAI_PROJECT_ID ?? fileEnv.OPENAI_PROJECT_ID,
       GEMINI_API_KEY: "",
       TELEGRAM_BOT_TOKEN: "",
     };
@@ -374,6 +431,16 @@ if (values.live && !localKey) {
         result: "fail",
         mode,
         reason: error instanceof Error ? error.message : String(error),
+        trace: values.live
+          ? log
+              .split("\n")
+              .filter((line) =>
+                /\b(?:live\.(?:announcement_requested|announcement_accepted|provider_event_error|session_start_failed|session_attached|sideband_ready|first_reflected_input|first_generated_audio|delegation_start|delegation_end|lookup_requested|tool_result|transcript_final)|session\.state)\b/u.test(
+                  line,
+                ),
+              )
+              .slice(-20)
+          : undefined,
       }),
     );
   } finally {

@@ -158,7 +158,7 @@ export function createHeartbeatTracker(
           response:
             accept === undefined ? "unclear" : accept ? "accepted" : "declined",
           input: text === undefined ? "control" : "speech",
-          text,
+          text: mode === "gpt-live" ? undefined : text,
         });
       },
       send,
@@ -263,6 +263,7 @@ export function createHeartbeatTracker(
       return {
         signal: reserved.controller.signal,
         name: () => safety.profile().name,
+        shouldOffer: () => companion.snapshot().state === "GUARD_MODE",
         install(peer) {
           if (live !== reserved) return peer.close();
           reserved.peer = peer;

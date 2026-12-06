@@ -6,7 +6,9 @@ import {
   type VoiceState,
 } from "@night-companion/shared";
 import type WebSocket from "ws";
+import { z } from "zod";
 import type { LiveIntent } from "../companion-session.js";
+import type { OpenAiCredentials } from "../openai-headers.js";
 import type { PlaytestFields } from "../playtest-log.js";
 import { openAiSocket, readEvent, sendEvent, verifyLiveIntent } from "./api.js";
 import { createLiveDelegation } from "./delegation.js";
@@ -25,6 +27,7 @@ export type LivePeer = {
 export type LiveOwner = {
   signal: AbortSignal;
   name: () => string;
+  shouldOffer?: () => boolean;
   install: (peer: LivePeer) => void;
   error: (message: string) => void;
   log: (event: string, fields: PlaytestFields) => void;
@@ -42,6 +45,18 @@ export type LiveOwner = {
 
 const DEADLINE_MS = 15 * 60_000;
 const NOTIFY_WINDOW_MS = 10_000;
+
+function hasSpeechEnergy(delta: unknown) {
+  if (typeof delta !== "string") return false;
+  const pcm = Buffer.from(delta, "base64");
+  let energy = 0;
+  const samples = Math.floor(pcm.length / 2);
+  for (let index = 0; index < samples; index++) {
+    const sample = pcm.readInt16LE(index * 2);
+    energy += sample * sample;
+  }
+  return samples > 0 && energy / samples > 100 * 100;
+}
 
 function announcement(event: AnnounceEvent) {
   switch (event.type) {
@@ -222,23 +237,37 @@ function waitFor(
 }
 
 export async function connectLiveCall(
-  key: string,
+  credentials: OpenAiCredentials,
   id: string,
   owner: LiveOwner,
   readMemories: () => { text: string }[],
   startup: AbortSignal,
   connect = openAiSocket,
+  greetingSeeded = false,
 ) {
   const life = new AbortController();
-  const live = connect(`/live/sessions/${id}/attach`, key);
-  const asr = connect("/realtime?intent=transcription", key);
+  const live = connect(`/live/sessions/${id}/attach`, credentials);
+  const asr = connect("/realtime?intent=transcription", credentials);
+  const startedAt = Date.now();
   const send = (payload: object) => sendEvent(live, payload);
   const notices = createLiveNotices({
-    announce: (content) =>
-      send({ type: "session.commentary.append", delegation_id: null, content }),
+    announce: (content) => {
+      const event_id = randomUUID();
+      if (
+        send({
+          type: "session.instructions.append",
+          event_id,
+          delegation_id: null,
+          content: `Say this update aloud now, then listen. ${content}`,
+        })
+      )
+        owner.log("live.announcement_requested", { cue: event_id });
+    },
     observe: owner.observe,
   });
   let active = false;
+  let firstInput = true;
+  let firstOutput = true;
   let ending = false;
   let latestContext: string | undefined;
   let contextSent: string | undefined;
@@ -253,7 +282,7 @@ export async function connectLiveCall(
       if (!active || ending) return;
       owner.transcript(turn, async (context) => {
         const verified = await verifyLiveIntent(
-          key,
+          credentials,
           turn.text,
           context,
           turn.signal,
@@ -271,6 +300,7 @@ export async function connectLiveCall(
           });
         return result;
       });
+      if (!ending && turn.current()) delegation.requestLookup(turn.text);
     },
   });
   const delegationLife = new AbortController();
@@ -291,6 +321,8 @@ export async function connectLiveCall(
     turns.cancel();
     clearInterval(ticker);
     clearTimeout(deadline);
+    if (active)
+      owner.log("live.session_closed", { durationMs: Date.now() - startedAt });
     owner.signal.removeEventListener("abort", stop);
     asr.close();
     if (send({ type: "session.close", event_id: randomUUID() })) {
@@ -341,28 +373,55 @@ export async function connectLiveCall(
       live.close();
       return;
     }
+    if (event.type === "session.started") owner.log("live.sideband_ready", {});
     if (!active || ending || life.signal.aborted) return;
     switch (event.type) {
       case "session.input_audio.append":
-        if (typeof event.audio === "string" && asr.bufferedAmount < 192_000)
+        if (typeof event.audio === "string" && asr.bufferedAmount < 192_000) {
+          if (firstInput) {
+            firstInput = false;
+            owner.log("live.first_reflected_input", {
+              ms: Date.now() - startedAt,
+            });
+          }
           sendEvent(asr, {
             type: "input_audio_buffer.append",
             audio: event.audio,
           });
-        else failed();
+        } else failed();
         break;
       case "session.output_audio.delta":
-        notices.generated();
+        if (hasSpeechEnergy(event.delta)) {
+          notices.generated();
+          if (firstOutput) {
+            firstOutput = false;
+            owner.log("live.first_generated_audio", {
+              ms: Date.now() - startedAt,
+            });
+          }
+        }
+        break;
+      case "session.instructions.appended":
+        owner.log("live.announcement_accepted", {
+          cue:
+            typeof event.client_event_id === "string"
+              ? event.client_event_id
+              : undefined,
+        });
         break;
       case "session.input_transcript.delta":
       case "decision.event":
         turns.observe(event);
         break;
       case "error":
-        owner.log("live.provider_event_error", {});
+        owner.log("live.provider_event_error", {
+          code: z
+            .object({ code: z.string().regex(/^[a-z0-9_]{1,80}$/iu) })
+            .safeParse(event.error).data?.code,
+        });
         break;
       default:
-        delegation(event);
+        delegation.receive(event);
     }
   });
   asr.on("message", (data) => {
@@ -409,6 +468,14 @@ export async function connectLiveCall(
       close: stop,
       state: notices.state,
       notify(message) {
+        if (
+          greetingSeeded &&
+          message.type === "scene.announce" &&
+          message.event.type === "arrival_offer"
+        ) {
+          greetingSeeded = false;
+          return;
+        }
         if (message.type === "scene.context")
           latestContext = formatContext(message.context);
         if (message.type === "session.close_voice") {

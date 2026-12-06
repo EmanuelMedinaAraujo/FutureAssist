@@ -13,6 +13,7 @@ import {
 } from "./elevenlabs.js";
 import { createHeartbeatTracker } from "./heartbeat.js";
 import { registerLiveRoutes } from "./live/routes.js";
+import { openAiCredentials } from "./openai-headers.js";
 import { createPreflight } from "./preflight.js";
 import { registerSafety } from "./safety/runtime.js";
 import { registerVoiceSession } from "./voice-session.js";
@@ -30,6 +31,18 @@ export async function start() {
 
   const config = parseConfig(process.env);
   const app = Fastify();
+  const allowedOrigin = config.gptLive?.origin;
+  if (allowedOrigin)
+    app.addHook("onRequest", async (request, reply) => {
+      const path = request.url.split("?", 1)[0] ?? "";
+      const protectedRoute =
+        path === "/ws" ||
+        (path.startsWith("/api/") && !["GET", "HEAD"].includes(request.method));
+      if (protectedRoute && request.headers.origin !== allowedOrigin)
+        return reply
+          .code(403)
+          .send({ error: "This browser origin is unavailable." });
+    });
   const readiness: { agent?: ProvisionedAgent; check: PreflightCheck } = {
     check: {
       id: "assistant-agent",
@@ -82,10 +95,11 @@ export async function start() {
   if (live && config.openAiApiKey)
     registerLiveRoutes(
       app,
-      config.openAiApiKey,
+      openAiCredentials(config.openAiApiKey, config),
       heartbeats.reserveLive,
       heartbeats.hasLive,
       safety.memoriesForLive,
+      config.gptLive,
     );
   app.addHook("onClose", () => heartbeats.stop());
   app.get("/api/health", () => ({ ok: true }));

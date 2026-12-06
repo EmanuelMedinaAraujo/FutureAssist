@@ -3,6 +3,7 @@ import type {
   PreflightResponse,
   ServerConfig,
 } from "@night-companion/shared";
+import { openAiCredentials, openAiHeaders } from "./openai-headers.js";
 
 const KEY_CACHE_MS = 60_000;
 const TRANSIENT_CACHE_MS = 5_000;
@@ -32,7 +33,8 @@ export function createPreflight(
       permission: "Models read access",
       url: "https://api.openai.com/v1/models",
       key: config.openAiApiKey,
-      headers: (key: string) => new Headers({ Authorization: `Bearer ${key}` }),
+      headers: (key: string) =>
+        new Headers(openAiHeaders(openAiCredentials(key, config))),
     },
     gemini: {
       name: "Gemini",
