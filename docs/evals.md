@@ -105,7 +105,7 @@ The [160 labelled final transcripts](../evals/matcher.tsv) include 50 secret-phr
 | Guarded lexical + offline intent | 100% | 72.0% | 100% | 69.9% |
 | Offline matcher + Gemini fallback | 100% | 94.0% | 100% | 83.1% |
 
-The offline matcher recognized 36 of 50 secret-phrase triggers. The live run recovered 11 more with Gemini 3.1 Flash-Lite. It produced zero false positives on this corpus. Of 64 fallback attempts, 50 completed, 13 timed out, and one returned HTTP 429. Median added latency was **801 ms** across attempts and **719 ms** for completed calls, excluding the runner's quota pacing. Two of the three missed secret phrases timed out and one was rate-limited. Vehicle matching recognized 22 of 33 commands at every stage.
+The offline matcher recognized 36 of 50 secret-phrase triggers. The live run recovered 11 more with Gemini 3.1 Flash-Lite. It produced zero false positives on this corpus. With a 2-second timeout, half of the fallback calls timed out in a later run, so the timeout is now 4 seconds: a quiet alert or a flash a few seconds late is still useful, a missed one is not. In the 4-second re-run, 60 of 64 attempts completed, 3 timed out and one returned HTTP 429; median added latency was **690 ms**. Vehicle matching recognized 22 of 33 commands at every stage.
 
 Run the optional live stage after building the shared package. In a Git worktree, pass the primary checkout's `.env` path to Node if the local one is absent.
 

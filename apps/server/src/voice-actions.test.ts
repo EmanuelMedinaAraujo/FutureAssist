@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseConfig } from "./config.js";
 import { createHeartbeatTracker } from "./heartbeat.js";
 import { registerSafety } from "./safety/runtime.js";
-import { createGeminiPhraseClassifier } from "./semantic-phrase.js";
+import {
+  CLASSIFY_TIMEOUT_MS,
+  createGeminiPhraseClassifier,
+} from "./semantic-phrase.js";
 import { createVoiceMatcher } from "./transcript-matcher.js";
 import { createVoiceActions } from "./voice-actions.js";
 
@@ -266,7 +269,7 @@ describe("voice actions", () => {
 
     const text = "Make mine a jasmine tea, please";
     handle(mic(text));
-    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(CLASSIFY_TIMEOUT_MS);
     expect(request.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
     for (const id of ["quota", "wrong-id", "next-turn"]) {
       expect(alertFriends).not.toHaveBeenCalled();

@@ -95,7 +95,11 @@ export function createHeartbeatTracker(
           lastSession?.sessionId === sessionId ? lastSession.state : undefined;
         if (before !== state) log("session.state", { from: before, state });
         lastSession = { sessionId, state };
-        if (before !== state && message.endedAt !== undefined)
+        if (
+          before !== state &&
+          message.endedAt !== undefined &&
+          state !== "RESOLVED"
+        )
           actions.cancelClassification();
       }
       const { socket } = client;
@@ -183,8 +187,11 @@ export function createHeartbeatTracker(
     const actions = createVoiceActions(send, garage.apply, {
       match: safety.matchTranscript,
       matchSemantic(text, signal) {
+        // A resolved alert keeps the call live, and the phrase must still
+        // work then; a call that ended safely or by request does not.
+        const { endedAt, state } = companion.snapshot();
         if (
-          companion.snapshot().endedAt === undefined &&
+          (endedAt === undefined || state === "RESOLVED") &&
           client.voicePhase !== "ended"
         )
           return safety.matchSemantic(text, signal);

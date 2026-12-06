@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { PhraseClassifier } from "./transcript-matcher.js";
 
-const timeoutMs = 2000;
+export const CLASSIFY_TIMEOUT_MS = 4000;
 const endpoint =
   "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent";
 const instruction = [
@@ -43,7 +43,7 @@ export function createGeminiPhraseClassifier(
     if (signal.aborted) return;
     const deadline = new AbortController();
     const combined = AbortSignal.any([signal, deadline.signal]);
-    const timer = setTimeout(() => deadline.abort(), timeoutMs);
+    const timer = setTimeout(() => deadline.abort(), CLASSIFY_TIMEOUT_MS);
     let onAbort: () => void = () => undefined;
     const abort = new Promise<{ status: "aborted" | "timeout" }>((resolve) => {
       onAbort = () =>
