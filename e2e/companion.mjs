@@ -304,7 +304,9 @@ async function run() {
   );
   await bootGame(page, origin, until);
 
+  const exit = page.getByRole("button", { name: "Exit the car", exact: true });
   await page.getByText("Stay seated until parking is complete.").waitFor();
+  await exit.waitFor({ state: "hidden" });
   const skipAt = performance.now();
   await page.evaluate(() => window.__nightCompanion.game.skipIntro());
   const guard = await until("Guard Mode", () => state("GUARD_MODE"));
@@ -368,6 +370,7 @@ async function run() {
     .waitFor();
   await phone.getByRole("button", { name: "Answer call" }).waitFor();
   await page.getByText("Mara is calling your phone.").waitFor();
+  await exit.waitFor();
   if (mode === "companion") await capture(page, "companion-incoming");
   const answerAt = performance.now();
   await page.keyboard.press("y");
@@ -384,14 +387,18 @@ async function run() {
   await phone.getByRole("button", { name: "End call" }).waitFor();
   await phone.getByText("Secret phrases", { exact: true }).waitFor();
   const sessionEvent = await until("Mara hearing that Lena picked up", () =>
-    delivered("[SESSION handover_to_phone]", handover.at),
+    delivered("[SESSION handover_to_phone] exit_status=ready", handover.at),
   );
   measure("Answer → handover event delivered", answerAt, sessionEvent.at);
-  // Picking up gets a short greeting and the way to the lift.
+  // Picking up while parked gets a greeting, an exit cue and lift directions.
   if (mode === "companion")
-    await callSpeech("Pick-up", sessionEvent, /\b(?:lift|elevator)\b/i);
+    await callSpeech(
+      "Pick-up",
+      sessionEvent,
+      /^(?=.*\bmara\b)(?=.*\b(?:step out|get out|exit|leave the car)\b)(?=.*\b(?:lift|elevator)\b)/is,
+    );
 
-  await page.getByText("Get out", { exact: true }).waitFor();
+  assert.equal(await exit.getAttribute("aria-keyshortcuts"), "E");
   await page.keyboard.press("e");
   const door = await until("the driver to exit", () =>
     appSent(
@@ -406,6 +413,7 @@ async function run() {
   await page.waitForFunction(
     () => window.__nightCompanion.game.phase === "walking",
   );
+  await exit.waitFor({ state: "hidden" });
 
   if (mode === "drop") return verifyDrop(page, handover);
   if (mode === "escalation") return verifyEscalation(page, handover);

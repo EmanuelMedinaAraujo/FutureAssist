@@ -4,6 +4,7 @@ import {
   type EndReason,
   isCompanionActive,
   type PerceptionFrame,
+  type PhoneHandoverExitStatus,
   type SafetyHooks,
   type ServerMessage,
   type SessionOutcome,
@@ -267,7 +268,10 @@ export function createCompanionSession({
     if (followingUp) publish();
     else transition("COMPANION_PHONE");
     resetSilence();
-    send({ type: "session.event", event: "handover_to_phone" });
+    let exitStatus: PhoneHandoverExitStatus = "parking";
+    if (signals?.interiorOccupancy === 0) exitStatus = "outside";
+    else if (signals?.gear === "P" && !signals.ignition) exitStatus = "ready";
+    send({ type: "session.event", event: "handover_to_phone", exitStatus });
     return true;
   }
 

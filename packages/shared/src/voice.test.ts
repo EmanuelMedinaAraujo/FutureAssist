@@ -67,8 +67,8 @@ describe("injected events", () => {
         status: "acknowledged",
       }),
     ).toThrow();
-    expect(formatSession("handover_to_phone")).toBe(
-      "[SESSION handover_to_phone]",
+    expect(formatSession("handover_to_phone", "ready")).toBe(
+      "[SESSION handover_to_phone] exit_status=ready",
     );
     expect(formatSession("reconnected")).toBe("[SESSION reconnected]");
     expect(formatActionResult("flash_lights", "done")).toBe(
