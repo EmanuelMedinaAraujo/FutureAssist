@@ -581,6 +581,14 @@ async function run() {
   );
   const ended = await until("safe-arrival state", () => state("ENDED_SAFE"));
   assert.equal(ended.data.sessionId, handover.data.sessionId);
+  await callSpeech("Farewell", { at: elevatorAt }, /\S/);
+  await until("clean voice teardown", () =>
+    appSent(
+      "voice.state",
+      (m) => m.state === "ended" && m.reason === "safe_arrival",
+      ended.at,
+    ),
+  );
   await phone
     .getByRole("status")
     .filter({ hasText: /^Arrived safely$/ })
@@ -590,13 +598,6 @@ async function run() {
   await mission.getByRole("button", { name: "Play again" }).waitFor();
   await mission.getByRole("button", { name: "Title screen" }).waitFor();
   measure("Arrival audio starts → ended safely", elevatorAt, ended.at);
-  await until("clean voice teardown", () =>
-    appSent(
-      "voice.state",
-      (m) => m.state === "ended" && m.reason === "safe_arrival",
-      ended.at,
-    ),
-  );
   const closed = await until("voice transport closure", () =>
     event("voice socket closed", undefined, ended.at),
   );

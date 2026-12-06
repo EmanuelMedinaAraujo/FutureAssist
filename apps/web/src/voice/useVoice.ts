@@ -23,6 +23,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { useConnection } from "../useConnection";
 
 const DECLINE_CLOSE_TIMEOUT_MS = 3000;
+const ARRIVAL_REPLY_START_TIMEOUT_MS = 5000;
 
 const VEHICLE_LABELS = {
   flash_lights: "Lights flashed",
@@ -113,12 +114,15 @@ export function useVoice(
       call.endReason = reason;
       call.replyStarted =
         reason !== "offer_declined" && call.state === "speaking";
+      // The timeout is only for a reply that never starts. The provider
+      // reports listening after playback drains, even for a long farewell.
+      if (call.replyStarted) return;
       call.endTimer = setTimeout(
         () => void closeTransport(call, reason),
         reason === "offer_declined"
           ? DECLINE_CLOSE_TIMEOUT_MS
-          : call.state === "speaking"
-            ? 3500
+          : reason === "safe_arrival"
+            ? ARRIVAL_REPLY_START_TIMEOUT_MS
             : 1500,
       );
     },
@@ -264,7 +268,10 @@ export function useVoice(
     }
     if (call.state !== next || next === "connecting") {
       const wasConnecting = call.state === "connecting";
-      if (next === "speaking" && call.endReason) call.replyStarted = true;
+      if (next === "speaking" && call.endReason) {
+        call.replyStarted = true;
+        clearTimeout(call.endTimer);
+      }
       call.state = next;
       if (next === "listening" && wasConnecting && sceneContext.current)
         call.provider?.injectContext(formatContext(sceneContext.current));
@@ -272,7 +279,7 @@ export function useVoice(
       setState(next);
     }
     // If the offer was still playing when the user declined, its drain
-    // can precede the reply. The deadline covers missing replies and drains.
+    // can precede the reply. The deadline covers a missing reply.
     if (next === "listening" && call.endReason && call.replyStarted)
       void closeTransport(call, call.endReason);
   }
@@ -521,11 +528,17 @@ export function useVoice(
     toast,
     start,
     close(reason: EndReason = "user_request") {
+      const call = active.current;
+      if (reason === "safe_arrival" && call?.endReason) return;
       if (!send({ type: "session.end", reason })) pendingEnd.current = reason;
       else pendingEnd.current = undefined;
+      if (reason === "safe_arrival" && call && call.state !== "connecting") {
+        closeAfterReply(call, reason);
+        return;
+      }
       setState("ended");
       if (reason === "user_request") setDismissed(true);
-      if (active.current) return closeTransport(active.current, reason);
+      if (call) return closeTransport(call, reason);
     },
     drop() {
       if (active.current)

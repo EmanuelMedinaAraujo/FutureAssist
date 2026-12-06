@@ -178,10 +178,6 @@ export function GameApp({
     void voiceApi.current.start();
   }, [sessionId, stage, voiceEnabled]);
 
-  useEffect(() => {
-    if (stage === "ENDED_SAFE") sound.current.chime();
-  }, [stage]);
-
   // biome-ignore lint/correctness/useExhaustiveDependencies: refetch phrases after the settings overlay closes
   useEffect(() => {
     fetch("/api/settings", { cache: "no-store" })
@@ -229,6 +225,7 @@ export function GameApp({
 
   const callActive = session ? isCompanionActive(session.state) : false;
   const callLive = voice.state === "listening" || voice.state === "speaking";
+  const voiceOpen = callLive || voice.state === "connecting";
   game.voiceState =
     voice.state === "listening" ||
     voice.state === "speaking" ||
@@ -439,8 +436,7 @@ export function GameApp({
 
   const state = session?.state;
   const onFoot = game.phase === "walking" || game.phase === "exiting";
-  // At the lift with no call left to finish, the ending plays: the doors
-  // open, she steps in and they close. Then the closing screen.
+  // The server can confirm arrival before Mara finishes the last line.
   const liftReady =
     game.phase === "walking" &&
     game.arrived &&
@@ -449,14 +445,15 @@ export function GameApp({
     state !== "ESCALATING";
   const passed = game.liftDone;
   useEffect(() => {
-    if (!liftReady || !game.enterLift()) return;
+    if (!liftReady) return;
+    if (voiceOpen) {
+      void voiceApi.current.close("safe_arrival");
+      return;
+    }
+    if (!game.enterLift()) return;
     setOverlay((o) => (o === "friends" ? "none" : o));
     sound.current.chime();
-  }, [liftReady, game]);
-  useEffect(() => {
-    // The doors have closed: whatever is left of the call ends here.
-    if (passed) void voiceApi.current.close("safe_arrival");
-  }, [passed]);
+  }, [liftReady, voiceOpen, game]);
 
   const showPhone =
     Boolean(session?.startedAt) &&
@@ -516,6 +513,8 @@ export function GameApp({
           back.
         </>
       );
+    } else if (liftReady && voiceOpen) {
+      objective = <>Mara is finishing the call.</>;
     } else if (game.arrived && callActive) {
       objective = (
         <>
