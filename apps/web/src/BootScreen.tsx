@@ -4,6 +4,7 @@ import type {
   PreflightStatus,
 } from "@night-companion/shared";
 import { useEffect, useState } from "react";
+import type { Scenario } from "./App";
 
 type CheckState = { status: PreflightStatus | "checking"; hint: string };
 type ServerChecks = Record<PreflightCheck["id"], CheckState>;
@@ -43,6 +44,19 @@ function CheckRow({ title, state }: { title: string; state: CheckState }) {
   );
 }
 
+const SCENARIOS: { id: Scenario; title: string; text: string }[] = [
+  {
+    id: "garage",
+    title: "Arrive at the garage",
+    text: "23:47, level B2, nobody around. Mara stays on the line from your bay to the lift.",
+  },
+  {
+    id: "following",
+    title: "Drive home: someone following",
+    text: "The same car has been behind you for a while. Mara notices before you do.",
+  },
+];
+
 function pause() {
   return new Promise<void>((resolve) => window.setTimeout(resolve, 240));
 }
@@ -62,11 +76,14 @@ function microphoneHint(error: unknown): string {
 export function BootScreen({
   onStart,
   unlockAudio,
+  preferred,
 }: {
-  onStart: () => void;
+  onStart: (scenario: Scenario, voice: boolean) => void;
+  preferred: Scenario;
   unlockAudio: () => void;
 }) {
   const [checks, setChecks] = useState(INITIAL_CHECKS);
+  const [scenario, setScenario] = useState<Scenario>(preferred);
   const [checking, setChecking] = useState(true);
   const [mic, setMic] = useState<CheckState>({
     status: "pending",
@@ -200,43 +217,92 @@ export function BootScreen({
           <h1 className="boot-sign">
             <span>Night</span> <span>Companion</span>
           </h1>
-          <p className="boot-lede">
-            23:47, level B2, and the garage is empty. Mara stays on the line
-            from your parking bay to the lift.
-          </p>
-          <ol className="boot-howto">
-            <li>
-              <span className="boot-step" aria-hidden="true">
-                1
-              </span>
-              <p>
-                <b>Park.</b> When Mara offers to stay on the line, say{" "}
-                <q>Yes, please</q>.
-              </p>
-            </li>
-            <li>
-              <span className="boot-step" aria-hidden="true">
-                2
-              </span>
-              <p>
-                <b>Walk to the lift.</b> <kbd>E</kbd> gets you out, <kbd>W</kbd>
-                <kbd>A</kbd>
-                <kbd>S</kbd>
-                <kbd>D</kbd> walks, <kbd>V</kbd> switches the camera.
-              </p>
-            </li>
-            <li>
-              <span className="boot-step" aria-hidden="true">
-                3
-              </span>
-              <p>
-                <b>If something feels off,</b> say{" "}
-                <q>I really want some cookies</q> to flash the lights and sound
-                the horn, or <q>I’d love a cup of tea</q> to quietly alert a
-                friend.
-              </p>
-            </li>
-          </ol>
+          <fieldset className="boot-scenarios">
+            <legend className="sr-only">Choose a scenario</legend>
+            {SCENARIOS.map((option) => (
+              <label
+                key={option.id}
+                className="boot-scenario"
+                data-selected={scenario === option.id}
+              >
+                <input
+                  type="radio"
+                  name="scenario"
+                  value={option.id}
+                  checked={scenario === option.id}
+                  onChange={() => setScenario(option.id)}
+                />
+                <span className="boot-scenario-title">{option.title}</span>
+                <span className="boot-scenario-text">{option.text}</span>
+              </label>
+            ))}
+          </fieldset>
+          {scenario === "garage" ? (
+            <ol className="boot-howto">
+              <li>
+                <span className="boot-step" aria-hidden="true">
+                  1
+                </span>
+                <p>
+                  <b>Park.</b> When Mara offers to stay on the line, say{" "}
+                  <q>Yes, please</q>.
+                </p>
+              </li>
+              <li>
+                <span className="boot-step" aria-hidden="true">
+                  2
+                </span>
+                <p>
+                  <b>Walk to the lift.</b> <kbd>E</kbd> gets you out,{" "}
+                  <kbd>W</kbd>
+                  <kbd>A</kbd>
+                  <kbd>S</kbd>
+                  <kbd>D</kbd> walks, <kbd>V</kbd> switches the camera.
+                </p>
+              </li>
+              <li>
+                <span className="boot-step" aria-hidden="true">
+                  3
+                </span>
+                <p>
+                  <b>If something feels off,</b> say{" "}
+                  <q>I really want some cookies</q> to flash the lights and
+                  sound the horn, or <q>I’d love a cup of tea</q> to quietly
+                  alert a friend.
+                </p>
+              </li>
+            </ol>
+          ) : (
+            <ol className="boot-howto">
+              <li>
+                <span className="boot-step" aria-hidden="true">
+                  1
+                </span>
+                <p>
+                  <b>Ride along.</b> The car drives you home through the old
+                  town. Its rear camera and radar watch the road behind.
+                </p>
+              </li>
+              <li>
+                <span className="boot-step" aria-hidden="true">
+                  2
+                </span>
+                <p>
+                  <b>Listen.</b> If the same car stays behind through several
+                  turns, Mara tells you calmly and offers a well-lit detour.
+                </p>
+              </li>
+              <li>
+                <span className="boot-step" aria-hidden="true">
+                  3
+                </span>
+                <p>
+                  <b>Decide.</b> Say <q>Take the detour</q>. If the car keeps
+                  following, Mara can alert a friend.
+                </p>
+              </li>
+            </ol>
+          )}
         </header>
         <div className="boot-card">
           <h2>System check</h2>
@@ -259,7 +325,7 @@ export function BootScreen({
                 type="button"
                 onClick={() => {
                   unlockAudio();
-                  onStart();
+                  onStart(scenario, false);
                 }}
               >
                 Play without voice
@@ -291,7 +357,7 @@ export function BootScreen({
               <button
                 className="button primary-button"
                 type="button"
-                onClick={onStart}
+                onClick={() => onStart(scenario, true)}
                 disabled={!ready}
               >
                 Start

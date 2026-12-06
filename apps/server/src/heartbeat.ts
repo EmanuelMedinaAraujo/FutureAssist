@@ -13,6 +13,7 @@ import type { FastifyRequest } from "fastify";
 import type { WebSocket } from "ws";
 import { z } from "zod";
 import { createCompanionSession } from "./companion-session.js";
+import { createFollowing } from "./following.js";
 import { createGarage } from "./garage.js";
 import { type PlaytestFields, playtestLog } from "./playtest-log.js";
 import { escalationInput, type SafetyRuntime } from "./safety/runtime.js";
@@ -148,6 +149,7 @@ export function createHeartbeatTracker(
       send,
       onTransition: () => garage.publishContext(),
     });
+    const following = createFollowing(send);
     const garage = createGarage(send, {
       observe: companion.observe,
       state: () => companion.snapshot().state,
@@ -215,6 +217,7 @@ export function createHeartbeatTracker(
       log,
       companion,
       garage,
+      following,
       actions,
       finishTool,
       clearVoice,
@@ -278,7 +281,8 @@ export function createHeartbeatTracker(
       client = createClient();
       clients.set(clientId, client);
     }
-    const { send, log, companion, garage, actions, finishTool } = client;
+    const { send, log, companion, garage, following, actions, finishTool } =
+      client;
     const previous = client.socket;
     if (previous) {
       detach(client, previous);
@@ -315,8 +319,10 @@ export function createHeartbeatTracker(
                 parsed.role === "agent" && parsed.correction ? true : undefined,
             });
           safety.transcript(companion.snapshot().sessionId, parsed);
-          if (parsed.role === "user")
+          if (parsed.role === "user") {
             companion.transcript(parsed.turnId, parsed.text);
+            if (companion.voiceConnected()) following.transcript(parsed.text);
+          }
           break;
         case "voice.state": {
           const phase =
@@ -370,11 +376,18 @@ export function createHeartbeatTracker(
         case "simulation.reset": {
           const id = companion.snapshot().sessionId;
           garage.handle(parsed);
+          following.reset();
           companion.reset();
           client.forgetSafety(id);
           client.clearVoice();
           break;
         }
+        case "following.frame":
+          following.observe(parsed);
+          break;
+        case "following.accept_detour":
+          following.acceptDetour();
+          break;
         case "perception.frame":
         case "vehicle.set":
           garage.handle(parsed);

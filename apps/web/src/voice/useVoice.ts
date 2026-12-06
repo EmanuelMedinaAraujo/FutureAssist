@@ -390,7 +390,7 @@ export function useVoice(
     });
   }
 
-  async function start(resume = false) {
+  async function start(resume = false, scenario?: "following") {
     if (active.current) return;
     const call: ActiveCall = {
       controller: new AbortController(),
@@ -410,7 +410,10 @@ export function useVoice(
     updateState(call, "connecting");
 
     try {
-      const response = await fetch("/api/voice/session", {
+      const url = scenario
+        ? `/api/voice/session?scenario=${scenario}`
+        : "/api/voice/session";
+      const response = await fetch(url, {
         method: "POST",
         signal: AbortSignal.any([
           call.controller.signal,

@@ -150,6 +150,61 @@ kbd {
   line-height: 1.5;
 }
 
+.boot-scenarios {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 26px;
+  padding: 0;
+  border: 0;
+}
+
+/* Each scenario is a choice, like picking a level on the lift panel. */
+.boot-scenario {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  padding: 12px 16px 10px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: rgba(238, 243, 245, 0.03);
+  cursor: pointer;
+  transition:
+    background 140ms,
+    border-color 140ms;
+}
+
+.boot-scenario:hover {
+  border-color: rgba(238, 243, 245, 0.3);
+}
+
+.boot-scenario[data-selected="true"] {
+  border-color: transparent;
+  background: rgba(31, 95, 214, 0.32);
+  box-shadow: inset 6px 0 0 var(--lamp);
+}
+
+.boot-scenario:has(input:focus-visible) {
+  outline: 2px solid var(--sodium);
+  outline-offset: 3px;
+}
+
+.boot-scenario input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.boot-scenario-title {
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.boot-scenario-text {
+  color: #c3ccd1;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
 .boot-howto {
   display: grid;
   gap: 14px;

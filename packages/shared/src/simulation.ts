@@ -55,7 +55,27 @@ const detection = z.object({
   receding: z.boolean(),
 });
 export type Detection = z.infer<typeof detection>;
+const followingFrame = z.object({
+  type: z.literal("following.frame"),
+  seconds: z.number().min(0).max(3600),
+  turns: z.int().min(0).max(100),
+  canReroute: z.boolean(),
+  detourTurns: z.int().min(0).max(100),
+  lane: z.int().min(0).max(1),
+  rear: z
+    .object({
+      trackId: z.string().min(1).max(40),
+      gap: z.number().min(0).max(150),
+      lane: z.int().min(0).max(1),
+    })
+    .nullable(),
+  departedTrack: z.string().min(1).max(40).optional(),
+});
+export type FollowingFrame = z.infer<typeof followingFrame>;
+
 export const simulationInput = z.discriminatedUnion("type", [
+  followingFrame,
+  z.object({ type: z.literal("following.accept_detour") }),
   z.object({ type: z.literal("simulation.reset") }),
   z.object({ type: z.literal("simulation.drop") }),
   z.object({ type: z.literal("simulation.deterrent") }),
@@ -90,4 +110,5 @@ export type SimulationOutput =
       urgency: Urgency;
       trackId?: string;
     }
+  | { type: "following.detour" }
   | { type: "session.drop" };

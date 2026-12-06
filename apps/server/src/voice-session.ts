@@ -19,9 +19,23 @@ export function registerVoiceSession(
   request: typeof fetch = fetch,
   dynamicVariables: () => DynamicVariables = () => demoProfile,
 ) {
-  app.post("/api/voice/session", async (_request, reply) => {
+  app.post("/api/voice/session", async (incoming, reply) => {
     reply.header("Cache-Control", "no-store");
-    const profile = dynamicVariables();
+    const isFollowing =
+      (incoming.query as { scenario?: string }).scenario === "following";
+    const user = dynamicVariables();
+    const profile = isFollowing
+      ? {
+          ...user,
+          location_description:
+            "Driving home through Altstadt at night. The car is driving the route and monitoring its rear sensors.",
+        }
+      : user;
+    const prompt = isFollowing
+      ? `${agentConfig.systemPrompt}
+
+${agentConfig.followingInstructions}`
+      : agentConfig.systemPrompt;
     if (config.voiceProvider === "elevenlabs") {
       const agent = readiness.agent;
       if (!agent || !config.elevenLabsApiKey) {
@@ -61,7 +75,7 @@ export function registerVoiceSession(
       const liveConfig: GeminiLiveConfig = {
         model: config.geminiLiveModel,
         voice: config.geminiVoice,
-        systemPrompt: renderSystemPrompt(agentConfig.systemPrompt, profile),
+        systemPrompt: renderSystemPrompt(prompt, profile),
         tools: agentConfig.tools,
       };
       const now = Date.now();
@@ -133,11 +147,10 @@ export function registerVoiceSession(
             session: {
               type: "realtime",
               model: "gpt-realtime-2.1",
-              instructions: renderSystemPrompt(
-                agentConfig.systemPrompt,
-                profile,
-              ),
-              audio: { input: { transcription: { model: "gpt-transcribe" } } },
+              instructions: renderSystemPrompt(prompt, profile),
+              audio: {
+                input: { transcription: { model: "gpt-transcribe" } },
+              },
               tools: agentConfig.tools.map((tool) => ({
                 ...tool,
                 type: "function",
