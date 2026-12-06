@@ -132,13 +132,13 @@ export function GameApp({
       .catch(() => undefined);
   }, [overlay]);
 
-  // Game loop; the HUD re-renders only when the game reports a change.
-  useEffect(() => {
-    let prev = performance.now();
-    let id = 0;
-    const frame = (now: number) => {
-      game.tick((now - prev) / 1000);
-      prev = now;
+  // Game loop. It runs inside the renderer's frame, before the camera and the
+  // models read the game, so every drawn frame shows exactly one step. The HUD
+  // re-renders only when the game reports a change.
+  const onFrame = useCallback(
+    (dt: number) => {
+      game.tick(dt);
+      const now = performance.now();
       if (game.phase === "intro") sound.current.engineSpeed(game.carSpeed);
       const lena = game.world.lena as typeof game.world.lena & {
         running?: boolean;
@@ -149,14 +149,13 @@ export function GameApp({
         seen.current = game.version;
         setFrame((n) => n + 1);
       }
-      id = requestAnimationFrame(frame);
-    };
-    id = requestAnimationFrame(frame);
-    return () => {
-      cancelAnimationFrame(id);
-      sound.current.stopAll();
-    };
-  }, [game]);
+    },
+    [game],
+  );
+  useEffect(() => {
+    const audioOut = sound.current;
+    return () => audioOut.stopAll();
+  }, []);
 
   // Developer tools and friends' phones are side panels: the game keeps running.
   const paused = overlay === "pause" || overlay === "settings";
@@ -362,7 +361,7 @@ export function GameApp({
         <Suspense
           fallback={<div className="game-loading">Loading garage…</div>}
         >
-          {fontsReady && <GameScene game={game} />}
+          {fontsReady && <GameScene game={game} onFrame={onFrame} />}
         </Suspense>
       </div>
 
@@ -510,7 +509,7 @@ export function GameApp({
               Teleport to the lift
             </button>
           </div>
-          <DemoEvents voice={voice} />
+          <DemoEvents voice={voice} game={game} />
         </aside>
       )}
     </div>

@@ -1,6 +1,7 @@
 import type { SimulationInput } from "@night-companion/shared";
 import { describe, expect, it } from "vitest";
 import { inSight } from "../garage/perception";
+import { reversePaths } from "./carDisplay";
 import { drivePose, Game, parkedCars } from "./game";
 import {
   CAR_HALF,
@@ -157,5 +158,76 @@ describe("camera line of sight", () => {
     expect(inSight({ x: 0, z: 0 }, { x: 0, z: 6 }, [car])).toBe(false);
     const nearPerson = { ...car, minZ: 8.6, maxZ: 9.6 };
     expect(inSight({ x: 0, z: 0 }, { x: 0, z: 10 }, [nearPerson])).toBe(true);
+  });
+});
+
+describe("reverse guide lines", () => {
+  it("curve towards the side the tail swings to", () => {
+    const [left, right] = reversePaths(0.5);
+    const first = (p: number[][]) => p[0] ?? [0, 0];
+    const last = (p: number[][]) => p[p.length - 1] ?? [0, 0];
+    // Wheels right (+) while reversing: the tail goes right (+x) and back (+y).
+    expect(last(right)[0]).toBeGreaterThan((first(right)[0] ?? 0) + 0.5);
+    expect(last(right)[1]).toBeGreaterThan(first(right)[1] ?? 0);
+    expect(last(left)[0]).toBeGreaterThan((first(left)[0] ?? 0) + 0.5);
+    const [straight] = reversePaths(0);
+    expect(last(straight)[0]).toBeCloseTo(first(straight)[0] ?? 0);
+  });
+
+  it("match the turn the car really takes into the bay", () => {
+    // During the reverse arc the wheels point right and the car's tail
+    // swings east, towards bay E5.
+    const { game } = newGame();
+    while (game.gear !== "R" || game.introTime < 9) game.tick(1 / 60);
+    expect(game.wheelAngle).toBeGreaterThan(0.2);
+    expect(playerBay.x).toBeGreaterThan(game.world.car.x);
+  });
+});
+
+describe("developer-tools visitors", () => {
+  it("walk up where the car cameras see them, wait, then leave", () => {
+    const { game, sent } = newGame();
+    game.skipIntro();
+    for (let i = 0; i < 300 && !game.canExit; i++) game.tick(1 / 30);
+    const v = game.spawnVisitor("behind");
+    expect(game.world.people.map((p) => p.id)).toContain(v.id);
+    let approaching = false;
+    let closest = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < 30 * 60 && game.visitors.length; i++) {
+      game.tick(1 / 30);
+      const d = game.detections.find((x) => x.trackId === v.id);
+      if (d?.approaching) approaching = true;
+      if (game.visitors.length)
+        closest = Math.min(
+          closest,
+          Math.hypot(v.x - game.world.lena.x, v.z - game.world.lena.z),
+        );
+    }
+    expect(approaching).toBe(true);
+    expect(closest).toBeGreaterThan(8);
+    expect(game.visitors).toHaveLength(0);
+    expect(game.world.people.some((p) => p.id === v.id)).toBe(false);
+    const frames = sent.filter((m) => m.type === "perception.frame");
+    expect(
+      frames.some(
+        (m) =>
+          m.type === "perception.frame" &&
+          m.detections.some((d) => d.trackId === v.id && d.approaching),
+      ),
+    ).toBe(true);
+  });
+
+  it("runs up from ahead to within high-warning range", () => {
+    const { game } = newGame();
+    game.skipIntro();
+    for (let i = 0; i < 300 && !game.canExit; i++) game.tick(1 / 30);
+    const v = game.spawnVisitor("ahead");
+    let nearApproach = false;
+    for (let i = 0; i < 30 * 10; i++) {
+      game.tick(1 / 30);
+      const d = game.detections.find((x) => x.trackId === v.id);
+      if (d?.approaching && d.distance < 8) nearApproach = true;
+    }
+    expect(nearApproach).toBe(true);
   });
 });

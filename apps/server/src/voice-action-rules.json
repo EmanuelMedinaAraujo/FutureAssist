@@ -57,7 +57,40 @@
       "turn on my headlights",
       "switch the headlights on",
       "switch on the headlights",
-      "put the headlights on"
+      "put the headlights on",
+      "lights on",
+      "turn the lights on",
+      "turn on the lights",
+      "turn my lights on",
+      "turn on my lights",
+      "switch the lights on",
+      "switch on the lights",
+      "put the lights on"
+    ],
+    "threshold": 0.85,
+    "cooldownMs": 2500,
+    "keywords": ["on"]
+  },
+  {
+    "id": "headlights-off",
+    "kind": "vehicle",
+    "action": "headlights_off",
+    "keywords": ["off"],
+    "phrases": [
+      "headlights off",
+      "lights off",
+      "turn the headlights off",
+      "turn off the headlights",
+      "turn my headlights off",
+      "turn off my headlights",
+      "switch the headlights off",
+      "switch off the headlights",
+      "turn the lights off",
+      "turn off the lights",
+      "turn my lights off",
+      "turn off my lights",
+      "switch the lights off",
+      "switch off the lights"
     ],
     "threshold": 0.85,
     "cooldownMs": 2500

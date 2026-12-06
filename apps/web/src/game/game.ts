@@ -130,7 +130,7 @@ export function drivePose(t: number): DrivePose {
 }
 
 /** Wheelbase and steering ratio for turning path curvature into wheel angles. */
-const WHEELBASE = 3;
+export const WHEELBASE = 3;
 const STEERING_RATIO = 14;
 
 type Box = { minX: number; maxX: number; minZ: number; maxZ: number };
@@ -194,6 +194,17 @@ export type Stranger = Walker & {
   car?: ParkedCar;
 };
 
+/** Someone a tester spawned from the developer tools. */
+export type Visitor = Walker & {
+  speed: number;
+  running: boolean;
+  stage: "come" | "wait" | "go";
+  timer: number;
+  /** Where they came from and leave through, and how close they come. */
+  home: { x: number; z: number };
+  stopAt: number;
+};
+
 /**
  * Parked cars on the west side whose driver door opens into a gap without a
  * pillar, so a pedestrian can walk up to it.
@@ -231,6 +242,8 @@ export class Game {
   doorOpenUntil = 0;
   arrived = false;
   stranger: Stranger = this.freshStranger();
+  visitors: Visitor[] = [];
+  private visitorCount = 0;
   /** Monotonic counter so React can re-render the HUD only on visible changes. */
   version = 0;
   private source: PerceptionSource = perception();
@@ -276,6 +289,7 @@ export class Game {
     this.braking = false;
     this.view = "first";
     this.stranger = this.freshStranger();
+    this.visitors = [];
     this.source = perception();
     this.introTime = this.walkTime = this.clock = this.nextSample = 0;
     this.doorOpenUntil = 0;
@@ -380,6 +394,7 @@ export class Game {
       this.version++;
     }
     this.moveStranger(dt);
+    this.moveVisitors(dt);
     if (this.phase !== "intro" && this.phase !== "parked") {
       const close = distance(this.world.lena, elevator) < 2.4;
       if (close !== this.arrived) {
@@ -557,7 +572,7 @@ export class Game {
       s.stage = "approach";
       s.timer = 0;
       s.moving = true;
-      this.world.people = [s];
+      this.world.people = [...this.world.people, s];
       this.version++;
     }
     if (s.stage === "gone") return;
@@ -566,7 +581,7 @@ export class Game {
       s.moving = false;
       if (s.timer > 0.9) {
         s.stage = "gone";
-        this.world.people = [];
+        this.world.people = this.world.people.filter((p) => p.id !== s.id);
         this.version++;
       }
       return;
@@ -599,6 +614,97 @@ export class Game {
     if (this.stepTowards(s, next, dt, false) < 0.15) s.route.shift();
   }
 
+  /**
+   * Developer tools: a person enters the aisle behind Lena and walks up to
+   * about 10 m, or runs at her from ahead to about 2.5 m. They wait a moment,
+   * then leave the way they came. The car cameras report them like anyone else.
+   */
+  spawnVisitor(from: "behind" | "ahead") {
+    const lena = this.world.lena;
+    const inCar = this.phase === "intro" || this.phase === "parked";
+    // In the car "ahead" is the lift end of the aisle (north).
+    const north = inCar ? 1 : -Math.cos(lena.heading) >= 0 ? 1 : -1;
+    const toward = from === "ahead" ? north : -north;
+    const gap = from === "ahead" ? 11 : 16;
+    const z = clamp(
+      lena.z - toward * gap,
+      GARAGE.minZ + 1.5,
+      GARAGE.maxZ - 1.5,
+    );
+    // Walk up the aisle lane the car cameras can see best, so the test shows
+    // the real detection path; fall back to Lena's side of the aisle.
+    const lanes = [-2.2, -1, 0.2, 1.4, 2.4].sort(
+      (a, b) => Math.abs(a - lena.x) - Math.abs(b - lena.x),
+    );
+    const visible = (px: number, pz: number) =>
+      perception().sample(
+        {
+          ...this.world,
+          people: [{ id: "probe", x: px, z: pz, heading: 0, moving: false }],
+        },
+        0,
+      ).detections.length > 0;
+    const midZ = (z + lena.z) / 2;
+    const x =
+      lanes.find((lane) => visible(lane, z) && visible(lane, midZ)) ??
+      lanes[0] ??
+      0;
+    this.visitorCount++;
+    const v: Visitor = {
+      id: `T${String(this.visitorCount).padStart(2, "0")}`,
+      x,
+      z,
+      heading: toward > 0 ? Math.PI : 0,
+      moving: true,
+      running: from === "ahead",
+      speed: from === "ahead" ? 3.4 : 1.4,
+      stage: "come",
+      timer: 0,
+      home: { x, z },
+      stopAt: from === "ahead" ? 2.5 : 10,
+    };
+    this.visitors = [...this.visitors, v];
+    this.world.people = [...this.world.people, v];
+    this.version++;
+    return v;
+  }
+
+  private moveVisitors(dt: number) {
+    if (!this.visitors.length) return;
+    const lena = this.world.lena;
+    const gone = new Set<string>();
+    for (const v of this.visitors) {
+      v.timer += dt;
+      if (v.stage === "come") {
+        // Straight up the lane towards her, then the last bit to her side.
+        const target = {
+          x: Math.abs(v.z - lena.z) > 3 ? v.home.x : clamp(lena.x, -2.6, 2.6),
+          z: lena.z,
+        };
+        if (distance(v, lena) <= v.stopAt || v.timer > 20) {
+          v.stage = "wait";
+          v.timer = 0;
+          v.moving = false;
+          // Face her while waiting.
+          v.heading = Math.atan2(lena.x - v.x, v.z - lena.z);
+        } else this.stepTowards(v, target, dt, true);
+      } else if (v.stage === "wait") {
+        if (v.timer > 4) {
+          v.stage = "go";
+          v.timer = 0;
+          v.running = false;
+          v.speed = 1.5;
+        }
+      } else if (this.stepTowards(v, v.home, dt, true) < 0.3 || v.timer > 30)
+        gone.add(v.id);
+    }
+    if (gone.size) {
+      this.visitors = this.visitors.filter((v) => !gone.has(v.id));
+      this.world.people = this.world.people.filter((p) => !gone.has(p.id));
+      this.version++;
+    }
+  }
+
   /** Picks the nearest boardable car behind him and the path to its door. */
   private planRouteHome(s: Stranger) {
     const candidates = boardableCars.filter((car) => car.z + 1.35 > s.z - 0.5);
@@ -622,7 +728,7 @@ export class Game {
 
   /** Walks towards a point; returns the remaining distance. */
   private stepTowards(
-    s: Stranger,
+    s: Walker & { speed: number },
     target: { x: number; z: number },
     dt: number,
     collide: boolean,

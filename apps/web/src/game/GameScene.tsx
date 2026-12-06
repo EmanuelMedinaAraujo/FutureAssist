@@ -116,28 +116,37 @@ function CameraRig({ game }: { game: Game }) {
     );
     desired.y = THREE.MathUtils.clamp(desired.y, 0.4, GARAGE.ceiling - 0.25);
     desired.z = Math.max(desired.z, GARAGE.minZ + 0.25);
-    const snap = first ? 18 : 5;
-    pos.current.x = THREE.MathUtils.damp(pos.current.x, desired.x, snap, dt);
-    pos.current.y = THREE.MathUtils.damp(pos.current.y, desired.y, snap, dt);
-    pos.current.z = THREE.MathUtils.damp(pos.current.z, desired.z, snap, dt);
-    target.current.x = THREE.MathUtils.damp(
-      target.current.x,
-      aim.x,
-      snap * 1.4,
-      dt,
-    );
-    target.current.y = THREE.MathUtils.damp(
-      target.current.y,
-      aim.y,
-      snap * 1.4,
-      dt,
-    );
-    target.current.z = THREE.MathUtils.damp(
-      target.current.z,
-      aim.z,
-      snap * 1.4,
-      dt,
-    );
+    // First person is bolted to the head: damping it would trail the moving
+    // car by a few dozen centimetres and put the eye inside the seat. Damp
+    // only while the camera is still travelling to the seat after a switch.
+    const rigid = first && pos.current.distanceTo(desired) < 0.8;
+    if (rigid) {
+      pos.current.copy(desired);
+      target.current.copy(aim);
+    } else {
+      const snap = first ? 18 : 5;
+      pos.current.x = THREE.MathUtils.damp(pos.current.x, desired.x, snap, dt);
+      pos.current.y = THREE.MathUtils.damp(pos.current.y, desired.y, snap, dt);
+      pos.current.z = THREE.MathUtils.damp(pos.current.z, desired.z, snap, dt);
+      target.current.x = THREE.MathUtils.damp(
+        target.current.x,
+        aim.x,
+        snap * 1.4,
+        dt,
+      );
+      target.current.y = THREE.MathUtils.damp(
+        target.current.y,
+        aim.y,
+        snap * 1.4,
+        dt,
+      );
+      target.current.z = THREE.MathUtils.damp(
+        target.current.z,
+        aim.z,
+        snap * 1.4,
+        dt,
+      );
+    }
     camera.position.copy(pos.current);
     camera.lookAt(target.current);
   });
@@ -418,7 +427,19 @@ function QualityGovernor({
   return null;
 }
 
-export function GameScene({ game }: { game: Game }) {
+/** Steps the game first in every rendered frame, so nothing reads a half-updated state. */
+function GameLoop({ onFrame }: { onFrame: (dt: number) => void }) {
+  useFrame((_, dt) => onFrame(dt), -10);
+  return null;
+}
+
+export function GameScene({
+  game,
+  onFrame,
+}: {
+  game: Game;
+  onFrame: (dt: number) => void;
+}) {
   const [quality, setQuality] = useState<Quality>(initialQuality);
   return (
     <SceneBoundary>
@@ -430,6 +451,7 @@ export function GameScene({ game }: { game: Game }) {
       >
         <color attach="background" args={["#040607"]} />
         <fogExp2 attach="fog" args={["#0a0f12", 0.032]} />
+        <GameLoop onFrame={onFrame} />
         <hemisphereLight args={["#a9bccb", "#24272a", 0.85]} />
         <Garage3D quality={quality} />
         <QualityGovernor quality={quality} setQuality={setQuality} />
@@ -452,6 +474,17 @@ export function GameScene({ game }: { game: Game }) {
           }
           pose={() => (game.stranger.moving ? "walk" : "idle")}
         />
+        {[0, 1, 2].map((slot) => (
+          <Human
+            key={slot}
+            who="stranger"
+            walker={() => game.visitors[slot]}
+            pose={() => {
+              const v = game.visitors[slot];
+              return !v?.moving ? "idle" : v.running ? "run" : "walk";
+            }}
+          />
+        ))}
         <ObjectiveMarker game={game} />
         <CameraRig game={game} />
         {quality === "high" && (

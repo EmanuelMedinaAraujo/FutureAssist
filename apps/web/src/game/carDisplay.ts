@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Game } from "./game";
-import { parkedCars } from "./game";
+import { parkedCars, WHEELBASE } from "./game";
 import {
   BAY_DEPTH,
   BAY_WIDTH,
@@ -35,6 +35,45 @@ const directionLabel: Record<string, string> = {
   left: "on the left",
   ahead_left: "ahead left",
 };
+
+/**
+ * Predicted tracks of the two rear corners for a reverse of a few metres, in
+ * display space around the car centre (x right, y towards the tail, metres).
+ * Each point is [x, y, distance travelled].
+ */
+export function reversePaths(
+  wheelAngle: number,
+): [[number, number, number][], [number, number, number][]] {
+  const rearAxle = WHEELBASE / 2;
+  const curvature = Math.tan(wheelAngle) / WHEELBASE;
+  const paths: [[number, number, number][], [number, number, number][]] = [
+    [],
+    [],
+  ];
+  let ax = 0;
+  let ay = rearAxle;
+  let h = 0;
+  for (let s = 0; s <= 3.2 + 1e-6; s += 0.1) {
+    const fx = Math.sin(h);
+    const fy = -Math.cos(h);
+    const rx = Math.cos(h);
+    const ry = Math.sin(h);
+    const back = CAR_HALF.length - rearAxle;
+    paths.forEach((path, i) => {
+      const side = i === 0 ? -1 : 1;
+      path.push([
+        ax - fx * back + rx * side * CAR_HALF.width,
+        ay - fy * back + ry * side * CAR_HALF.width,
+        s,
+      ]);
+    });
+    // Reversing: the axle moves backwards and the heading turns against the wheels.
+    ax -= fx * 0.1;
+    ay -= fy * 0.1;
+    h -= curvature * 0.1;
+  }
+  return paths;
+}
 
 function roundRect(
   c: CanvasRenderingContext2D,
@@ -225,27 +264,28 @@ export class CarDisplay {
       c.closePath();
       c.fill();
     }
-    // Reverse guide lines bend with the steering.
+    // Reverse guide lines: where the rear corners will go with the wheels as
+    // they are now (bicycle model about the rear axle). Wheels right while
+    // reversing swing the tail right, so the lines curve right too.
     if (game.gear === "R") {
-      const bend = game.wheelAngle * 1.6;
-      for (const [offset, colour] of [
-        [0.35, "#ff5a4a"],
-        [1.2, "#ffcf3f"],
-        [2.4, "#5ee08a"],
+      const paths = reversePaths(game.wheelAngle);
+      for (const [from, to, colour] of [
+        [0, 0.6, RED],
+        [0.6, 1.6, YELLOW],
+        [1.6, 3.2, "#5ee08a"],
       ] as const) {
         c.strokeStyle = colour;
         c.lineWidth = 5;
-        for (const side of [-1, 1]) {
-          const sx = cx + side * CAR_HALF.width * k;
-          const sy = cy + CAR_HALF.length * k;
+        c.lineCap = "round";
+        for (const path of paths) {
           c.beginPath();
-          c.moveTo(sx, sy);
-          c.quadraticCurveTo(
-            sx - bend * offset * k * 0.5,
-            sy + offset * k * 0.6,
-            sx - bend * offset * k,
-            sy + offset * k,
-          );
+          path.forEach(([x, y, s], i) => {
+            if (s < from || s > to + 1e-6) return;
+            const px = cx + x * k;
+            const py = cy + y * k;
+            if (i === 0 || (path[i - 1]?.[2] ?? 0) < from) c.moveTo(px, py);
+            else c.lineTo(px, py);
+          });
           c.stroke();
         }
       }

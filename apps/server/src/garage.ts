@@ -102,6 +102,7 @@ export function createGarage(
   function apply(actions: readonly VehicleAction[]) {
     for (const action of actions) {
       if (action === "headlights_on") signals.headlights = true;
+      if (action === "headlights_off") signals.headlights = false;
       if (action === "lock") signals.locked = true;
       if (action === "flash_lights") {
         signals.flashing = true;

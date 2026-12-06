@@ -121,6 +121,8 @@ describe("server-owned garage bus", () => {
       locked: true,
       headlights: true,
     });
+    garage.apply(["headlights_off"]);
+    expect(state()).toMatchObject({ headlights: false, locked: true });
     garage.handle({ type: "simulation.reset" });
     expect(state()?.locked).toBe(false);
   });

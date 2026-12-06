@@ -16,6 +16,7 @@ export const vehicleActions = [
   "flash_lights",
   "honk",
   "headlights_on",
+  "headlights_off",
   "lock",
 ] as const;
 

@@ -28,6 +28,7 @@ const VEHICLE_LABELS = {
   flash_lights: "Lights flashed",
   honk: "Horn sounded",
   headlights_on: "Headlights on",
+  headlights_off: "Headlights off",
   lock: "Doors locked",
 } satisfies Record<VehicleAction, string>;
 

@@ -360,7 +360,9 @@ async function run() {
 
   const dev = await openDeveloperTools(page);
   const announcementClicked = performance.now();
-  await dev.getByRole("button", { name: /^Someone 15 m behind you/ }).click();
+  await dev
+    .getByRole("button", { name: /^Someone walks up behind you/ })
+    .click();
   const announcement = await until("the medium approach sent to Mara", () =>
     event(
       "injected turn",
@@ -371,13 +373,17 @@ async function run() {
   const warningAudio = await until("audible approach warning", () =>
     event("inbound audio", undefined, announcement.at),
   );
-  const distance = /\b(?:fifteen|15)[\s-]*met(?:re|er)s(?=\b|behind)/i;
-  const warning = await until("an approach reply that mentions 15 metres", () =>
-    sent(
-      "voice.transcript",
-      (m) => m.role === "agent" && distance.test(m.text),
-      announcement.at,
-    ),
+  // The spawned person is first seen somewhere between 16 and 10 metres away.
+  const distance =
+    /\b(?:1[0-6]|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen)[\s-]*met(?:re|er)s(?=\b|behind)/i;
+  const warning = await until(
+    "an approach reply that mentions the distance",
+    () =>
+      sent(
+        "voice.transcript",
+        (m) => m.role === "agent" && distance.test(m.text),
+        announcement.at,
+      ),
   );
   await page.locator(".hud-sub-agent").filter({ hasText: distance }).waitFor();
   measure(

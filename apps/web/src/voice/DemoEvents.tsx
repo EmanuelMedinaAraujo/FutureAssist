@@ -5,7 +5,9 @@ import {
   formatCovertAction,
   type Urgency,
 } from "@night-companion/shared";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { Game } from "../game/game";
+import { distance, relativeDirection } from "../garage/perception";
 import type { VoiceControls } from "./useVoice";
 
 const parked = formatContext({
@@ -25,35 +27,25 @@ const deterrent = formatCovertAction({ type: "deterrent_triggered" });
 type Test = {
   label: string;
   help: string;
-} & ({ urgency: Urgency; event: AnnounceEvent } | { context: string });
+} & (
+  | { urgency: Urgency; event: AnnounceEvent }
+  | { context: string }
+  | { spawn: "behind" | "ahead"; urgency: Urgency }
+);
 
 /** Things a tester can make Mara hear, in plain words. */
 const tests: Test[] = [
   {
-    label: "Someone 15 m behind you",
-    help: "Medium warning: Mara mentions it calmly once she can.",
+    label: "Someone walks up behind you",
+    help: "A person enters the aisle about 15 m behind you and stops 10 m away. The car cameras pick them up and Mara mentions it calmly.",
+    spawn: "behind",
     urgency: "medium",
-    event: {
-      type: "approach",
-      direction: "behind_left",
-      distance_m: 15,
-      behaviour: "walking your way",
-      landmark: "elevator",
-      landmark_distance_m: 20,
-    },
   },
   {
-    label: "Someone 5 m ahead, closing fast",
-    help: "High warning: Mara interrupts herself and warns at once.",
+    label: "Someone runs at you from ahead",
+    help: "A person runs towards you and stops 2–3 m away. Mara interrupts herself and warns at once.",
+    spawn: "ahead",
     urgency: "high",
-    event: {
-      type: "approach",
-      direction: "ahead_right",
-      distance_m: 5,
-      behaviour: "closing quickly",
-      landmark: "elevator",
-      landmark_distance_m: 20,
-    },
   },
   {
     label: "Offer company again",
@@ -73,10 +65,19 @@ const tests: Test[] = [
   },
 ];
 
-export function DemoEvents({ voice }: { voice: VoiceControls }) {
+export function DemoEvents({
+  voice,
+  game,
+}: {
+  voice: VoiceControls;
+  game: Game;
+}) {
   const [log, setLog] = useState<{ text: string; id: string }[]>([]);
   const [error, setError] = useState<string>();
   const enabled = voice.state === "listening" || voice.state === "speaking";
+  const live = useRef(enabled);
+  live.current = enabled;
+  const enabledRef = () => live.current;
 
   function record(text: string) {
     const id = crypto.randomUUID();
@@ -107,11 +108,48 @@ export function DemoEvents({ voice }: { voice: VoiceControls }) {
     }
   }
 
+  /**
+   * Spawns a real person in the garage. The car cameras normally report them
+   * and the server warns Mara. If the cameras cannot see them (Lena far from
+   * the car, a pillar in the way), the warning is sent directly instead.
+   */
+  function spawn(from: "behind" | "ahead", urgency: Urgency) {
+    setError(undefined);
+    const visitor = game.spawnVisitor(from);
+    record(
+      `${visitor.id} spawned ${from === "ahead" ? "ahead of" : "behind"} Lena`,
+    );
+    window.setTimeout(() => {
+      const seen = game.detections.some((d) => d.trackId === visitor.id);
+      if (seen) {
+        record(`Car cameras see ${visitor.id}; the server warns Mara`);
+        return;
+      }
+      if (!enabledRef()) return;
+      const lena = game.world.lena;
+      record(`Cameras cannot see ${visitor.id}; warning sent directly`);
+      void announce(
+        {
+          type: "approach",
+          direction: relativeDirection(lena, lena.heading, visitor),
+          distance_m: Math.round(distance(lena, visitor)),
+          behaviour:
+            urgency === "high" ? "closing quickly" : "walking your way",
+          landmark: "elevator",
+          landmark_distance_m: game.elevatorDistance,
+        },
+        urgency,
+      );
+    }, 2200);
+  }
+
   return (
     <>
       <h3 className="demo-events-title">Test Mara</h3>
       {!enabled && (
-        <p className="demo-events-hint">Accept Mara’s call first.</p>
+        <p className="demo-events-hint">
+          People can walk in any time. Accept Mara’s call to hear her react.
+        </p>
       )}
       <div className="demo-events">
         {tests.map((test) => (
@@ -119,11 +157,13 @@ export function DemoEvents({ voice }: { voice: VoiceControls }) {
             type="button"
             className="button secondary-button demo-event"
             key={test.label}
-            disabled={!enabled}
+            disabled={!enabled && !("spawn" in test)}
             onClick={() =>
-              "context" in test
-                ? sendContext(test.context)
-                : void announce(test.event, test.urgency)
+              "spawn" in test
+                ? spawn(test.spawn, test.urgency)
+                : "context" in test
+                  ? sendContext(test.context)
+                  : void announce(test.event, test.urgency)
             }
           >
             <span>{test.label}</span>

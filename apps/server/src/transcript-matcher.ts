@@ -110,9 +110,14 @@ export function createTranscriptMatcher(
       const tokens = utterance.split(" ");
       if (keywords && !keywords.some((keyword) => tokens.includes(keyword)))
         continue;
+      // "Off" never triggers an action, except switching the headlights off.
       if (
         rule.kind === "vehicle" &&
-        tokens.some((token) => token === "off" || token === "unlocked")
+        tokens.some(
+          (token) =>
+            (token === "off" && rule.action !== "headlights_off") ||
+            token === "unlocked",
+        )
       )
         continue;
       for (const phrase of phrases) {
