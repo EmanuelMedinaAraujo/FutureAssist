@@ -24,7 +24,8 @@ const envFile = resolve(
 );
 const directory = await mkdtemp(join(tmpdir(), "night-companion-voice-e2e-"));
 const startedAt = performance.now();
-const deadline = startedAt + 65_000;
+// Whole-run safety cap; per-step latencies are measured separately below.
+const deadline = startedAt + 90_000;
 const records = [];
 const timings = {};
 let server;
@@ -355,7 +356,7 @@ async function run() {
 
   const dev = await openDeveloperTools(page);
   const announcementClicked = performance.now();
-  await dev.getByRole("button", { name: "Medium approach" }).click();
+  await dev.getByRole("button", { name: /^Someone 15 m behind you/ }).click();
   const announcement = await until("the medium approach sent to Mara", () =>
     event(
       "injected turn",

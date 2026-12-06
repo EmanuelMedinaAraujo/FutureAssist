@@ -66,13 +66,22 @@ export async function bootGame(page, origin, until) {
 }
 
 export async function openPause(page) {
-  await page.keyboard.press("Escape");
   const pause = page.getByRole("dialog", { name: "Paused" });
+  if (await pause.isVisible()) return pause;
+  // Side panels (developer tools, friends' phones) keep the game running;
+  // Esc closes them first, then opens the pause menu.
+  for (const name of ["Close developer tools", "Close friends’ phones"]) {
+    const close = page.getByRole("button", { name, exact: true });
+    if (await close.isVisible()) await close.click();
+  }
+  await page.keyboard.press("Escape");
   await pause.waitFor();
   return pause;
 }
 
 export async function openDeveloperTools(page) {
+  const panel = page.getByRole("complementary", { name: "Developer tools" });
+  if (await panel.isVisible()) return panel;
   const pause = await openPause(page);
   await pause.getByRole("button", { name: "Developer tools" }).click();
   return page.getByRole("complementary", { name: "Developer tools" });

@@ -20,9 +20,9 @@ Gemini Live is the default. To switch, set `VOICE_PROVIDER` and the matching key
 
 ## How to play
 
-1. **Park.** The car drives into bay E6 by itself. Press **Space** to skip. After the ignition is off, the car checks its cameras, and Mara asks whether you’d like company. Say **“Yes, please”** or press **Y**.
+1. **Park.** You sit in the driver’s seat while the car drives past bay E5 and reverses in. The centre display switches to the surround view with parking guide lines. Press **Space** to skip. After the ignition is off, the car checks its cameras, and Mara asks whether you’d like company. Say **“Yes, please”** or press **Y**. Say **“No thanks”** or press **N** and she says goodbye and hangs up.
 2. **Talk.** The phone appears with the call on the car speakers. Talk to Mara as you would on a real call.
-3. **Walk.** Press **E** to get out. The call moves to the phone. Walk to the lift at the end of the aisle. The radar in the corner shows the car cameras and the lift. A person tracked by the cameras turns red when they approach, and Mara tells you where they are.
+3. **Walk.** Press **E** to get out. The call moves to the phone and the view switches to over the shoulder. Walk to the lift at the end of the aisle. The radar in the corner and the car’s display show what the four car cameras see. They only see people in their line of sight, since pillars and parked cars hide anyone behind them. A person who approaches turns red, and Mara tells you where they are.
 4. **Arrive.** At the lift, say **“I'm at the lift, thanks”** or press **Enter** to end the call.
 
 Secret phrases work at any time during the call. **“I really want some cookies”** flashes the lights and sounds the horn while Mara keeps chatting. **“I'd love a cup of tea”** quietly alerts your trusted contacts. Open **Esc → Friends’ phones** to see the alert and acknowledge it. If you stay silent through two of Mara’s check-ins, or the call drops for 15 seconds, the contacts are alerted too.
@@ -35,12 +35,13 @@ Secret phrases work at any time during the call. **“I really want some cookies
 | **E** | Get out of the car |
 | **V** | Switch between third-person and first-person views, including the driver’s seat |
 | **Y** / **N** | Accept or decline Mara’s offer |
+| **M** / **H** | Mute, or hang up the call. These work while the mouse is captured. |
 | **Enter** | End the call at the lift |
 | **Esc** | Menu: restart, camera, settings, friends’ phones, developer tools |
 
-**Esc → Developer tools** has shortcuts for demos: **Preview lights & horn**, **Simulate phone dying**, **Teleport to the lift**, and spoken scene and approach events. Add `?quality=low` to the URL on slow machines or `?quality=high` to force reflections and bloom. Otherwise the game switches to low quality below 24 fps.
+**Esc → Developer tools** opens a side panel. The game keeps running, so you can walk while you test. It has **Preview lights & horn**, **Simulate phone dying**, **Teleport to the lift**, and buttons that make Mara hear a test event, such as **Someone 15 m behind you**. Each button explains what Mara should do. The server prints one line per event to its terminal, so a playtest can be reconstructed afterwards: state changes, offer answers, transcripts, warnings, vehicle actions and alerts. Add `?quality=low` to the URL on slow machines or `?quality=high` to force reflections and bloom. Otherwise the game switches to low quality below 24 fps.
 
-![Driver’s view inside the BMW Vision Neue Klasse](docs/screenshots/cockpit.jpg)
+![Reversing into the bay from the driver’s seat, with the surround view on the centre display](docs/screenshots/cockpit.jpg)
 
 The car is the [BMW Vision Neue Klasse](https://sketchfab.com/3d-models/bmw-vision-neue-klasse-1c95afb9d4544d70a75b764f965c1b5f) model by koelkastasbers, used under the Sketchfab Free Standard licence. It is a fan model, not official BMW data. The uploader states that it came from a game mod, so check its provenance before any public or commercial use. The characters are Microsoft Rocketbox avatars (MIT). See [model credits](apps/web/public/models/CREDITS.md). `pnpm assets:models`, `pnpm assets:bmw` (needs `SKETCHFAB_API_TOKEN`) and `pnpm assets:check` rebuild and check the models.
 
@@ -83,8 +84,8 @@ Voice provider  <── live audio ──>  Browser (3D garage game, phone)
 
 ## How we test it
 
-- **132 unit tests** cover session transitions, watchdog and escalation timing, perception, transcript matching, adapters, and memory.
-- **Four browser suites** use Chromium with a fake microphone. `e2e:voice` covers mic-to-reply, vehicle command, approach warning and hangup. `e2e:companion` covers the offer through confirmed arrival. `e2e:escalation` covers the spoken alert, contact fallback and acknowledgement. `e2e:drop` covers disconnect and watchdog escalation.
+- **181 unit tests** cover session transitions, offer answers, watchdog and escalation timing, warning queueing, camera line of sight, the parking path's clearance, transcript matching, adapters, and memory.
+- **Six browser suites** use Chromium with a fake microphone and live Gemini. `e2e:voice` covers mic-to-reply, vehicle command, approach warning and hangup. `e2e:companion` covers the offer through confirmed arrival. `e2e:decline` covers saying no to the offer. `e2e:phrases` covers the cookies phrase. `e2e:escalation` covers the spoken alert, contact fallback and acknowledgement. `e2e:drop` covers disconnect and watchdog escalation.
 - **Prompt evals (85 % pass, 100 % on end phrases, tool use and guardrails), matcher corpus (F1 0.83) and latency benchmark** report their methods, measurements and failure cases in the [evaluation notes](docs/evals.md). See the [manual test guide](docs/manual-test.md) for local checks and the [submission verifier](scripts/verify-submission.sh) for the ZIP smoke test.
 
 From a Git checkout, `npx -y pnpm@10.34.9 package` archives the committed files into `dist-submission/`. To verify the ZIP with a key file and save screenshots, run `scripts/verify-submission.sh <zip> <env-file> <screenshot-directory>`.

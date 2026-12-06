@@ -212,6 +212,7 @@ export function Phone({
             <button
               type="button"
               aria-pressed={voice.muted}
+              aria-label={voice.muted ? "Unmute" : "Mute"}
               onClick={voice.toggleMute}
             >
               {voice.muted ? "Unmute" : "Mute"}
@@ -220,6 +221,7 @@ export function Phone({
             <button
               type="button"
               className="end"
+              aria-label="End call"
               onClick={() => void voice.close()}
             >
               End call
@@ -249,8 +251,9 @@ export function Subtitles({ voice }: { voice: VoiceControls }) {
   const agent = [...voice.turns].reverse().find((t) => t.role === "agent");
   const user = [...voice.turns].reverse().find((t) => t.role === "user");
   const [fresh, setFresh] = useState(true);
-  const lastText = `${agent?.turnId}:${agent?.text}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: show captions again whenever Mara's latest line changes
+  // Either side speaking brings the captions back for a while.
+  const lastText = `${agent?.turnId}:${agent?.text}|${user?.turnId}:${user?.text}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: show captions again whenever either latest line changes
   useEffect(() => {
     setFresh(true);
     const timer = window.setTimeout(() => setFresh(false), 9000);

@@ -67,15 +67,38 @@ export class CarDisplay {
     this.texture.flipY = true;
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.anisotropy = 4;
+    // Re-uploads stay cheap: no mipmap chain to rebuild on every redraw.
+    this.texture.generateMipmaps = false;
+    this.texture.minFilter = THREE.LinearFilter;
   }
+
+  private lastKey = "";
 
   dispose() {
     this.texture.dispose();
   }
 
+  /** Redraws only when something visible changed, or while a warning pulses. */
   draw(game: Game, now: number) {
     const c = this.ctx;
     if (!c) return;
+    const pulsing = game.detections.some((d) => d.approaching);
+    const key = JSON.stringify([
+      game.phase === "intro" ? 1 : 0,
+      game.signals.ignition,
+      game.signals.ambientLux < 25,
+      game.gear,
+      Math.round(game.world.car.x * 10),
+      Math.round(game.world.car.z * 10),
+      Math.round(game.carHeading * 50),
+      Math.round(game.wheelAngle * 20),
+      game.sessionState,
+      game.elevatorDistance,
+      game.detections.map((d) => [d.trackId, d.distance_m, d.approaching]),
+      game.world.people.map((p) => [Math.round(p.x * 5), Math.round(p.z * 5)]),
+    ]);
+    if (key === this.lastKey && !pulsing) return;
+    this.lastKey = key;
     c.fillStyle = "#05080b";
     c.fillRect(0, 0, W, H);
     const awake = game.signals.ignition || game.phase !== "intro";

@@ -191,7 +191,9 @@ function PlayerCar({ game }: { game: Game }) {
     const reversing = game.phase === "intro" && game.gear === "R";
     if (reverse.current) reverse.current.intensity = reversing ? 5 : 0;
     if (clock.elapsedTime >= nextDraw.current) {
-      nextDraw.current = clock.elapsedTime + 0.12;
+      // On foot the display is rarely in view: refresh it slowly.
+      const onFoot = game.phase === "walking" || game.phase === "exiting";
+      nextDraw.current = clock.elapsedTime + (onFoot ? 1 : 0.15);
       display.draw(game, performance.now());
     }
     const r = rig.current;
