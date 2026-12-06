@@ -7,3 +7,4 @@ dist-submission/
 data/
 *.log
 /.cache/assets/
+/evals/results/s2s-audio/

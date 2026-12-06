@@ -20,6 +20,7 @@
     "e2e:decline": "pnpm build && node e2e/companion.mjs --mode decline",
     "e2e:phrases": "pnpm build && node e2e/companion.mjs --mode phrases",
     "eval": "pnpm --filter @night-companion/shared build && node evals/run.mjs",
+    "eval:s2s": "pnpm --filter @night-companion/shared build && node evals/s2s.mjs",
     "eval:matcher": "pnpm --filter @night-companion/shared build && node evals/matcher.mjs",
     "bench:latency": "pnpm build && node evals/latency.mjs",
     "assets:bmw": "node scripts/assets/build-bmw.mjs",
