@@ -1,10 +1,26 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { BootScreen } from "./BootScreen";
 import { GameApp } from "./game/GameApp";
 import "./safety/safety.css";
 
+export type Scenario = "garage" | "following";
+
+const FollowingApp = lazy(() =>
+  import("./following/FollowingApp").then((module) => ({
+    default: module.FollowingApp,
+  })),
+);
+
 export function App() {
-  const [started, setStarted] = useState(false);
+  const [started, setStarted] = useState<{
+    scenario: Scenario;
+    voice: boolean;
+  }>();
+  const preferred =
+    new URLSearchParams(location.search).get("scenario") === "following"
+      ? "following"
+      : "garage";
+  const quit = () => setStarted(undefined);
   const audio = useRef<AudioContext>(null);
 
   useEffect(
@@ -25,14 +41,24 @@ export function App() {
     }
   }
 
-  return started ? (
-    <GameApp audio={audio.current} onQuit={() => setStarted(false)} />
-  ) : (
+  if (started?.scenario === "following")
+    return (
+      <Suspense fallback={<p role="status">Loading city…</p>}>
+        <FollowingApp
+          audio={audio.current}
+          voiceEnabled={started.voice}
+          onQuit={quit}
+        />
+      </Suspense>
+    );
+  if (started) return <GameApp audio={audio.current} onQuit={quit} />;
+  return (
     <BootScreen
+      preferred={preferred}
       unlockAudio={unlockAudio}
-      onStart={() => {
+      onStart={(scenario, voice) => {
         unlockAudio();
-        setStarted(true);
+        setStarted({ scenario, voice });
       }}
     />
   );

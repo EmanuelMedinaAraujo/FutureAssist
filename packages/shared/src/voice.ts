@@ -21,6 +21,7 @@ export type Direction =
   | "ahead";
 
 export interface SceneContext {
+  navigation?: "staffed_petrol_station";
   session_state?: SessionState | null;
   lighting?: string | null;
   person_count?: number | null;
@@ -28,7 +29,17 @@ export interface SceneContext {
   landmark_distance_m?: number | null;
 }
 
+export type FollowingEvent =
+  | {
+      type: "following_vehicle";
+      turns: number;
+      gap_m: number;
+      action: "lit_detour" | "offer_help";
+    }
+  | { type: "following_vehicle_departed" };
+
 export type AnnounceEvent =
+  | FollowingEvent
   | { type: "arrival_offer" }
   | { type: "handover_to_phone" }
   | {

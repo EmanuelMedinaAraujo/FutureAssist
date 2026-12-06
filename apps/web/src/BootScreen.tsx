@@ -4,6 +4,7 @@ import type {
   PreflightStatus,
 } from "@night-companion/shared";
 import { useEffect, useState } from "react";
+import type { Scenario } from "./App";
 
 type CheckState = { status: PreflightStatus | "checking"; hint: string };
 type ServerChecks = Record<PreflightCheck["id"], CheckState>;
@@ -62,8 +63,10 @@ function microphoneHint(error: unknown): string {
 export function BootScreen({
   onStart,
   unlockAudio,
+  preferred,
 }: {
-  onStart: () => void;
+  onStart: (scenario: Scenario, voice: boolean) => void;
+  preferred: Scenario;
   unlockAudio: () => void;
 }) {
   const [checks, setChecks] = useState(INITIAL_CHECKS);
@@ -244,7 +247,7 @@ export function BootScreen({
                 type="button"
                 onClick={() => {
                   unlockAudio();
-                  onStart();
+                  onStart(preferred, false);
                 }}
               >
                 Play without voice
@@ -276,13 +279,35 @@ export function BootScreen({
               <button
                 className="button primary-button"
                 type="button"
-                onClick={onStart}
+                onClick={() => onStart(preferred, true)}
                 disabled={!ready}
               >
                 Start <span aria-hidden="true">→</span>
               </button>
             )}
           </div>
+          <ul className="scenario-buttons" aria-label="Scenarios">
+            <li>
+              <button
+                className="button secondary-button"
+                type="button"
+                disabled={checks.server.status !== "ok"}
+                onClick={() => onStart("garage", ready)}
+              >
+                Arrive at the garage
+              </button>
+            </li>
+            <li>
+              <button
+                className="button secondary-button"
+                type="button"
+                disabled={checks.server.status !== "ok"}
+                onClick={() => onStart("following", ready)}
+              >
+                Drive home: someone following
+              </button>
+            </li>
+          </ul>
         </div>
       </div>
     </main>

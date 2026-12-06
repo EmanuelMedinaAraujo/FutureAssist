@@ -387,13 +387,13 @@ class SceneBoundary extends Component<
 
 export type Quality = "high" | "low";
 
-function initialQuality(): Quality {
+export function initialQuality(): Quality {
   const forced = new URLSearchParams(location.search).get("quality");
   return forced === "low" || forced === "high" ? forced : "high";
 }
 
 /** Drops to the low preset if the first seconds run below ~24 fps. */
-function QualityGovernor({
+export function QualityGovernor({
   quality,
   setQuality,
 }: {
