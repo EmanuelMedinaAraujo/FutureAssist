@@ -94,6 +94,6 @@ From a Git checkout, `npx -y pnpm@10.34.9 package` archives the committed files 
 
 Mara uses the registered profile. The prototype performs no gender inference and sends structured simulated observations to the voice provider. In a production design, camera video would stay on-device. Settings let the user opt out of generating memories and delete saved topics.
 
-Gemini receives microphone audio, session instructions and simulated observations. Use fictional details for demos. Google’s general unpaid terms permit product improvement and human review. Paid-service data terms apply in the EEA, UK and Switzerland even on unpaid quota. A judge-operated Gemini demo in those regions requires a billing-enabled API project. [Gemini API terms](https://aistudio.google.com/docs/terms) · [Gemini Live notes](docs/gemini-live-spike.md)
+Gemini receives microphone audio, session instructions and simulated observations. Use fictional details for demos. Google’s general unpaid terms permit product improvement and human review. The demo runs on the free Gemini API tier. [Gemini API terms](https://aistudio.google.com/docs/terms) · [Gemini Live notes](docs/gemini-live-spike.md)
 
 This prototype cannot assess real-world danger or replace emergency services. The handover stays in one browser. Planned work includes on-device camera perception and a licensed production BMW model.
