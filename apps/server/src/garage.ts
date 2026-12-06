@@ -19,6 +19,12 @@ export const HORN_GAP_MS = 260;
 export const HORN_BEEPS = 3;
 export const ALARM_BEEPS = 6;
 
+/** Only people coming up behind her are news: she can see the rest. */
+export const behindHer = (direction: Detection["direction"]) =>
+  direction === "behind" ||
+  direction === "behind_left" ||
+  direction === "behind_right";
+
 export function createGarage(
   send: (message: SimulationOutput) => void,
   companion?: {
@@ -90,7 +96,12 @@ export function createGarage(
         },
       });
     }
-    if (!person.approaching || person.distance > 20) return;
+    if (
+      !person.approaching ||
+      person.distance > 20 ||
+      !behindHer(person.direction)
+    )
+      return;
     const urgency = person.distance < 8 ? "high" : "medium";
     if (
       previous &&

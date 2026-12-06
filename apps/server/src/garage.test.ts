@@ -19,13 +19,14 @@ describe("server-owned garage bus", () => {
       distance: number,
       approaching: boolean,
       receding = false,
+      direction: Detection["direction"] = "behind_left",
     ) => {
       const detection: Detection = {
         trackId: "01",
         camera: "rear",
         distance,
         distance_m: Math.round(distance),
-        direction: "behind_left",
+        direction,
         approaching,
         receding,
       };
@@ -70,6 +71,16 @@ describe("server-owned garage bus", () => {
       output.filter((x) => x.type === "vehicle.signals")[0]?.signals
         .exteriorPersonCount,
     ).toBe(1);
+  });
+  it("warns only about people behind her, once they are behind", () => {
+    const { observe, announcements } = setup();
+    observe(15, true, false, "ahead_left");
+    observe(6, true, false, "right");
+    expect(announcements()).toEqual([]);
+    observe(5, true, false, "behind_right");
+    expect(announcements().map((m) => [m.event.type, m.urgency])).toEqual([
+      ["approach", "high"],
+    ]);
   });
   it("skips a lower urgency after an initially close detection and does not infer a turn from lost coverage", () => {
     const { observe, garage, announcements } = setup();

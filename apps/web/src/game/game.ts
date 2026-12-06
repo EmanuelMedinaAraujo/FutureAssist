@@ -258,10 +258,20 @@ export type Stranger = Walker & {
   stage: "hidden" | "approach" | "leave" | "boarding" | "gone";
   speed: number;
   timer: number;
+  /** Where Lena was when he appeared, and the aisle lane he follows in. */
+  startZ: number;
+  lane: number;
   /** Waypoints to his own car, and which parked car that is. */
   route: { x: number; z: number }[];
   car?: ParkedCar;
 };
+
+/**
+ * The scripted follower: he appears this far behind Lena once she is on the
+ * arrow to the lift, and closes to the nearer gap by the time she is
+ * `beforeLift` metres from it, however fast she walks.
+ */
+export const FOLLOWER = { gap: 13, closest: 5.5, beforeLift: 6 };
 
 /** Someone a tester spawned from the developer tools. */
 export type Visitor = Walker & {
@@ -303,6 +313,8 @@ export class Game {
   detections: Detection[] = [];
   /** The car cameras that can see Lena herself. */
   userCameras: readonly CameraName[] = [];
+  /** Mara's call has moved to Lena's phone, so the car no longer speaks. */
+  callOnPhone = false;
   keys = new Set<string>();
   /** Mouse-look offsets in radians; yaw is added to Lena's heading in third person. */
   lookYaw = 0;
@@ -351,6 +363,8 @@ export class Game {
       stage: "hidden",
       speed: 1.45,
       timer: 0,
+      startZ: 0,
+      lane: 0,
       route: [],
     };
   }
@@ -695,24 +709,71 @@ export class Game {
     }
   }
 
+  /** True if the car cameras would see someone standing at x, z. */
+  private camerasSee(x: number, z: number) {
+    return (
+      perception().sample(
+        {
+          ...this.world,
+          people: [{ id: "probe", x, z, heading: 0, moving: false }],
+        },
+        0,
+      ).detections.length > 0
+    );
+  }
+
+  /** Lena walks the arrow to the lift: in the aisle, north of her car. */
+  private onLiftArrow() {
+    const lena = this.world.lena;
+    return (
+      this.phase === "walking" &&
+      Math.abs(lena.x) < GARAGE.aisleHalf - 0.2 &&
+      lena.z < -0.3 &&
+      lena.z > elevator.z + FOLLOWER.beforeLift + 2 &&
+      Math.cos(lena.heading) > 0.3
+    );
+  }
+
   /**
    * A man walks up the aisle behind Lena, then turns back to his own car,
    * gets in and switches the lights on. He is harmless, but the walk lets the
-   * car cameras report an approach and then a person moving away.
+   * car cameras report an approach and then a person moving away. He is
+   * scripted for the demo: he appears once she is on the arrow to the lift,
+   * in a lane the car cameras see, and his gap shrinks with her progress to
+   * the lift (or with time, if she stops), so the warning always comes
+   * before she arrives.
    */
   private moveStranger(dt: number) {
     const s = this.stranger;
     const lena = this.world.lena;
     if (s.stage === "hidden") {
-      if (this.phase !== "walking") return;
-      if (this.walkTime < 3.5 && distance(lena, this.world.car) < 4) return;
-      // Enter from the aisle behind her, on her left side when walking north.
-      s.x = clamp(lena.x - 2.4, -2.6, 2.6);
-      s.z = clamp(lena.z + 15, -8, GARAGE.maxZ - 2);
-      s.heading = 0;
-      s.stage = "approach";
-      s.timer = 0;
-      s.moving = true;
+      if (!this.onLiftArrow()) return;
+      const lanes = [-2.4, -1.2, 0, 1.2, 2.4].sort(
+        (a, b) => Math.abs(a - (lena.x - 1.2)) - Math.abs(b - (lena.x - 1.2)),
+      );
+      let spot: { x: number; z: number } | undefined;
+      for (const gap of [FOLLOWER.gap, FOLLOWER.gap - 2, FOLLOWER.gap - 4]) {
+        const z = Math.min(lena.z + gap, GARAGE.maxZ - 1.5);
+        const x = lanes.find(
+          (lane) =>
+            this.camerasSee(lane, z) &&
+            this.camerasSee(lane, lena.z + FOLLOWER.closest),
+        );
+        if (x !== undefined) {
+          spot = { x, z };
+          break;
+        }
+      }
+      spot ??= { x: lanes[0] ?? 0, z: lena.z + FOLLOWER.gap };
+      Object.assign(s, {
+        ...spot,
+        lane: spot.x,
+        startZ: lena.z,
+        heading: 0,
+        stage: "approach",
+        timer: 0,
+        moving: true,
+      });
       this.world.people = [...this.world.people, s];
       this.version++;
     }
@@ -729,15 +790,29 @@ export class Game {
     }
     if (s.stage === "approach") {
       const d = distance(s, lena);
-      if (d < 5.5 || s.timer > 14) {
+      if (d < FOLLOWER.closest + 0.3 || s.timer > 30) {
         this.planRouteHome(s);
         this.version++;
       } else {
-        // Stay in the aisle while following her.
+        // The gap he keeps shrinks with her walk to the lift, or with time.
+        const leg = Math.max(1, s.startZ - (elevator.z + FOLLOWER.beforeLift));
+        const progress = clamp((s.startZ - lena.z) / leg, 0, 1);
+        const span = FOLLOWER.gap - FOLLOWER.closest;
+        const gap = Math.max(
+          FOLLOWER.closest - 0.5,
+          Math.min(
+            FOLLOWER.gap - progress * span,
+            FOLLOWER.gap - 0.9 * s.timer,
+          ),
+        );
+        // Stay in his lane, drifting to her side only near the end.
+        const near = clamp((FOLLOWER.gap - gap) / span, 0, 1);
         const target = {
-          x: clamp(lena.x - 1.2, -2.6, 2.6),
-          z: lena.z + 1,
+          x: clamp(s.lane + (lena.x - 1.2 - s.lane) * near * 0.5, -2.6, 2.6),
+          z: lena.z + gap,
         };
+        // Fast enough to keep that gap; a brisk walk at most when she runs.
+        s.speed = clamp(1.3 + 1.8 * Math.max(0, s.z - target.z), 1.3, 5);
         this.stepTowards(s, target, dt, true);
         return;
       }
@@ -757,37 +832,27 @@ export class Game {
 
   /**
    * Developer tools: a person enters the aisle behind Lena and walks up to
-   * about 10 m, or runs at her from ahead to about 2.5 m. They wait a moment,
-   * then leave the way they came. The car cameras report them like anyone else.
+   * about 10 m, or runs up to about 2.5 m. They wait a moment, then leave
+   * the way they came. The car cameras report them like anyone else.
    */
-  spawnVisitor(from: "behind" | "ahead") {
+  spawnVisitor(pace: "walk" | "run") {
     const lena = this.world.lena;
     const inCar = this.phase === "intro" || this.phase === "parked";
-    // In the car "ahead" is the lift end of the aisle (north).
-    const north = inCar ? 1 : -Math.cos(lena.heading) >= 0 ? 1 : -1;
-    const toward = from === "ahead" ? north : -north;
-    const gap = from === "ahead" ? 11 : 16;
-    const z = clamp(
-      lena.z - toward * gap,
-      GARAGE.minZ + 1.5,
-      GARAGE.maxZ - 1.5,
-    );
+    // Heading 0 faces north (-z). In the car, behind is the entrance (south).
+    const facingNorth = inCar || Math.cos(lena.heading) >= 0;
+    const behind = facingNorth ? 1 : -1;
+    const running = pace === "run";
+    const z = clamp(lena.z + behind * 16, GARAGE.minZ + 1.5, GARAGE.maxZ - 1.5);
     // Walk up the aisle lane the car cameras can see best, so the test shows
     // the real detection path; fall back to Lena's side of the aisle.
     const lanes = [-2.2, -1, 0.2, 1.4, 2.4].sort(
       (a, b) => Math.abs(a - lena.x) - Math.abs(b - lena.x),
     );
-    const visible = (px: number, pz: number) =>
-      perception().sample(
-        {
-          ...this.world,
-          people: [{ id: "probe", x: px, z: pz, heading: 0, moving: false }],
-        },
-        0,
-      ).detections.length > 0;
     const midZ = (z + lena.z) / 2;
     const x =
-      lanes.find((lane) => visible(lane, z) && visible(lane, midZ)) ??
+      lanes.find(
+        (lane) => this.camerasSee(lane, z) && this.camerasSee(lane, midZ),
+      ) ??
       lanes[0] ??
       0;
     this.visitorCount++;
@@ -795,14 +860,14 @@ export class Game {
       id: `T${String(this.visitorCount).padStart(2, "0")}`,
       x,
       z,
-      heading: toward > 0 ? Math.PI : 0,
+      heading: behind > 0 ? 0 : Math.PI,
       moving: true,
-      running: from === "ahead",
-      speed: from === "ahead" ? 3.4 : 1.4,
+      running,
+      speed: running ? 3.4 : 1.4,
       stage: "come",
       timer: 0,
       home: { x, z },
-      stopAt: from === "ahead" ? 2.5 : 10,
+      stopAt: running ? 2.5 : 10,
     };
     this.visitors = [...this.visitors, v];
     this.world.people = [...this.world.people, v];

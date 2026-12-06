@@ -431,7 +431,7 @@ async function run() {
     event("inbound audio", undefined, warning.at).at,
   );
   // The warning puts that camera's still, with the person marked, on the phone.
-  await phone.getByRole("figure", { name: / camera$/ }).waitFor();
+  await phone.getByRole("figure", { name: / cameras?$/ }).waitFor();
   await capture(page, "companion-phone");
 
   // Asked to show the cameras, Mara puts the still of the camera that sees
@@ -445,7 +445,7 @@ async function run() {
     event("image sent to Mara", undefined, asked.at),
   );
   assert.ok(image.data > 3_000, "The camera still is too small");
-  await phone.getByRole("figure", { name: / camera$/ }).waitFor();
+  await phone.getByRole("figure", { name: / cameras?$/ }).waitFor();
   const described = await until("Mara describing the still", () =>
     appSent("voice.transcript", (m) => m.role === "agent", image.at),
   );

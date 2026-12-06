@@ -123,7 +123,8 @@ export class CarDisplay {
   draw(game: Game, now: number) {
     const c = this.ctx;
     if (!c) return;
-    const voice = game.voiceState;
+    // Once Lena picks up her phone, the call is no longer in the car.
+    const voice = game.callOnPhone ? "off" : game.voiceState;
     const pulsing =
       game.detections.some((d) => d.approaching) ||
       voice === "speaking" ||
@@ -388,7 +389,11 @@ export class CarDisplay {
     x: number,
     now: number,
   ) {
-    if (game.voiceState !== "off" && game.sessionState !== "ESCALATING") {
+    if (
+      game.voiceState !== "off" &&
+      !game.callOnPhone &&
+      game.sessionState !== "ESCALATING"
+    ) {
       this.drawMara(c, game, x, now);
       return;
     }
@@ -447,17 +452,19 @@ export class CarDisplay {
     );
     const state = game.sessionState;
     const status =
-      state === "COMPANION_CAR" || state === "COMPANION_PHONE"
-        ? "Mara is on the call"
-        : state === "OFFERED"
-          ? "Mara is offering company"
-          : state === "GUARD_MODE" || state === "ASSESSING"
-            ? "Guard mode · watching"
-            : state === "ESCALATING"
-              ? "Alerting your contacts"
-              : game.gear === "R"
-                ? "Parking assistant"
-                : "";
+      state === "COMPANION_PHONE" || (game.callOnPhone && state === "RESOLVED")
+        ? "Mara is on your phone"
+        : state === "COMPANION_CAR"
+          ? "Mara is on the call"
+          : state === "OFFERED"
+            ? "Mara is offering company"
+            : state === "GUARD_MODE" || state === "ASSESSING"
+              ? "Guard mode · watching"
+              : state === "ESCALATING"
+                ? "Alerting your contacts"
+                : game.gear === "R"
+                  ? "Parking assistant"
+                  : "";
     if (status) {
       c.fillStyle = "rgba(238,243,245,0.1)";
       roundRect(c, x - 10, SAFE.bottom - 58, right - x + 10, 46, 12);

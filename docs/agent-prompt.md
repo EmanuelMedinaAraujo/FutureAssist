@@ -199,7 +199,7 @@ Pass the following provider-neutral declarations to the adapter. Each `parameter
     "parameters": {
       "type": "object",
       "properties": {
-        "camera": {"type": "string", "enum": ["front", "right", "rear", "left", "auto"], "description": "Which side of the car; auto picks the camera that sees the nearest person."}
+        "camera": {"type": "string", "enum": ["front", "right", "rear", "left", "auto", "all"], "description": "Which side of the car; auto picks the camera that sees the nearest person; all shows the four cameras together."}
       },
       "additionalProperties": false
     }

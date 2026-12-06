@@ -1,8 +1,38 @@
 import {
   type AnnounceEvent,
+  type Direction,
   formatAnnouncement,
   type Urgency,
 } from "@night-companion/shared";
+
+/** Where a tracked person is now, relative to Lena. */
+export type TrackNow = {
+  direction: Direction;
+  distance_m: number;
+};
+let lookup: ((track: string) => TrackNow | undefined) | undefined;
+
+/**
+ * The game registers where each tracked person is now. A warning waits a
+ * moment before Mara hears it, and Lena may turn meanwhile: the direction
+ * and distance are filled in when it is sent, not when it was queued.
+ */
+export function setTrackLookup(next: (track: string) => TrackNow | undefined) {
+  lookup = next;
+  return () => {
+    if (lookup === next) lookup = undefined;
+  };
+}
+
+function current(event: AnnounceEvent, track?: string | null) {
+  const now = track ? lookup?.(track) : undefined;
+  if (!now) return event;
+  if (event.type === "approach")
+    return { ...event, direction: now.direction, distance_m: now.distance_m };
+  if (event.type === "person_moved_away")
+    return { ...event, direction: now.direction };
+  return event;
+}
 
 const MEDIUM_WAIT_MS = 2200;
 const LOW_WAIT_MS = 5000;
@@ -16,7 +46,7 @@ const WARNING_HEARD_MS = 2500;
 const SAFETY_MAX_AGE_MS = 10_000;
 
 type PendingAnnouncement = {
-  text: string;
+  event: AnnounceEvent;
   type: AnnounceEvent["type"];
   track?: string | null;
   urgency: Urgency;
@@ -80,9 +110,8 @@ export class SceneAnnouncements {
       }
     }
 
-    const text = formatAnnouncement(event, urgency);
     if (urgency === "high") {
-      this.send(text, true);
+      this.send(formatAnnouncement(event, urgency), true);
       if (track !== undefined && event.type === "approach") {
         this.warnedHigh.add(track);
         this.warned.set(track, Date.now());
@@ -91,7 +120,7 @@ export class SceneAnnouncements {
     }
     return new Promise<void>((resolve, reject) => {
       const item: PendingAnnouncement = {
-        text,
+        event,
         type: event.type,
         track,
         urgency,
@@ -169,7 +198,10 @@ export class SceneAnnouncements {
       return false;
     }
     try {
-      this.send(item.text, interrupt);
+      this.send(
+        formatAnnouncement(current(item.event, item.track), item.urgency),
+        interrupt,
+      );
       if (item.type === "approach")
         this.warned.set(item.track ?? null, Date.now());
       item.resolve();

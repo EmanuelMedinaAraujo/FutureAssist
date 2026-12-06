@@ -14,7 +14,8 @@ export type ShotPerson = {
 /** One still from a surround camera, with the people it detected marked. */
 export type CameraShot = {
   id: number;
-  camera: CameraName;
+  /** One camera, or all four in a grid. */
+  camera: CameraName | "all";
   /** JPEG data URL. */
   image: string;
   people: ShotPerson[];
@@ -25,7 +26,9 @@ export type CameraShot = {
   takenAt: number;
 };
 
-export type Exposure = Omit<CameraShot, "id" | "reason" | "takenAt">;
+export type Exposure = Omit<CameraShot, "id" | "reason" | "takenAt"> & {
+  camera: CameraName;
+};
 type Shooter = (camera: CameraName) => Promise<Exposure | undefined>;
 
 /**
@@ -109,6 +112,79 @@ export async function takeShot(
   const exposure = await shooter?.(camera).catch(() => undefined);
   if (!exposure) return;
   latest = { ...exposure, id: ++count, reason, takenAt: Date.now() };
+  enlarged = false;
+  for (const listener of listeners) listener();
+  return latest;
+}
+
+/** The grid of all four cameras: the two ends on top, the sides below. */
+export const GRID_ORDER: readonly CameraName[] = [
+  "front",
+  "rear",
+  "left",
+  "right",
+];
+
+function loadImage(src: string) {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = reject;
+    image.src = src;
+  });
+}
+
+/** All four surround cameras at once, as one 2 × 2 still. */
+export async function takeAllShots(reason: CameraShot["reason"]) {
+  const take = shooter;
+  if (!take) return;
+  const shots: Exposure[] = [];
+  for (const camera of GRID_ORDER) {
+    const shot = await take(camera).catch(() => undefined);
+    if (shot) shots.push(shot);
+  }
+  if (!shots.length) return;
+  const images = await Promise.all(shots.map((shot) => loadImage(shot.image)));
+  const tile = {
+    width: images[0]?.naturalWidth ?? 640,
+    height: images[0]?.naturalHeight ?? 360,
+  };
+  const grid = document.createElement("canvas");
+  grid.width = tile.width * 2;
+  grid.height = tile.height * 2;
+  const c = grid.getContext("2d");
+  if (!c) return;
+  c.fillStyle = "#05080b";
+  c.fillRect(0, 0, grid.width, grid.height);
+  images.forEach((image, i) => {
+    c.drawImage(
+      image,
+      (i % 2) * tile.width,
+      Math.floor(i / 2) * tile.height,
+      tile.width,
+      tile.height,
+    );
+  });
+  // Thin gaps between the four pictures.
+  c.fillStyle = "#05080b";
+  c.fillRect(tile.width - 2, 0, 4, grid.height);
+  c.fillRect(0, tile.height - 2, grid.width, 4);
+  // Each person once, at their nearest reading.
+  const people = new Map<string, ShotPerson>();
+  for (const person of shots.flatMap((shot) => shot.people)) {
+    const seen = people.get(person.trackId);
+    if (!seen || person.distance_m < seen.distance_m)
+      people.set(person.trackId, person);
+  }
+  latest = {
+    camera: "all",
+    image: grid.toDataURL("image/jpeg", 0.75),
+    people: [...people.values()],
+    showsYou: shots.some((shot) => shot.showsYou),
+    id: ++count,
+    reason,
+    takenAt: Date.now(),
+  };
   enlarged = false;
   for (const listener of listeners) listener();
   return latest;

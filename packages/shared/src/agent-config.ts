@@ -97,9 +97,9 @@ On silence_check_in, ask gently and wait. Never act, end the call or mention the
         properties: {
           camera: {
             type: "string",
-            enum: ["front", "right", "rear", "left", "auto"],
+            enum: ["front", "right", "rear", "left", "auto", "all"],
             description:
-              "Which side of the car; auto picks the camera that sees the nearest person.",
+              "Which side of the car; auto picks the camera that sees the nearest person; all shows the four cameras together.",
           },
         },
         additionalProperties: false,

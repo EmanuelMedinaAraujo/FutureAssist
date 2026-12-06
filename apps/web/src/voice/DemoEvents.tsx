@@ -5,9 +5,8 @@ import {
   formatCovertAction,
   type Urgency,
 } from "@night-companion/shared";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { Game } from "../game/game";
-import { distance, relativeDirection } from "../garage/perception";
 import type { VoiceControls } from "./useVoice";
 
 const parked = formatContext({
@@ -30,22 +29,20 @@ type Test = {
 } & (
   | { urgency: Urgency; event: AnnounceEvent }
   | { context: string }
-  | { spawn: "behind" | "ahead"; urgency: Urgency }
+  | { spawn: "walk" | "run" }
 );
 
 /** Things a tester can make Mara hear, in plain words. */
 const tests: Test[] = [
   {
     label: "Someone walks up behind you",
-    help: "A person enters the aisle about 15 m behind you and stops 10 m away. The car cameras pick them up and Mara mentions it calmly.",
-    spawn: "behind",
-    urgency: "medium",
+    help: "A person enters the aisle about 16 m behind you and stops 10 m away. Once the car cameras see them, Mara mentions it calmly.",
+    spawn: "walk",
   },
   {
-    label: "Someone runs at you from ahead",
-    help: "A person runs towards you and stops 2–3 m away. Mara interrupts herself and warns at once.",
-    spawn: "ahead",
-    urgency: "high",
+    label: "Someone runs up behind you",
+    help: "A person runs up behind you and stops 2–3 m away. Once the car cameras see them, Mara interrupts herself and warns at once.",
+    spawn: "run",
   },
   {
     label: "Offer company again",
@@ -75,9 +72,6 @@ export function DemoEvents({
   const [log, setLog] = useState<{ text: string; id: string }[]>([]);
   const [error, setError] = useState<string>();
   const enabled = voice.state === "listening" || voice.state === "speaking";
-  const live = useRef(enabled);
-  live.current = enabled;
-  const enabledRef = () => live.current;
 
   function record(text: string) {
     const id = crypto.randomUUID();
@@ -109,36 +103,18 @@ export function DemoEvents({
   }
 
   /**
-   * Spawns a real person in the garage. The car cameras normally report them
-   * and the server warns Mara. If the cameras cannot see them (Lena far from
-   * the car, a pillar in the way), the warning is sent directly instead.
+   * Spawns a real person in the garage behind Lena. Only the car cameras
+   * report them: out of their sight, or in front of her, Mara stays quiet.
    */
-  function spawn(from: "behind" | "ahead", urgency: Urgency) {
+  function spawn(pace: "walk" | "run") {
     setError(undefined);
-    const visitor = game.spawnVisitor(from);
-    record(
-      `${visitor.id} spawned ${from === "ahead" ? "ahead of" : "behind"} Lena`,
-    );
+    const visitor = game.spawnVisitor(pace);
+    record(`${visitor.id} spawned behind Lena`);
     window.setTimeout(() => {
-      const seen = game.detections.some((d) => d.trackId === visitor.id);
-      if (seen) {
-        record(`Car cameras see ${visitor.id}; the server warns Mara`);
-        return;
-      }
-      if (!enabledRef()) return;
-      const lena = game.world.lena;
-      record(`Cameras cannot see ${visitor.id}; warning sent directly`);
-      void announce(
-        {
-          type: "approach",
-          direction: relativeDirection(lena, lena.heading, visitor),
-          distance_m: Math.round(distance(lena, visitor)),
-          behaviour:
-            urgency === "high" ? "coming towards you" : "walking your way",
-          landmark: "elevator",
-          landmark_distance_m: game.elevatorDistance,
-        },
-        urgency,
+      record(
+        game.detections.some((d) => d.trackId === visitor.id)
+          ? `Car cameras see ${visitor.id}`
+          : `Car cameras cannot see ${visitor.id} yet`,
       );
     }, 2200);
   }
@@ -160,7 +136,7 @@ export function DemoEvents({
             disabled={!enabled && !("spawn" in test)}
             onClick={() =>
               "spawn" in test
-                ? spawn(test.spawn, test.urgency)
+                ? spawn(test.spawn)
                 : "context" in test
                   ? sendContext(test.context)
                   : void announce(test.event, test.urgency)

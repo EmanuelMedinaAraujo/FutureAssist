@@ -115,6 +115,12 @@ export async function start() {
     await app.listen({ port: config.port, host: "0.0.0.0" });
   }
   console.info(`Night Companion is listening on port ${config.port}.`);
+  // Terminals turn the address into a link: one click opens the game. In
+  // development Vite serves the page and prints its own address.
+  if (process.env.NODE_ENV === "production")
+    console.info(
+      `\n  Ready. Open http://localhost:${config.port}/ in Chrome or Chromium.\n`,
+    );
   process.once("SIGINT", () => void app.close());
   process.once("SIGTERM", () => void app.close());
 }

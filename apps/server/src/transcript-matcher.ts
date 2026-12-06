@@ -88,18 +88,25 @@ function similarity(left: string, right: string) {
 function withoutPoliteness(text: string) {
   return text
     .replace(
-      /^(?:(?:hey|okay|ok|alright|right|so|and|now|then|just|um|uh|mara|please|(?:can|could|would|will) you|would you mind|i need you to|i would like you to|go ahead and) )+/u,
+      /^(?:(?:hey|okay|ok|alright|right|so|and|now|then|just|um|uh|mara|please|thanks|thank you|(?:can|could|would|will) you|would you mind|i need you to|i would like you to|go ahead and) )+/u,
       "",
     )
     .replace(/(?: (?:please|thanks|thank you|for me|now|um|uh))+$/u, "");
 }
 
-/** Car commands compare without articles and with one spelling of lights. */
+/**
+ * Car commands compare without articles and with one spelling of lights.
+ * Only the lights switch on and off, so "turn them off" means the lights,
+ * and "back" or "again" add nothing.
+ */
 function canonicalCommand(text: string) {
   return text
     .replace(/\bhead lights?\b/gu, (word) =>
       word.endsWith("s") ? "headlights" : "headlight",
     )
+    .replace(/\b(turn|switch) them (back )?(on|off)\b/gu, "$1 the lights $3")
+    .replace(/\b(lights?|headlights?) back (on|off)\b/gu, "$1 $2")
+    .replace(/ again$/u, "")
     .replace(/\b(?:my|our|your|those|these|the)\b/gu, "the")
     .replace(/\bswitching\b/gu, "switch")
     .replace(/\bturning\b/gu, "turn");

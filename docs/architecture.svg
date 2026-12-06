@@ -1,134 +1,151 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 560" width="1000" height="560" font-family="Overpass, 'Helvetica Neue', Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" font-family="Overpass, 'Helvetica Neue', Arial, sans-serif">
   <title>Night Companion speech-to-speech architecture</title>
+  <desc>The browser streams the microphone straight to Gemini Live and plays Mara's voice from it. Car services on the server lock Mara's prompt and tools into a short-lived token, turn camera detections into warnings, match secret phrases and car commands in the transcripts, and escalate to friends.</desc>
   <defs>
-    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0 0L10 5L0 10z" fill="#c9d2d6"/>
-    </marker>
-    <marker id="amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <marker id="amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path d="M0 0L10 5L0 10z" fill="#ffb547"/>
     </marker>
-    <marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <marker id="grey" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path d="M0 0L10 5L0 10z" fill="#c9d2d6"/>
     </marker>
+    <marker id="blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#6cc4ff"/>
+    </marker>
     <style>
-      .t { fill: #eef3f5; font-size: 15px; font-weight: 700; }
-      .s { fill: #98a3a9; font-size: 12.5px; }
-      .h { fill: #eef3f5; font-size: 19px; font-weight: 900; }
-      .l { fill: #c9d2d6; font-size: 12px; }
-      .la { fill: #ffb547; font-size: 12px; font-weight: 700; }
-      .lb { fill: #c9d2d6; font-size: 12px; font-weight: 700; }
-      .box { fill: #111a22; stroke: rgba(238,243,245,0.18); }
+      .h { fill: #eef3f5; font-size: 21px; font-weight: 900; }
+      .hd { fill: #1a1206; font-size: 21px; font-weight: 900; }
+      .sub { fill: #98a3a9; font-size: 13px; }
+      .subd { fill: #4a3410; font-size: 13px; font-weight: 600; }
+      .t { fill: #eef3f5; font-size: 15px; font-weight: 800; }
+      .s { fill: #a3aeb4; font-size: 12.5px; }
+      .ta { fill: #ffe1ad; font-size: 15px; font-weight: 800; }
+      .sa { fill: #d9b98a; font-size: 12.5px; }
+      .la { fill: #ffb547; font-size: 12.5px; font-weight: 800; }
+      .lg { fill: #c9d2d6; font-size: 12.5px; font-weight: 800; }
+      .lb { fill: #6cc4ff; font-size: 12.5px; font-weight: 800; }
+      .ls { fill: #98a3a9; font-size: 12px; }
+      .box { fill: #111a22; stroke: rgba(238,243,245,0.16); }
+      .gbox { fill: #1d1608; stroke: rgba(255,181,71,0.4); }
+      .wire { fill: none; stroke-width: 2.2; }
     </style>
   </defs>
-  <rect width="1000" height="560" rx="14" fill="#0a1016"/>
+  <rect width="1200" height="800" rx="16" fill="#0a1016"/>
 
-  <!-- Columns -->
-  <rect x="24" y="24" width="300" height="512" rx="10" fill="none" stroke="rgba(238,243,245,0.12)"/>
-  <rect x="24" y="24" width="300" height="40" rx="10" fill="#18222b"/>
-  <rect x="24" y="50" width="300" height="14" fill="#18222b"/>
-  <rect x="36" y="33" width="5" height="22" fill="#ffb547"/>
-  <text x="50" y="51" class="h">Browser</text>
+  <!-- ============================== Gemini Live ============================== -->
+  <rect x="40" y="32" width="1120" height="166" rx="12" fill="#140f06" stroke="rgba(255,181,71,0.45)"/>
+  <path d="M52 32h1096a12 12 0 0 1 12 12v32H40V44a12 12 0 0 1 12-12z" fill="#ffb547"/>
+  <text x="60" y="62" class="hd">Gemini</text>
+  <text x="150" y="61" class="subd">Live for the conversation, Flash-Lite for meaning checks</text>
 
-  <rect x="376" y="24" width="248" height="512" rx="10" fill="none" stroke="rgba(255,181,71,0.35)"/>
-  <rect x="376" y="24" width="248" height="40" rx="10" fill="#ffb547"/>
-  <rect x="376" y="50" width="248" height="14" fill="#ffb547"/>
-  <text x="392" y="51" class="h" style="fill:#1a1206">Gemini Live</text>
+  <rect x="60" y="92" width="480" height="88" rx="9" class="gbox"/>
+  <text x="78" y="118" class="ta">Live native audio model</text>
+  <text x="78" y="139" class="sa">one model hears and speaks: no speech-to-text or text-to-</text>
+  <text x="78" y="157" class="sa">speech step. gemini-4-live, voice Sulafat, 300 ms end of speech</text>
 
-  <rect x="676" y="24" width="300" height="512" rx="10" fill="none" stroke="rgba(238,243,245,0.12)"/>
-  <rect x="676" y="24" width="300" height="40" rx="10" fill="#18222b"/>
-  <rect x="676" y="50" width="300" height="14" fill="#18222b"/>
-  <rect x="688" y="33" width="5" height="22" fill="#ffb547"/>
-  <text x="702" y="51" class="h">Car services (Fastify)</text>
+  <rect x="660" y="92" width="240" height="88" rx="9" class="gbox"/>
+  <text x="678" y="118" class="ta">Locked session</text>
+  <text x="678" y="139" class="sa">prompt, tools and memories</text>
+  <text x="678" y="157" class="sa">fixed in a short-lived token</text>
 
-  <!-- Browser boxes -->
-  <rect x="44" y="84" width="260" height="62" rx="8" class="box"/>
-  <text x="58" y="108" class="t">Microphone worklet</text>
-  <text x="58" y="128" class="s">16 kHz PCM, echo cancellation</text>
+  <rect x="920" y="92" width="220" height="88" rx="9" class="gbox"/>
+  <text x="938" y="118" class="ta">Flash-Lite</text>
+  <text x="938" y="139" class="sa">secret phrases and call</text>
+  <text x="938" y="157" class="sa">endings in other words</text>
 
-  <rect x="44" y="164" width="260" height="62" rx="8" class="box"/>
-  <text x="58" y="188" class="t">Playback + voice ribbon</text>
-  <text x="58" y="208" class="s">24 kHz audio, barge-in flush, level meter</text>
+  <!-- ============================== Arrows to Gemini ============================== -->
+  <!-- mic audio up -->
+  <path d="M100 330V186" class="wire" stroke="#ffb547" marker-end="url(#amber)"/>
+  <text x="110" y="236" class="la">mic audio</text>
+  <text x="110" y="252" class="ls">16 kHz PCM</text>
+  <!-- voice down -->
+  <path d="M220 186V330" class="wire" stroke="#ffb547" marker-end="url(#amber)"/>
+  <text x="230" y="236" class="la">Mara's voice</text>
+  <text x="230" y="252" class="ls">24 kHz PCM</text>
+  <!-- events up -->
+  <path d="M340 330V186" class="wire" stroke="#c9d2d6" marker-end="url(#grey)"/>
+  <text x="350" y="222" class="lg">[ANNOUNCE]</text>
+  <text x="350" y="238" class="lg">[CONTEXT]</text>
+  <text x="350" y="254" class="ls">warnings, scene,</text>
+  <text x="350" y="269" class="ls">camera stills</text>
+  <!-- transcripts down -->
+  <path d="M500 186V330" class="wire" stroke="#c9d2d6" marker-end="url(#grey)"/>
+  <text x="510" y="236" class="lg">transcripts</text>
+  <text x="510" y="252" class="ls">and tool calls</text>
+  <!-- server mints the token -->
+  <path d="M720 330V186" class="wire" stroke="#6cc4ff" marker-end="url(#blue)"/>
+  <text x="732" y="236" class="lb">mint the token</text>
+  <text x="732" y="252" class="ls">the API key stays</text>
+  <text x="732" y="267" class="ls">on the server</text>
+  <!-- meaning checks -->
+  <path d="M980 330V186" class="wire" stroke="#6cc4ff" stroke-dasharray="6 5" marker-end="url(#blue)"/>
+  <text x="992" y="236" class="lb">only if the</text>
+  <text x="992" y="252" class="lb">wording is unclear</text>
 
-  <rect x="44" y="244" width="260" height="78" rx="8" class="box"/>
-  <text x="58" y="268" class="t">Announcement queue</text>
-  <text x="58" y="288" class="s">high interrupts at once, medium ≤ 2.2 s,</text>
-  <text x="58" y="305" class="s">stale warnings expire after 10 s</text>
+  <!-- ============================== Browser ============================== -->
+  <rect x="40" y="340" width="500" height="430" rx="12" fill="#0d151c" stroke="rgba(238,243,245,0.14)"/>
+  <path d="M52 340h476a12 12 0 0 1 12 12v32H40v-32a12 12 0 0 1 12-12z" fill="#18222b"/>
+  <rect x="52" y="350" width="5" height="24" rx="2" fill="#ffb547"/>
+  <text x="68" y="370" class="h">Browser</text>
+  <text x="168" y="369" class="sub">the game and the voice client</text>
 
-  <rect x="44" y="340" width="260" height="78" rx="8" class="box"/>
-  <text x="58" y="364" class="t">3D garage + car cameras</text>
-  <text x="58" y="384" class="s">four virtual cameras, line of sight,</text>
-  <text x="58" y="401" class="s">tracks people who approach</text>
+  <rect x="60" y="398" width="460" height="58" rx="8" class="box"/>
+  <text x="76" y="422" class="t">Microphone and playback</text>
+  <text x="76" y="442" class="s">echo cancellation, barge-in flush within about 200 ms, voice level</text>
 
-  <rect x="44" y="436" width="260" height="78" rx="8" class="box"/>
-  <text x="58" y="460" class="t">Phone + car HUD</text>
-  <text x="58" y="480" class="s">call, captions, mute / hang up,</text>
-  <text x="58" y="497" class="s">car display, friends’ phones</text>
+  <rect x="60" y="468" width="460" height="58" rx="8" class="box"/>
+  <text x="76" y="492" class="t">Announcement queue</text>
+  <text x="76" y="512" class="s">urgent warnings interrupt; others wait for a pause, then say where now</text>
 
-  <!-- Gemini boxes -->
-  <rect x="396" y="84" width="208" height="142" rx="8" fill="#1b1508" stroke="rgba(255,181,71,0.45)"/>
-  <text x="410" y="108" class="t">Native audio model</text>
-  <text x="410" y="128" class="s">gemini-4-live, voice Sulafat</text>
-  <text x="410" y="152" class="s">one model hears and speaks:</text>
-  <text x="410" y="169" class="s">no separate speech-to-text</text>
-  <text x="410" y="186" class="s">or text-to-speech step</text>
-  <text x="410" y="210" class="s">300 ms end-of-speech</text>
+  <rect x="60" y="538" width="460" height="58" rx="8" class="box"/>
+  <text x="76" y="562" class="t">3D garage and four car cameras</text>
+  <text x="76" y="582" class="s">line of sight past pillars and cars; detections, stills for Mara</text>
 
-  <rect x="396" y="244" width="208" height="78" rx="8" fill="#1b1508" stroke="rgba(255,181,71,0.45)"/>
-  <text x="410" y="268" class="t">Locked session</text>
-  <text x="410" y="288" class="s">Mara's prompt + tools fixed</text>
-  <text x="410" y="305" class="s">in a short-lived token</text>
+  <rect x="60" y="608" width="460" height="58" rx="8" class="box"/>
+  <text x="76" y="632" class="t">Phone and car display</text>
+  <text x="76" y="652" class="s">incoming call, captions, camera stills, route to the lift</text>
 
-  <rect x="396" y="340" width="208" height="78" rx="8" fill="#1b1508" stroke="rgba(255,181,71,0.45)"/>
-  <text x="410" y="364" class="t">Transcripts + tools</text>
-  <text x="410" y="384" class="s">input / output captions,</text>
-  <text x="410" y="401" class="s">vehicle_action, end call</text>
+  <rect x="60" y="678" width="460" height="72" rx="8" class="box"/>
+  <text x="76" y="702" class="t">Friends' side</text>
+  <text x="76" y="722" class="s">split screen: Anna's flat or Mom's house, their phone rings,</text>
+  <text x="76" y="739" class="s">the player answers as them</text>
 
-  <!-- Server boxes -->
-  <rect x="696" y="84" width="260" height="62" rx="8" class="box"/>
-  <text x="710" y="108" class="t">Token minting</text>
-  <text x="710" y="128" class="s">profile, memories, phrases → prompt</text>
+  <!-- ============================== Car services ============================== -->
+  <rect x="660" y="340" width="500" height="430" rx="12" fill="#0d151c" stroke="rgba(238,243,245,0.14)"/>
+  <path d="M672 340h476a12 12 0 0 1 12 12v32H660v-32a12 12 0 0 1 12-12z" fill="#18222b"/>
+  <rect x="672" y="350" width="5" height="24" rx="2" fill="#6cc4ff"/>
+  <text x="688" y="370" class="h">Car services</text>
+  <text x="828" y="369" class="sub">Fastify server, the source of truth</text>
 
-  <rect x="696" y="164" width="260" height="78" rx="8" class="box"/>
-  <text x="710" y="188" class="t">Phrase + command matcher</text>
-  <text x="710" y="208" class="s">final transcripts → covert cookies / tea,</text>
-  <text x="710" y="225" class="s">lights, horn, lock (deduplicated)</text>
+  <rect x="680" y="398" width="460" height="58" rx="8" class="box"/>
+  <text x="696" y="422" class="t">Session token</text>
+  <text x="696" y="442" class="s">profile, memories and secret phrases rendered into Mara's prompt</text>
 
-  <rect x="696" y="260" width="260" height="78" rx="8" class="box"/>
-  <text x="710" y="284" class="t">Perception → warnings</text>
-  <text x="710" y="304" class="s">approach within 20 m: medium,</text>
-  <text x="710" y="321" class="s">within 8 m: high, per track</text>
+  <rect x="680" y="468" width="460" height="58" rx="8" class="box"/>
+  <text x="696" y="492" class="t">Phrase and command matcher</text>
+  <text x="696" y="512" class="s">final transcripts → cookies, tea, lights, horn, lock, even if Mara forgets</text>
 
-  <rect x="696" y="356" width="260" height="78" rx="8" class="box"/>
-  <text x="710" y="380" class="t">Session state + watchdog</text>
-  <text x="710" y="400" class="s">offer → car → phone → arrival,</text>
-  <text x="710" y="417" class="s">heartbeats, silence check-ins</text>
+  <rect x="680" y="538" width="460" height="58" rx="8" class="box"/>
+  <text x="696" y="562" class="t">Perception → warnings</text>
+  <text x="696" y="582" class="s">someone approaching from behind: within 20 m medium, within 8 m high</text>
 
-  <rect x="696" y="452" width="260" height="62" rx="8" class="box"/>
-  <text x="710" y="476" class="t">Escalation</text>
-  <text x="710" y="496" class="s">friends’ phones, Telegram, SQLite</text>
+  <rect x="680" y="608" width="460" height="58" rx="8" class="box"/>
+  <text x="696" y="632" class="t">Session state and watchdog</text>
+  <text x="696" y="652" class="s">offer → ringing → phone → arrival; heartbeats, silence check-ins</text>
 
-  <!-- Audio path -->
-  <path d="M304 115 H396" stroke="#ffb547" stroke-width="2.5" fill="none" marker-end="url(#amber)"/>
-  <text x="314" y="106" class="la">audio in</text>
-  <path d="M396 195 H304" stroke="#ffb547" stroke-width="2.5" fill="none" marker-end="url(#amber)"/>
-  <text x="314" y="186" class="la">audio out</text>
+  <rect x="680" y="678" width="460" height="72" rx="8" class="box"/>
+  <text x="696" y="702" class="t">Escalation</text>
+  <text x="696" y="722" class="s">alerts friends in turn until one answers (in game, or by Telegram);</text>
+  <text x="696" y="739" class="s">incidents kept in SQLite</text>
 
-  <!-- Announcements into the session -->
-  <path d="M304 283 H396" stroke="#c9d2d6" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
-  <text x="312" y="274" class="l">[ANNOUNCE]</text>
-  <text x="312" y="300" class="l">[CONTEXT]</text>
-
-  <!-- Transcripts back -->
-  <path d="M396 379 H304" stroke="#c9d2d6" stroke-width="1.5" fill="none" marker-end="url(#a)"/>
-  <text x="312" y="371" class="l">captions,</text>
-  <text x="312" y="396" class="l">tool calls</text>
-
-  <!-- Token -->
-  <path d="M696 115 C 650 115, 650 283, 604 283" stroke="#c9d2d6" stroke-width="1.5" fill="none" marker-end="url(#blue)"/>
-  <text x="632" y="160" class="lb">token</text>
-
-  <!-- Browser ↔ server WebSocket -->
-  <path d="M304 478 C 390 540, 610 540, 696 400" stroke="#c9d2d6" stroke-width="1.5" fill="none" stroke-dasharray="5 4" marker-start="url(#blue)" marker-end="url(#blue)"/>
-  <text x="392" y="452" class="lb">app WebSocket: perception, transcripts,</text>
-  <text x="392" y="468" class="lb">heartbeats, warnings, car commands</text>
+  <!-- ============================== App WebSocket ============================== -->
+  <text x="600" y="420" text-anchor="middle" class="lg">app WebSocket</text>
+  <path d="M546 470H652" class="wire" stroke="#c9d2d6" marker-end="url(#grey)"/>
+  <text x="600" y="494" text-anchor="middle" class="ls">frames</text>
+  <text x="600" y="509" text-anchor="middle" class="ls">transcripts</text>
+  <text x="600" y="524" text-anchor="middle" class="ls">heartbeats</text>
+  <path d="M654 572H548" class="wire" stroke="#c9d2d6" marker-end="url(#grey)"/>
+  <text x="600" y="596" text-anchor="middle" class="ls">warnings</text>
+  <text x="600" y="611" text-anchor="middle" class="ls">car commands</text>
+  <text x="600" y="626" text-anchor="middle" class="ls">call state</text>
+  <text x="600" y="641" text-anchor="middle" class="ls">token</text>
 </svg>

@@ -2,6 +2,8 @@
 
 `flash-lights.wav` says “Mara, please flash my lights.” Gemini `gemini-3.8-flash-tts` synthesized the line in Kore's voice, using the text of the line as the entire prompt. The source audio was resampled to mono 16 kHz PCM16, trailing near-silence was trimmed, and the WAV was padded with one second before and 18 seconds after the clip. The browser harness plays it once after the arrival offer.
 
+`lights-on.wav` (“Mara, turn on the headlights.”) and `lights-off.wav` (“Thanks. Now turn them off again, please.”) come from the same model and voice, resampled to mono 16 kHz PCM16, with one second before and 18 seconds after the line. The voice test plays them after the flash, and checks that the headlights switch on and then off, including the follow-up that only says “them”.
+
 ## Companion call
 
 Gemini `gemini-3.8-flash-tts` synthesized `stay-with-me.wav` (“Yes please, stay with me.”) and `at-the-elevator.wav` (“I'm at the elevator, thanks.”) in Kore's voice. Both files are mono PCM16 at the synthesis sample rate. The harness substitutes a quiet Web Audio `MediaStream` for `getUserMedia()`, then plays the decoded WAVs into that stream once per turn. The same browser voice provider captures, resamples, and streams both clips to one Gemini Live session. This lets the test wait for each spoken prompt and confirms the real microphone-transcript, tool, and handover paths.

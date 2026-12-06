@@ -1,12 +1,13 @@
 import type { SimulationInput } from "@night-companion/shared";
 import { describe, expect, it } from "vitest";
-import { inSight } from "../garage/perception";
+import { distance, inSight, relativeDirection } from "../garage/perception";
 import { reversePaths } from "./carDisplay";
-import { drivePose, Game, parkedCars } from "./game";
+import { drivePose, FOLLOWER, Game, parkedCars } from "./game";
 import {
   CAR_HALF,
   DRIVE,
   DRIVE_SECONDS,
+  elevator,
   GARAGE,
   PILLAR_HALF,
   pillars,
@@ -153,6 +154,53 @@ describe("the stranger", () => {
   });
 });
 
+describe("the scripted follower", () => {
+  /** Lena on the arrow to the lift, walking, running or standing still. */
+  function walkToLift(keys: string[]) {
+    const { game } = newGame();
+    game.skipIntro();
+    for (let i = 0; i < 300 && !game.canExit; i++) game.tick(1 / 30);
+    game.exitCar();
+    for (let i = 0; i < 60; i++) game.tick(1 / 30);
+    expect(game.stranger.stage).toBe("hidden");
+    // Out of the door into the aisle; standing still, she stops on the arrow.
+    game.teleport(1.2, keys.length ? 0.5 : -2, 0);
+    for (const key of keys) game.keys.add(key);
+    let warnedAt: number | undefined;
+    for (let i = 0; i < 30 * 40 && warnedAt === undefined; i++) {
+      game.tick(1 / 30);
+      const behind = game.detections.find(
+        (d) =>
+          d.trackId === game.stranger.id &&
+          d.approaching &&
+          d.distance < 8 &&
+          d.direction.startsWith("behind"),
+      );
+      if (behind) warnedAt = distance(game.world.lena, elevator);
+    }
+    return warnedAt;
+  }
+
+  it.each([
+    ["walking", ["w"]],
+    ["running", ["w", "shift"]],
+    ["standing still", []],
+  ])("comes up behind her before the lift when she is %s", (_, keys) => {
+    const left = walkToLift(keys);
+    expect(left).toBeDefined();
+    expect(left).toBeGreaterThan(FOLLOWER.beforeLift - 3);
+  });
+
+  it("waits until she is on the arrow to the lift", () => {
+    const { game } = newGame();
+    game.skipIntro();
+    for (let i = 0; i < 300 && !game.canExit; i++) game.tick(1 / 30);
+    game.exitCar();
+    for (let i = 0; i < 30 * 20; i++) game.tick(1 / 30);
+    expect(game.stranger.stage).toBe("hidden");
+  });
+});
+
 describe("camera line of sight", () => {
   const pillar = {
     minX: -0.35,
@@ -202,7 +250,7 @@ describe("developer-tools visitors", () => {
     const { game, sent } = newGame();
     game.skipIntro();
     for (let i = 0; i < 300 && !game.canExit; i++) game.tick(1 / 30);
-    const v = game.spawnVisitor("behind");
+    const v = game.spawnVisitor("walk");
     expect(game.world.people.map((p) => p.id)).toContain(v.id);
     let approaching = false;
     let closest = Number.POSITIVE_INFINITY;
@@ -230,11 +278,25 @@ describe("developer-tools visitors", () => {
     ).toBe(true);
   });
 
-  it("runs up from ahead to within high-warning range", () => {
+  it("appear behind Lena on foot, whichever way she walks the aisle", () => {
+    for (const heading of [0, Math.PI]) {
+      const { game } = newGame();
+      game.skipIntro();
+      for (let i = 0; i < 300 && !game.canExit; i++) game.tick(1 / 30);
+      game.exitCar();
+      for (let i = 0; i < 60; i++) game.tick(1 / 30);
+      game.teleport(0, -4, heading);
+      const v = game.spawnVisitor("walk");
+      const lena = game.world.lena;
+      expect(relativeDirection(lena, lena.heading, v)).toBe("behind");
+    }
+  });
+
+  it("runs up from behind to within high-warning range", () => {
     const { game } = newGame();
     game.skipIntro();
     for (let i = 0; i < 300 && !game.canExit; i++) game.tick(1 / 30);
-    const v = game.spawnVisitor("ahead");
+    const v = game.spawnVisitor("run");
     let nearApproach = false;
     for (let i = 0; i < 30 * 10; i++) {
       game.tick(1 / 30);

@@ -15,6 +15,7 @@ import { FriendPhones, useFriendPhones } from "../safety/FriendPhones";
 import { Settings } from "../safety/Settings";
 import { useConnection } from "../useConnection";
 import { DemoEvents } from "../voice/DemoEvents";
+import { setTrackLookup } from "../voice/SceneAnnouncements";
 import { useVoice } from "../voice/useVoice";
 import { GameAudio } from "./audio";
 import {
@@ -22,6 +23,7 @@ import {
   enlargeShot,
   isCameraName,
   likelyCamera,
+  takeAllShots,
   takeShot,
 } from "./cameraShots";
 import { FriendCall, useFriendCall } from "./FriendCall";
@@ -79,10 +81,12 @@ export function GameApp({
     () =>
       connection.connected ? game.surroundings() : { status: "unavailable" },
     (requested) =>
-      takeShot(
-        isCameraName(requested) ? requested : likelyCamera(game),
-        "asked",
-      ),
+      requested === "all"
+        ? takeAllShots("asked")
+        : takeShot(
+            isCameraName(requested) ? requested : likelyCamera(game),
+            "asked",
+          ),
   );
   const alerts = useFriendPhones(connection);
   // A friend's phone ringing splits the screen: the player answers as them.
@@ -132,6 +136,7 @@ export function GameApp({
         }
         if (message.type === "session.state") {
           game.sessionState = message.state;
+          game.callOnPhone = message.onPhone;
           setSession(message);
         }
         // A warning puts the camera still of that person on the phone.
@@ -243,13 +248,43 @@ export function GameApp({
     [connection],
   );
   const friendRinging = friendCall?.alert.status === "ringing";
-  // An incoming call frees the mouse, so its buttons can be clicked.
+  // An incoming call frees the mouse, so its buttons can be clicked. That
+  // is not the player pressing Esc, so it must not open the pause menu.
   useEffect(() => {
     if (!ringing && !friendRinging) return;
+    game.pointerLocked = false;
     if (document.pointerLockElement) document.exitPointerLock();
     const stop = sound.current.ring(ringing ? "own" : "friend");
     return stop;
-  }, [ringing, friendRinging]);
+  }, [ringing, friendRinging, game]);
+
+  // A warning waits a moment before Mara hears it: by then it should say
+  // where the person is now, as Lena may have turned.
+  useEffect(
+    () =>
+      setTrackLookup((track) => {
+        const seen = game.detections.find((d) => d.trackId === track);
+        return (
+          seen && { direction: seen.direction, distance_m: seen.distance_m }
+        );
+      }),
+    [game],
+  );
+
+  // Short windows (e.g. dev tools docked below) shrink the phone to fit.
+  useEffect(() => {
+    function fit() {
+      const width = Math.min(290, Math.max(236, window.innerWidth * 0.19));
+      const needed = (width * 18.5) / 9 + window.innerHeight * 0.03 + 16;
+      document.documentElement.style.setProperty(
+        "--phone-fit",
+        String(Math.min(1, window.innerHeight / needed)),
+      );
+    }
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
 
   // Keyboard: always live, no focus needed. Esc opens the menu.
   useEffect(() => {
@@ -272,6 +307,10 @@ export function GameApp({
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (key === "c" && !event.repeat) {
         enlargeShot();
+        return;
+      }
+      if (key === "k" && !event.repeat) {
+        void takeAllShots("asked");
         return;
       }
       if (key === "t" && !event.repeat) {
@@ -458,6 +497,7 @@ export function GameApp({
       prompt = offerPrompts;
     } else if (
       state === "COMPANION_CAR" ||
+      state === "COMPANION_PHONE" ||
       state === "ENDED_BY_USER" ||
       state === "ESCALATING"
     ) {
@@ -556,6 +596,7 @@ export function GameApp({
             voice={voice}
             settings={settings}
             onAnswer={answerCall}
+            onCameras={() => void takeAllShots("asked")}
           />
         )}
         {sceneReady && game.phase !== "lift" && !passed && (

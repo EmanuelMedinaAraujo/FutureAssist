@@ -233,19 +233,22 @@ function CameraCard() {
   const enlarged = useShotEnlarged();
   if (!shot || Date.now() - shot.takenAt > SHOT_SECONDS * 1000) return null;
   const count = shot.people.length;
-  const alt = `Still from the car's ${shot.camera} camera${
+  const name =
+    shot.camera === "all" ? "all four cameras" : `${shot.camera} camera`;
+  const alt = `Still from the car's ${name}${
     count ? `, ${count} ${count === 1 ? "person" : "people"} marked` : ""
   }`;
   return (
     <figure
       className="hud-phone-camera"
       data-reason={shot.reason}
-      aria-label={`${shot.camera} camera`}
+      data-grid={shot.camera === "all"}
+      aria-label={name}
     >
       <button
         type="button"
         className="hud-phone-camera-open"
-        aria-label={`Enlarge ${shot.camera} camera still`}
+        aria-label={`Enlarge ${name} still`}
         onClick={() => enlargeShot(true)}
       >
         <img src={shot.image} alt={alt} />
@@ -263,12 +266,16 @@ function CameraCard() {
           document.body,
         )}
       <figcaption>
-        <span>{shot.camera} camera</span>
+        {shot.camera === "all" ? (
+          <span style={{ textTransform: "none" }}>All cameras</span>
+        ) : (
+          <span>{name}</span>
+        )}
         {count
           ? ` · ${count} ${count === 1 ? "person" : "people"}, nearest ${Math.min(
               ...shot.people.map((p) => p.distance_m),
             )} m`
-          : shot.showsYou
+          : shot.showsYou || shot.camera === "all"
             ? ""
             : " · no one detected"}
         {shot.showsYou && " · you’re in view"}
@@ -345,11 +352,14 @@ export function Phone({
   voice,
   settings,
   onAnswer,
+  onCameras,
 }: {
   session?: SessionSnapshot;
   voice: VoiceControls;
   settings?: CompanionSettings;
   onAnswer: (accept: boolean) => void;
+  /** Puts all four car cameras on the phone. */
+  onCameras: () => void;
 }) {
   const clock = useCallClock(session);
   if (session?.ringing && session.endedAt === undefined)
@@ -382,6 +392,15 @@ export function Phone({
           <VoiceRibbon voice={voice} compact />
         )}
         <CameraCard />
+        <button
+          type="button"
+          className="hud-phone-cameras"
+          aria-label="Show all car cameras"
+          onClick={onCameras}
+        >
+          Car cameras
+          <kbd>K</kbd>
+        </button>
         <PhoneTranscript voice={voice} />
         {phrases && (
           <div className="hud-phone-codes">

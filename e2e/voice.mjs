@@ -29,7 +29,7 @@ const envFile = resolve(
 const directory = await mkdtemp(join(tmpdir(), "night-companion-voice-e2e-"));
 const startedAt = performance.now();
 // Whole-run safety cap; per-step latencies are measured separately below.
-const deadline = startedAt + 90_000;
+const deadline = startedAt + 140_000;
 const records = [];
 const timings = {};
 let server;
@@ -230,7 +230,7 @@ async function run() {
   page.on("websocket", (socket) => observeSocket(socket, origin));
   if (provider === "elevenlabs") await observeWebRtc(page);
 
-  await installMicrophone(page, ["flash-lights"]);
+  await installMicrophone(page, ["flash-lights", "lights-on", "lights-off"]);
   await bootGame(page, origin, until);
   const skipAt = performance.now();
   await page.evaluate(() => window.__nightCompanion.game.skipIntro());
@@ -367,6 +367,50 @@ async function run() {
     actionReply.at,
   );
 
+  // Headlights on, then off with a pronoun: "turn them off again".
+  await until("Mara to finish the action reply", () =>
+    sent("voice.state", (m) => m.state === "listening", actionReply.at),
+  );
+  for (const [fixture, action, on] of [
+    ["lights-on", "headlights_on", true],
+    ["lights-off", "headlights_off", false],
+  ]) {
+    const spokenAt = performance.now();
+    await page.evaluate((name) => globalThis.playMicFixture(name), fixture);
+    const lights = await until(`the ${action} command`, () =>
+      received(
+        "vehicle.command",
+        (m) => m.actions.length === 1 && m.actions[0] === action,
+        spokenAt,
+      ),
+    );
+    await until(`the headlights to switch ${on ? "on" : "off"}`, () =>
+      received(
+        "vehicle.signals",
+        (m) => m.signals.headlights === on,
+        lights.at,
+      ),
+    );
+    const confirmed = await until(`Mara confirming ${action}`, () =>
+      sent(
+        "voice.transcript",
+        (m) => m.role === "agent" && Boolean(m.text.trim()),
+        lights.at,
+      ),
+    );
+    console.log(`${action}:`, confirmed.data.text);
+    await until("Mara to finish the confirmation", () =>
+      sent("voice.state", (m) => m.state === "listening", confirmed.at),
+    );
+  }
+
+  // Warnings are about people behind her on foot: get out first.
+  await page.keyboard.press("e");
+  await page.waitForFunction(
+    () => window.__nightCompanion.game.phase === "walking",
+  );
+  // Short of the arrow to the lift, so the scripted follower stays away.
+  await page.evaluate(() => window.__nightCompanion.game.teleport(0, 1.5, 0));
   const dev = await openDeveloperTools(page);
   const announcementClicked = performance.now();
   await dev

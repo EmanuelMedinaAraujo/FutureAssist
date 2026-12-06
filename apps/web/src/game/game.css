@@ -392,10 +392,13 @@
 .hud-radar {
   position: absolute;
   left: 2.2vw;
-  bottom: 3vh;
+  /* Room for its label below, also in short windows. */
+  bottom: max(3vh, 1.7rem);
   width: clamp(140px, 15vw, 196px);
   aspect-ratio: 1;
   z-index: 4;
+  scale: var(--phone-fit, 1);
+  transform-origin: bottom left;
 }
 .hud-radar canvas {
   width: 100%;
@@ -479,6 +482,9 @@
   bottom: 3vh;
   z-index: 5;
   width: clamp(236px, 19vw, 290px);
+  /* Short windows (dev tools docked below) shrink the phone to fit. */
+  scale: var(--phone-fit, 1);
+  transform-origin: bottom right;
   aspect-ratio: 9 / 18.5;
   padding: 7px;
   border-radius: 32px;
@@ -724,6 +730,32 @@
   color: var(--concrete);
   font: inherit;
   cursor: pointer;
+}
+.hud-phone-cameras {
+  display: inline-flex;
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  margin-top: 0.45rem;
+  padding: 0.3rem 0.55rem 0.24rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(238, 243, 245, 0.06);
+  color: var(--lamp);
+  font: 700 0.7rem var(--font);
+  cursor: pointer;
+}
+.hud-phone-cameras:hover {
+  background: rgba(238, 243, 245, 0.14);
+}
+.hud-phone-cameras kbd {
+  min-width: 1.4em;
+  height: 1.4em;
+  margin-left: 6px;
+  background: rgba(238, 243, 245, 0.22);
+  color: var(--lamp);
+  font-size: 0.6rem;
+  box-shadow: none;
 }
 .hud-phone-transcript {
   flex: 1 1 auto;

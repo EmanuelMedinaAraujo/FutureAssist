@@ -240,7 +240,7 @@ function PlayerCar({ game }: { game: Game }) {
       // On foot the display is rarely in view: refresh it slowly.
       const onFoot = game.phase !== "intro" && game.phase !== "parked";
       // Mara's orb on the display breathes and pulses: give it more frames.
-      const talking = !onFoot && game.voiceState !== "off";
+      const talking = !onFoot && game.voiceState !== "off" && !game.callOnPhone;
       nextDraw.current =
         clock.elapsedTime + (onFoot ? 1 : talking ? 1 / 15 : 0.15);
       display.draw(game, performance.now());
@@ -912,7 +912,13 @@ export function GameScene({
           walker={() =>
             game.world.people.find((p) => p.id === game.stranger.id)
           }
-          pose={() => (game.stranger.moving ? "walk" : "idle")}
+          pose={() =>
+            !game.stranger.moving
+              ? "idle"
+              : game.stranger.speed > 2.6
+                ? "run"
+                : "walk"
+          }
         />
         {[0, 1, 2].map((slot) => (
           <Human
