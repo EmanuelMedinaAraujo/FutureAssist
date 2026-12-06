@@ -73,10 +73,10 @@ describe("voice session endpoint", () => {
       "Tell a short light joke on request.",
     );
     expect(credentials.systemPrompt).toContain(
-      "Fresh approach warnings always come first.",
+      "For urgent approach, interrupt even mid-story.",
     );
     expect(credentials.systemPrompt).toContain(
-      "The server handles hidden phrases independently.",
+      "Take hidden phrases literally. The server handles them.",
     );
     expect(credentials.systemPrompt).not.toContain("{{user_name}}");
     expect(response.body).not.toMatch(/server-key|upstream-detail/);
@@ -99,6 +99,9 @@ describe("voice session endpoint", () => {
           speechConfig: {
             voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } },
           },
+        },
+        realtimeInputConfig: {
+          automaticActivityDetection: { silenceDurationMs: 300 },
         },
         inputAudioTranscription: {},
         outputAudioTranscription: {},

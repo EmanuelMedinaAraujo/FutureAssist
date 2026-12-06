@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { geminiKey, retryQuota, save } from "./common.mjs";
 import { judge, judgeModel } from "./judge.mjs";
@@ -20,11 +21,38 @@ if (
 )
   throw Error("Invalid S2S_CASES, S2S_REPETITIONS or S2S_PHASE");
 const key = geminiKey();
-const rows = [];
 const round = (n) => Math.round(n);
 const setupHash = createHash("sha256")
   .update(JSON.stringify(setupFor("")))
   .digest("hex");
+const section =
+  phase === "baseline"
+    ? selection
+      ? "speechToSpeechBaselineSubset"
+      : "speechToSpeechBaseline"
+    : selection
+      ? "speechToSpeechSubset"
+      : "speechToSpeech";
+const previous = process.argv.includes("--resume")
+  ? JSON.parse(
+      readFileSync(new URL("./results/latest.json", import.meta.url), "utf8"),
+    )[section]
+  : null;
+if (
+  previous &&
+  (previous.setupHash !== setupHash ||
+    previous.judgeModel !== judgeModel ||
+    previous.summary.planned / previous.repetitions !== suite.length ||
+    previous.repetitions > repetitions ||
+    previous.runs.some(
+      (row) =>
+        !suite.some((item) => item.id === row.id && item.script === row.script),
+    ))
+)
+  throw Error("Saved speech setup or scenarios differ; start a fresh run");
+const rows =
+  previous?.runs.filter((row) => row.judge && !row.error && !row.judgeError) ??
+  [];
 
 function score(item, { trace, target, matched }) {
   const after = trace.slice(trace.indexOf(target));
@@ -128,16 +156,15 @@ function persist() {
     bargeStopMs: distribution("bargeStopMs"),
     warningMs: distribution("warningMs"),
   };
-  save(
-    phase === "baseline"
-      ? selection
-        ? "speechToSpeechBaselineSubset"
-        : "speechToSpeechBaseline"
-      : selection
-        ? "speechToSpeechSubset"
-        : "speechToSpeech",
-    { model, voice, judgeModel, setupHash, repetitions, summary, runs: rows },
-  );
+  save(section, {
+    model,
+    voice,
+    judgeModel,
+    setupHash,
+    repetitions,
+    summary,
+    runs: rows,
+  });
   return summary;
 }
 
@@ -145,6 +172,10 @@ for (let repetition = 1; repetition <= repetitions; repetition++) {
   for (let offset = 0; offset < suite.length; offset += 5) {
     const group = [];
     for (const item of suite.slice(offset, offset + 5)) {
+      if (
+        rows.some((row) => row.id === item.id && row.repetition === repetition)
+      )
+        continue;
       const row = { id: item.id, repetition, script: item.script };
       rows.push(row);
       try {
