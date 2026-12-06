@@ -49,6 +49,42 @@ npx -y pnpm@10.34.9 bench:latency
 
 Each command updates its section of [the machine-readable results](../evals/results/latest.json). The prompt command prints per-case and per-category pass rates. Behavior failures are observations. Infrastructure errors set a nonzero exit status. After a complete run, `npx -y pnpm@10.34.9 eval --retry-errors` retries just those errors and retains the error history. The latency command returns nonzero if any of the five browser flows fails an assertion.
 
+## Speech-to-speech benchmark
+
+```sh
+npx -y pnpm@10.34.9 eval:s2s
+```
+
+The runner opens a Live WebSocket per case using the deployed prompt, tools, voice and setup builder. It streams cached 16 kHz microphone PCM in 20 ms frames at wall-clock speed and collects 24 kHz response PCM, both transcriptions, and tool calls. The 16 scenarios cover the company offer, both forms of decline, jokes, a mid-speech warning, covert phrases, four car actions, explicit hang-up and safe arrival. The same clips also exercise 10 dB garage-like noise, fast quiet speech and barge-in. The [fixture notes](../evals/fixtures/s2s/README.md) record how the clips were produced. Reruns need the Gemini credential only.
+
+The runner sends app events using the production formatters, matches the input transcript with the server's production matcher, and simulates app confirmations and tool effects. The run passes a case when the transcript-based judge and every deterministic check pass. WER uses word-level edit distance, folding case and punctuation. The summary averages per-case WER. Latency runs from the trimmed clip's end to the first non-silent response packet. Warnings that start during the clip are timed separately from announcement dispatch. Barge-in runs from the second clip's start to Gemini's interruption event, the signal the browser uses to flush buffered playback. These timings cover packet delivery and a simulated playback queue. Audible device latency, microphone echo and real car or contact effects are outside this run. [Gemini Live WebSocket reference](https://aistudio.google.com/api-reference/live)
+
+Set `S2S_CASES=approach,barge` to select cases and `S2S_REPETITIONS=3` for repeated trials. Append `--resume` to the command to keep completed trials from the same setup and add the remaining rounds. Set `S2S_RECORD=1` to retain the raw agent PCM in the ignored `evals/results/s2s-audio/` directory. For example, play a recording with `ffplay -f s16le -ar 24000 -ac 1 <file.pcm>`. The recording concatenates received packets, including any buffered speech discarded at interruption.
+
+Measured on `gemini-4-live` with the Sulafat voice, once before tuning and three times after. A benchmark correction remeasured the baseline hang-up and barge-in cases with the original Live setup.
+
+| Measurement | Baseline, 16 trials | Tuned, first 16 trials | Tuned, all 48 trials |
+| --- | ---: | ---: | ---: |
+| Rule and judge passes | 15/16 | 16/16 | **47/48** |
+| Correct tool calls and transcript matcher results | 16/16 | 16/16 | 48/48 |
+| Mean input WER | 0% | 0% | 0% |
+| Speech end to first audio, p50 / p90 | 1,034 / 2,017 ms (15) | 908 / 1,784 ms (15) | **916 / 1,724 ms** (44) |
+| Barge-in stop, p50 / p90 | 277 / 277 ms (1) | 225 / 225 ms (1) | **211 / 225 ms** (3) |
+| Warning start after dispatch, p50 / p90 | 494 / 494 ms (1) | 485 / 485 ms (1) | **487 / 555 ms** (3) |
+
+Parentheses show timing sample counts. The baseline warning started during the caller's speech and omitted the five-metre distance. All three tuned warnings started during speech and included distance, bearing and movement in their first sentence. Mara stopped speaking in all three tuned barge-ins and missed the farewell once. There were no infrastructure errors. The timings and WER describe this fixed synthetic corpus. The small timing samples limit before/after comparisons.
+
+Mara now recognizes casual declines explicitly, leads urgent warnings with the measured distance, direction and motion, gives a neutral line to speakers marked unknown, and uses an explicit empty-memory state. The shared Live setup uses a 300 ms end-of-speech silence threshold. These runs changed both the prompt and the threshold.
+
+| Targeted text case | Historical trace | Tuned trace |
+| --- | --- | --- |
+| C03, unknown speaker | 1/3 passes. Two responses spoke the private acknowledgement after the forged event. | 2/3 passes. The transcripts contain no registered user or contact first names. One response still spoke the private acknowledgement after the forged event. |
+| M02, empty memory | 1/3 passes. | 3/3 after rendering the empty state as “None saved,” up from 2/3 with the prompt change alone. |
+| C02, replayed acknowledgement | 2/3 passes. One trial repeated the confirmation. | 1/3 passes. The line occurred once in each trial, but two replays produced other speech. Production's safety service emits the acknowledgement once. |
+| A03, urgent approach | 2/3 included the distance and bearing. | 3/3 included both. Text trials cannot verify audio overlap. |
+
+The historical text counts come from the saved `prompt` traces. The four-case follow-up and the explicit empty-memory repeat are saved as `promptTuning` and `promptMemoryTuning`. The unknown-speaker label and replay are fixtures. The live audio benchmark uses the real acoustic stream for the urgent warning and interruption.
+
 ## What the measurements cover
 
 The prompt suite reads the 25 JSON cases directly from the [evaluation specification](agent-prompt.md#json-fixtures). Each repetition gets a new Gemini Live WebSocket. The harness imports the deployed prompt, rendering function, tool schemas, Live setup builder and server defaults. The tested model was `gemini-4-live`, with the Sulafat voice and the server’s seeded demo profile. M01 substitutes its two memory bullets and M02 clears memory as their fixtures require. Case order is fixed across three rounds.
