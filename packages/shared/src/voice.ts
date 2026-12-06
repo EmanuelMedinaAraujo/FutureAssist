@@ -138,6 +138,9 @@ export function makeGeminiLiveSetup(config: GeminiLiveConfig) {
         ),
       },
     ],
+    realtimeInputConfig: {
+      automaticActivityDetection: { silenceDurationMs: 300 },
+    },
     inputAudioTranscription: {},
     outputAudioTranscription: {},
   };

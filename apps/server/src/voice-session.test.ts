@@ -70,7 +70,7 @@ describe("voice session endpoint", () => {
       ]),
     });
     expect(credentials.systemPrompt).toContain(
-      "tell one short, light joke or make a funny remark in voice",
+      "Tell a short light joke on request.",
     );
     expect(credentials.systemPrompt).toContain(
       "Fresh approach warnings always come first.",
