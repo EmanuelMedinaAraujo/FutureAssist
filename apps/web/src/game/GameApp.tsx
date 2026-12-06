@@ -27,6 +27,7 @@ import {
   Subtitles,
   VoiceRibbon,
 } from "./Hud";
+import { LoadingScreen } from "./LoadingScreen";
 import "./game.css";
 
 const GameScene = lazy(() =>
@@ -81,7 +82,12 @@ export function GameApp({
   const viewport = useRef<HTMLDivElement>(null);
   // Floor markings and signs use Anton, the car display Overpass: load both first.
   const [fontsReady, setFontsReady] = useState(false);
+  // Loaded: models and shaders are ready. Ready: the player pressed a key
+  // and the scene runs.
+  const [sceneLoaded, setSceneLoaded] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
+  const began = useRef(false);
+  const greeted = useRef(false);
   useEffect(() => {
     Promise.all([
       document.fonts.load("110px Anton"),
@@ -99,8 +105,11 @@ export function GameApp({
       subscribe((message) => {
         if (message.type === "hello" && !message.resumed) {
           game.start();
-          sound.current.startAmbience();
-          sound.current.engineOn();
+          greeted.current = true;
+          if (began.current) {
+            sound.current.startAmbience();
+            sound.current.engineOn();
+          }
         }
         if (message.type === "session.state") {
           game.sessionState = message.state;
@@ -152,6 +161,8 @@ export function GameApp({
   // re-renders only when the game reports a change.
   const onFrame = useCallback(
     (dt: number) => {
+      // The scene waits, frozen, until the player presses a key.
+      if (!began.current) return;
       game.tick(dt);
       const now = performance.now();
       if (game.phase === "intro") sound.current.engineSpeed(game.carSpeed);
@@ -199,6 +210,7 @@ export function GameApp({
   // Keyboard: always live, no focus needed. Esc opens the menu.
   useEffect(() => {
     function down(event: KeyboardEvent) {
+      if (!began.current) return;
       if (
         event.target instanceof HTMLElement &&
         (event.target.isContentEditable ||
@@ -290,6 +302,16 @@ export function GameApp({
       document.removeEventListener("pointerlockchange", lockChange);
     };
   }, [game]);
+
+  const begin = useCallback(() => {
+    if (began.current) return;
+    began.current = true;
+    setSceneReady(true);
+    if (greeted.current) {
+      sound.current.startAmbience();
+      sound.current.engineOn();
+    }
+  }, []);
 
   const restart = () => {
     startedOffer.current = null;
@@ -389,18 +411,16 @@ export function GameApp({
         }}
         onContextMenu={(e) => e.preventDefault()}
       >
-        <Suspense
-          fallback={<div className="game-loading">Loading garage…</div>}
-        >
+        <Suspense fallback={null}>
           {fontsReady && (
             <GameScene
               game={game}
               onFrame={onFrame}
-              onReady={() => setSceneReady(true)}
+              onReady={() => setSceneLoaded(true)}
             />
           )}
         </Suspense>
-        {!sceneReady && <div className="game-loading">Loading garage…</div>}
+        {!sceneReady && <LoadingScreen loaded={sceneLoaded} onBegin={begin} />}
       </div>
 
       {game.phase === "intro" && (

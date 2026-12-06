@@ -19,23 +19,10 @@ export function registerVoiceSession(
   request: typeof fetch = fetch,
   dynamicVariables: () => DynamicVariables = () => demoProfile,
 ) {
-  app.post("/api/voice/session", async (incoming, reply) => {
+  app.post("/api/voice/session", async (_incoming, reply) => {
     reply.header("Cache-Control", "no-store");
-    const isFollowing =
-      (incoming.query as { scenario?: string }).scenario === "following";
-    const user = dynamicVariables();
-    const profile = isFollowing
-      ? {
-          ...user,
-          location_description:
-            "Driving home through Altstadt at night. The car is driving the route and monitoring its rear sensors.",
-        }
-      : user;
-    const prompt = isFollowing
-      ? `${agentConfig.systemPrompt}
-
-${agentConfig.followingInstructions}`
-      : agentConfig.systemPrompt;
+    const profile = dynamicVariables();
+    const prompt = agentConfig.systemPrompt;
     if (config.voiceProvider === "elevenlabs") {
       const agent = readiness.agent;
       if (!agent || !config.elevenLabsApiKey) {

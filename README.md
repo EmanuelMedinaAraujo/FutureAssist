@@ -2,7 +2,7 @@
 
 A voice companion for women arriving alone somewhere dark, built as a playable 3D demo. You are Lena, parking on level B2 at 23:47. The car sees the garage is dark and empty, and Mara offers to stay on the line. Say yes, get out, and walk to the lift while you talk. The car's cameras watch the aisle and Mara tells you calmly when someone approaches. Two secret phrases flash the lights or quietly alert a friend, without Mara giving anything away.
 
-A second scenario, **Drive home: someone following**, has the car notice that the same vehicle has stayed behind through several turns. The garage, the city, the car and its sensors are simulated. The conversation is real: live speech-to-speech with Gemini.
+The garage, the car and its sensors are simulated. The conversation is real: live speech-to-speech with Gemini.
 
 ![Reversing into bay E5 from the driver's seat](docs/screenshots/cockpit.jpg)
 
@@ -15,19 +15,15 @@ cp .env.example .env        # put the key in GEMINI_API_KEY
 docker compose up --build   # or: podman compose up --build
 ```
 
-Open <http://localhost:8080>. The system check comes first: select **Allow microphone**, then **Continue**. Pick a scenario and select **Start**. **Play without voice** works without a key.
+Open <http://localhost:8080>. The system check comes first: select **Allow microphone**, then **Continue**. Then select **Start** and, once the garage has loaded, press any key. **Play without voice** works without a key.
 
 ## Play: arrive at the garage
 
-1. **Park.** The car drives in and reverses into the bay; the centre display shows the surround view. When Mara offers company, say **“Yes, please”** or press **Y**. With **“No thanks”** or **N** she says goodbye and hangs up.
-2. **Walk.** **E** gets you out, **WASD** walks, **Shift** runs, **V** switches the camera. The radar and the car display show what the four car cameras can see. Pillars and parked cars block their view.
+1. **Park.** The car drives in and reverses into the bay; the centre display shows the surround view. While it reverses, Mara offers company: say **“Yes, please”** or press **Y**. With **“No thanks”** or **N** she says goodbye and hangs up. An amber lamp in the middle of the screen and on the car display shows when she listens or speaks.
+2. **Walk.** **E** gets you out, **WASD** walks, **Shift** runs, **V** switches the camera. Amber chevrons on the floor and the car display show the way to the lift. The radar and the car display show what the four car cameras can see. Pillars and parked cars block their view.
 3. **Talk.** Ask Mara anything, including a joke. **M** mutes, **H** hangs up. Say **“Turn on the lights”** or **“Honk”** for the car.
-4. **If something feels off,** say **“I really want some cookies”** to flash the lights and sound the horn, or **“I'd love a cup of tea”** to alert a friend (see **Esc → Friends' phones**).
+4. **If something feels off,** say **“I really want some cookies”** to flash the lights and sound the horn, or **“I'd love a cup of tea”** to alert a friend (see **Esc → Friends' phones**). Your own words work too, such as “I could murder a cuppa”: the server matches the wish, not the exact sentence.
 5. **Arrive.** At the lift, tell Mara you made it.
-
-**Drive home: someone following** (choose it on the title screen, or open `/?scenario=following`): the car drives you home on its own while the rear camera and radar watch the road. When the same grey car has stayed behind through three turns at a steady gap, Mara says so calmly and offers a well-lit detour to a staffed petrol station. Say **“Take the detour”** or press the button. If the car keeps following, she offers to alert a friend or points you to 112. If it turns off, she tells you.
-
-![The car has spotted a vehicle that has followed through three turns](docs/screenshots/following.jpg)
 
 **Esc → Developer tools** spawns people who walk up behind you or run at you from ahead, so you can hear Mara's warnings on demand. The server prints one log line per event.
 
@@ -37,7 +33,7 @@ Open <http://localhost:8080>. The system check comes first: select **Allow micro
 
 - **One native audio model.** Gemini Live hears and speaks directly, without a separate speech-to-text or text-to-speech step. Barge-in flushes playback within about 200 ms.
 - **The car speaks through Mara, not over her.** Camera detections become typed `[ANNOUNCE]` events. Urgent ones interrupt at once; medium ones wait at most 2.2 s for a pause; stale ones expire. Mara's prompt fixes the wording: distance, direction and movement first, never “danger” or “you're being followed”.
-- **Safety-critical actions don't depend on the model.** The server matches final transcripts against the secret phrases and car commands, so the covert alert fires even if the model skips a tool call. A server-side watchdog escalates to friends after missed check-ins or a dropped call.
+- **Safety-critical actions don't depend on the model.** The server matches final transcripts against the secret phrases and car commands, so the covert alert fires even if the model skips a tool call. Matching runs in three layers: near-exact wording, an offline intent check (a present wish plus the object or a synonym, no negation) and, for anything left, a 4-second Gemini Flash-Lite classification. A server-side watchdog escalates to friends after missed check-ins or a dropped call.
 - **Locked sessions.** The browser receives a short-lived token with Mara's prompt and tools fixed, rendered from the user's profile and opted-in memories.
 
 ## Measured
@@ -50,10 +46,11 @@ Open <http://localhost:8080>. The system check comes first: select **Allow micro
 | End of speech → first audio, p50 / p90 | 916 / 1,724 ms |
 | Barge-in → Mara stops, p50 | 211 ms |
 | Warning dispatched → Mara starts speaking, p50 | 487 ms |
+| Secret phrases recognised in 160 labelled transcripts (`evals/matcher.mjs --semantic`) | 47 / 50, 0 false triggers |
 
 The scenarios stream recorded speech at real time through the same Live setup the app uses. They cover the offer, casual declines, jokes, warnings while the user is talking, covert phrases, car controls, 10 dB garage noise, fast quiet speech and interruptions. Prompt evals, the phrase-matcher corpus, browser latency and the remaining failures are in the [evaluation notes](docs/evals.md).
 
-210 unit tests and seven live browser suites (`pnpm e2e:*`) cover the session flow, warnings, phrases, escalation, call drops, the follow detection and detour, the parking path and camera line of sight.
+233 unit tests and six live browser suites (`pnpm e2e:*`) cover the session flow, warnings, phrases, escalation, call drops, the parking path and camera line of sight.
 
 ## Configuration
 

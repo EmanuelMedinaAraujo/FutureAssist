@@ -23,7 +23,6 @@ function setup(
   env: NodeJS.ProcessEnv,
   request: typeof fetch,
   readiness = { check } as Parameters<typeof registerVoiceSession>[2],
-  url = "/api/voice/session",
 ) {
   const app = Fastify();
   apps.push(app);
@@ -33,7 +32,7 @@ function setup(
     readiness,
     request,
   );
-  return app.inject({ method: "POST", url });
+  return app.inject({ method: "POST", url: "/api/voice/session" });
 }
 
 afterEach(async () => {
@@ -118,29 +117,6 @@ describe("voice session endpoint", () => {
     expect(
       tokenRequest.bidiGenerateContentSetup.tools[0].functionDeclarations,
     ).toHaveLength(credentials.tools.length);
-  });
-
-  it("uses the city drive setting and following rules for Gemini", async () => {
-    const request = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(Response.json({ name: "auth_tokens/live-token" }));
-    const response = await setup(
-      { VOICE_PROVIDER: "gemini", GEMINI_API_KEY: "server-key" },
-      request,
-      undefined,
-      "/api/voice/session?scenario=following",
-    );
-    expect(response.statusCode).toBe(200);
-    const { systemPrompt } = response.json();
-    expect(systemPrompt).toContain("Driving home through Altstadt at night");
-    expect(systemPrompt).toContain("For lit_detour");
-    expect(systemPrompt).toContain("For offer_help");
-    expect(systemPrompt).toContain("For following_vehicle_departed");
-    const [, options] = request.mock.calls[0] ?? [];
-    expect(
-      JSON.parse(String(options?.body)).bidiGenerateContentSetup
-        .systemInstruction,
-    ).toEqual({ parts: [{ text: systemPrompt }] });
   });
 
   it("reports missing Gemini configuration and masks provider errors", async () => {

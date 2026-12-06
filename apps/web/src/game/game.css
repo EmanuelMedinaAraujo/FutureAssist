@@ -33,6 +33,76 @@
   font-weight: 650;
 }
 
+/* Loading veil: progress, a time estimate, then "press any key". */
+.game-loading {
+  z-index: 3;
+  transition: background 600ms ease;
+}
+.game-loading[data-loaded="true"] {
+  background: rgba(3, 5, 7, 0.55);
+  cursor: pointer;
+}
+.loading-card {
+  display: grid;
+  gap: 0.9rem;
+  width: min(32rem, calc(100vw - 2rem));
+  padding: 1.4rem 1.5rem 1.2rem;
+  border: 1px solid rgba(238, 243, 245, 0.1);
+  border-radius: 10px;
+  background: rgba(3, 5, 7, 0.78);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(6px);
+}
+.loading-sign {
+  justify-self: start;
+  margin: 0;
+  padding: 0.45rem 0.9rem;
+  border-left: 4px solid var(--plate-edge);
+  background: var(--plate);
+  color: #eef3f5;
+  font-size: 0.95rem;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.loading-bar {
+  overflow: hidden;
+  height: 0.6rem;
+  border: 1px solid rgba(238, 243, 245, 0.18);
+  border-radius: 999px;
+  background: rgba(238, 243, 245, 0.06);
+}
+.loading-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #c9861f, var(--sodium));
+  box-shadow: 0 0 14px rgba(255, 181, 71, 0.45);
+  transition: width 400ms ease-out;
+}
+.loading-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  color: #aeb8bd;
+  font-size: 0.9rem;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.loading-start {
+  margin: 0.4rem 0 0;
+  color: var(--sodium);
+  font-size: 1.25rem;
+  font-weight: 750;
+  text-align: center;
+  animation: loading-blink 1.6s ease-in-out infinite;
+}
+@keyframes loading-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
 /* Nothing but the loading veil until the scene is ready. */
 .game[data-ready="false"] > :not(.game-viewport) {
   visibility: hidden;

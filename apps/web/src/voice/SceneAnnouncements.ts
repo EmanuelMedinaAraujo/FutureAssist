@@ -32,10 +32,7 @@ export class SceneAnnouncements {
     // Keep the track ID out of the spoken prompt. Older callers without an
     // ID use one shared track for approach and departure.
     const track =
-      event.type === "approach" ||
-      event.type === "person_moved_away" ||
-      event.type === "following_vehicle" ||
-      event.type === "following_vehicle_departed"
+      event.type === "approach" || event.type === "person_moved_away"
         ? (trackId ?? null)
         : undefined;
     const now = Date.now();

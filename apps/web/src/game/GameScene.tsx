@@ -23,6 +23,7 @@ import { Garage3D } from "./Garage3D";
 import type { Game } from "./game";
 import { liftRoute, parkedCars } from "./game";
 import { elevator, GARAGE } from "./layout";
+import { setLoadProgress } from "./loadProgress";
 import {
   BlobShadow,
   CarBody,
@@ -31,6 +32,17 @@ import {
   type Pose,
   paints,
 } from "./Models";
+
+// Feed the loading screen, which lives in the main bundle.
+const reportProgress = ({
+  active,
+  progress,
+  loaded,
+  total,
+}: ReturnType<typeof useProgress.getState>) =>
+  setLoadProgress({ active, progress, loaded, total });
+reportProgress(useProgress.getState());
+useProgress.subscribe(reportProgress);
 
 const tmp = new THREE.Vector3();
 const look = new THREE.Vector3();

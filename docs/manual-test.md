@@ -8,7 +8,7 @@ npx -y pnpm@10.34.9 build
 NODE_ENV=production node apps/server/dist/index.js
 ```
 
-Open [http://localhost:8080](http://localhost:8080), allow microphone access, select **Continue**, then **Start**. The preflight agent hint shows the selected Gemini model. Wait for the car to park, or press **Space**, and say “Yes, please” when Mara offers company. The call starts on the phone, and the checks below run during that call.
+Open [http://localhost:8080](http://localhost:8080), allow microphone access, select **Continue**, then **Start**. The preflight agent hint shows the selected Gemini model. When the loading bar is full, press any key. Mara offers company while the car reverses into the bay (**Space** skips the drive-in); say “Yes, please”. The call starts on the phone, and the checks below run during that call.
 
 | Say or click | Expected result |
 | --- | --- |
