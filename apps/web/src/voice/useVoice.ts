@@ -172,11 +172,12 @@ export function useVoice(
             break;
           case "session.event":
             if (!call || call.endReason) break;
-            // Picking up her phone gets a greeting and the way to the lift;
-            // a reconnect just carries on.
+            // The phone greeting uses the car's exit status at pick-up.
             if (message.event === "handover_to_phone")
               void call.provider
-                ?.deliverSafetyNotice(formatSession(message.event))
+                ?.deliverSafetyNotice(
+                  formatSession(message.event, message.exitStatus),
+                )
                 .catch(() => undefined);
             else call.provider?.injectContext(formatSession(message.event));
             break;

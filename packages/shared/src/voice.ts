@@ -52,6 +52,7 @@ export type CovertAction =
   | { type: "contacts_alerted"; name: string; status: "acknowledged" };
 
 export type SessionEvent = "handover_to_phone" | "reconnected";
+export type PhoneHandoverExitStatus = "ready" | "parking" | "outside";
 
 export const formatContext = (event: SceneContext) =>
   `[CONTEXT] ${JSON.stringify(event)}`;
@@ -73,7 +74,10 @@ export function formatCovertAction(event: CovertAction) {
   return `[COVERT_ACTION contacts_alerted name=${event.name} status=${event.status}]`;
 }
 
-export const formatSession = (event: SessionEvent) => `[SESSION ${event}]`;
+export const formatSession = (
+  event: SessionEvent,
+  exitStatus?: PhoneHandoverExitStatus,
+) => `[SESSION ${event}]${exitStatus ? ` exit_status=${exitStatus}` : ""}`;
 
 export type VoiceToolCall = {
   id: string;

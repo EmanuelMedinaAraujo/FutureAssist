@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { endReasons } from "./agent-config.js";
 import type { WalkLocation } from "./escalation.js";
-import type { SessionEvent } from "./voice.js";
+import type { PhoneHandoverExitStatus } from "./voice.js";
 
 export type SessionOutcome = EndReason | "contact_acknowledged" | "unanswered";
 
@@ -81,6 +81,11 @@ export const sessionInput = z.discriminatedUnion("type", [
 export type SessionInput = z.infer<typeof sessionInput>;
 export type SessionOutput =
   | ({ type: "session.state" } & SessionSnapshot)
-  | { type: "session.event"; event: SessionEvent }
+  | {
+      type: "session.event";
+      event: "handover_to_phone";
+      exitStatus: PhoneHandoverExitStatus;
+    }
+  | { type: "session.event"; event: "reconnected" }
   | { type: "session.close_voice"; afterReply?: boolean; reason?: EndReason }
   | { type: "session.tool_result"; id: string; status: "requested" | "denied" };

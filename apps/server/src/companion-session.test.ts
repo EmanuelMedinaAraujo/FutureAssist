@@ -167,7 +167,13 @@ describe("companion session", () => {
     expect(state()).toBe("COMPANION_PHONE");
     expect(
       messages.filter((message) => message.type === "session.event"),
-    ).toEqual([{ type: "session.event", event: "handover_to_phone" }]);
+    ).toEqual([
+      {
+        type: "session.event",
+        event: "handover_to_phone",
+        exitStatus: "ready",
+      },
+    ]);
     tick(2000);
     expect(safety.locationUpdate).toHaveBeenCalledOnce();
     session.observe(
@@ -308,9 +314,26 @@ describe("companion session", () => {
       onPhone: true,
     });
     expect(messages.filter(({ type }) => type === "session.event")).toEqual([
-      { type: "session.event", event: "handover_to_phone" },
+      {
+        type: "session.event",
+        event: "handover_to_phone",
+        exitStatus: "outside",
+      },
     ]);
     expect(pickUp()).toBe(false);
+  });
+
+  it("reports parking when she picks up before the car is secured", () => {
+    const { pickUp, session, voice, messages } = setup();
+    session.observe({ ...parkedSignals, gear: "R", ignition: true }, frame);
+    voice("listening");
+    session.transcript("1", "Yes please, stay with me.");
+    expect(pickUp()).toBe(true);
+    expect(messages).toContainEqual({
+      type: "session.event",
+      event: "handover_to_phone",
+      exitStatus: "parking",
+    });
   });
 
   it("ends the call when she declines it on the phone", () => {
@@ -335,7 +358,11 @@ describe("companion session", () => {
     expect(state()).toBe("ESCALATING");
     expect(session.snapshot()).toMatchObject({ sessionId, onPhone: true });
     expect(messages.filter(({ type }) => type === "session.event")).toEqual([
-      { type: "session.event", event: "handover_to_phone" },
+      {
+        type: "session.event",
+        event: "handover_to_phone",
+        exitStatus: "ready",
+      },
     ]);
     expect(safety.sessionStarted).toHaveBeenCalledOnce();
     expect(safety.connectionLost).not.toHaveBeenCalled();

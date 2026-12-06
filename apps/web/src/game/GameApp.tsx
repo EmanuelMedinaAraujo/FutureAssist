@@ -283,6 +283,10 @@ export function GameApp({
     return () => window.removeEventListener("resize", fit);
   }, []);
 
+  const exitCar = useCallback(() => {
+    if (game.exitCar()) sound.current.door(callLive);
+  }, [game, callLive]);
+
   // Keyboard: always live, no focus needed. Esc opens the menu.
   useEffect(() => {
     function down(event: KeyboardEvent) {
@@ -347,7 +351,7 @@ export function GameApp({
       }
       // Phone shortcuts, so the call works while the mouse is captured.
       if (callLive && key === "m") voiceApi.current.toggleMute();
-      if (key === "e" && game.exitCar()) sound.current.door(callLive);
+      if (key === "e") exitCar();
       if (key === "v") game.toggleView();
       if (key === " " && game.phase === "intro") game.skipIntro();
       if (ringing && (key === "y" || key === "n")) {
@@ -381,6 +385,7 @@ export function GameApp({
     connection,
     ringing,
     answerCall,
+    exitCar,
   ]);
 
   // Mouse look: click to capture the mouse; Esc releases it and pauses.
@@ -493,17 +498,10 @@ export function GameApp({
       objective = <>Mara is offering to call you while you walk.</>;
       prompt = offerPrompts;
     } else if (
-      game.canExit &&
-      (state === "COMPANION_CAR" ||
-        state === "COMPANION_PHONE" ||
-        state === "ENDED_BY_USER" ||
-        state === "ESCALATING")
+      state === "ASSESSING" ||
+      (state === "GUARD_MODE" && voiceEnabled)
     ) {
-      objective = <>Get out of the car.</>;
-      prompt = <KeyPrompt keys={["E"]}>Get out</KeyPrompt>;
-    } else if (game.canExit) {
       objective = <>The car is checking the surroundings…</>;
-      prompt = <KeyPrompt keys={["E"]}>Get out</KeyPrompt>;
     }
   } else if (!passed) {
     if (state === "DROPPED") {
@@ -535,6 +533,7 @@ export function GameApp({
     <div
       className="game"
       data-phase={game.phase}
+      data-phone={showPhone}
       data-split={Boolean(friendCall)}
       data-view={game.view}
       data-ready={sceneReady}
@@ -577,6 +576,18 @@ export function GameApp({
         <div className="hud-top">
           {objective && <p className="hud-objective">{objective}</p>}
         </div>
+        {sceneReady && game.canExit && !paused && (
+          <button
+            type="button"
+            className="hud-exit"
+            aria-label="Exit the car"
+            aria-keyshortcuts="E"
+            onClick={exitCar}
+          >
+            <kbd>E</kbd>
+            Exit the car
+          </button>
+        )}
         {/* The split screen shows the friend's side itself. */}
         <Notifications voice={voice} alerts={friendCall ? [] : alerts} />
         {game.phase !== "lift" && <Radar game={game} />}

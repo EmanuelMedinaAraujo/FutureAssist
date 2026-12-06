@@ -291,6 +291,32 @@
   color: #ffd79a;
 }
 
+.hud-exit {
+  position: absolute;
+  z-index: 4;
+  top: max(29%, 5rem);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.65rem 1.15rem 0.65rem 0.65rem;
+  border: 2px solid var(--sodium);
+  border-radius: var(--radius-s);
+  background: #101820;
+  color: var(--lamp);
+  box-shadow: 0 8px 26px #000b;
+  font: 800 clamp(1.05rem, 2vw, 1.35rem) / 1.1 var(--font);
+  cursor: pointer;
+}
+.hud-exit:hover {
+  background: #27323b;
+}
+.hud-exit:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 3px;
+}
+
 /* ------------------------------------------------------ Mara's lamp */
 /* ------------------------------------------------ subtitles and ribbon */
 .hud-bottom {
@@ -372,6 +398,13 @@
   color: #0a1016;
   font: 800 0.8rem / 1 var(--font);
   box-shadow: 0 2px 0 #7d8a91;
+}
+.hud-exit kbd {
+  min-width: 2.15em;
+  height: 2.15em;
+  background: var(--sodium);
+  box-shadow: 0 2px 0 #96611a;
+  font-size: 1.1em;
 }
 
 .hud-help {
@@ -1131,6 +1164,10 @@
   }
   .hud-phone {
     --phone-width: 200px;
+  }
+  .game[data-phone="true"] .hud-exit {
+    left: 0.75rem;
+    transform: none;
   }
   .hud-bottom {
     width: 92vw;
