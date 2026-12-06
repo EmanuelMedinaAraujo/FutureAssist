@@ -268,8 +268,13 @@ export function VoiceRibbon({ voice }: { voice: VoiceControls }) {
     let id = 0;
     let agent = 0;
     let user = 0;
+    let last = 0;
+    let idle = false;
     const draw = (now: number) => {
       id = requestAnimationFrame(draw);
+      // 30 fps is plenty for a glow, and keeps the main thread free.
+      if (now - last < 33) return;
+      last = now;
       const el = canvas.current;
       const c = el?.getContext("2d");
       if (!el || !c) return;
@@ -278,27 +283,30 @@ export function VoiceRibbon({ voice }: { voice: VoiceControls }) {
       const mid = h / 2;
       const t = still ? 0 : now / 1000;
       const state = stateRef.current;
-      agent += (voiceLevels.agent() - agent) * 0.25;
-      user += ((mutedRef.current ? 0 : voiceLevels.user()) - user) * 0.25;
+      agent += (voiceLevels.agent() - agent) * 0.35;
+      user += ((mutedRef.current ? 0 : voiceLevels.user()) - user) * 0.35;
+      const quiet = agent < 0.01 && user < 0.01 && state === "listening";
+      // While nobody speaks the line only breathes: redraw it slowly.
+      if (quiet && idle && Math.floor(now / 100) % 3) return;
+      idle = quiet;
       c.clearRect(0, 0, w, h);
+      const fade = (rgb: string, alpha: number) => {
+        const g = c.createLinearGradient(0, 0, w, 0);
+        g.addColorStop(0, `rgba(${rgb},0)`);
+        g.addColorStop(0.5, `rgba(${rgb},${Math.min(1, alpha).toFixed(3)})`);
+        g.addColorStop(1, `rgba(${rgb},0)`);
+        return g;
+      };
       const wave = (
         amp: number,
         freq: number,
         speed: number,
-        colour: string,
+        rgb: string,
+        alpha: number,
         width: number,
-        blur: number,
       ) => {
-        const fade = c.createLinearGradient(0, 0, w, 0);
-        fade.addColorStop(0, "rgba(0,0,0,0)");
-        fade.addColorStop(0.5, colour);
-        fade.addColorStop(1, "rgba(0,0,0,0)");
-        c.strokeStyle = fade;
-        c.lineWidth = width;
-        c.shadowColor = colour;
-        c.shadowBlur = blur;
         c.beginPath();
-        for (let x = 0; x <= w; x += 6) {
+        for (let x = 0; x <= w; x += 8) {
           const u = x / w;
           const envelope = Math.sin(Math.PI * u) ** 2;
           const y =
@@ -310,29 +318,35 @@ export function VoiceRibbon({ voice }: { voice: VoiceControls }) {
           if (x === 0) c.moveTo(x, y);
           else c.lineTo(x, y);
         }
+        // A wide faint stroke under a thin bright one reads as glow,
+        // without the cost of canvas shadows.
+        c.strokeStyle = fade(rgb, alpha * 0.2);
+        c.lineWidth = width * 4;
+        c.stroke();
+        c.strokeStyle = fade(rgb, alpha);
+        c.lineWidth = width;
         c.stroke();
       };
       const breathing = 0.5 + 0.5 * Math.sin(t * 1.6);
       const speaking = Math.max(agent, state === "speaking" ? 0.12 : 0);
       // Your voice: a cool, thin trace.
-      wave(user * mid * 0.9, 21, 7, "rgba(190,220,255,0.75)", 2, 6);
+      if (user > 0.01) wave(user * mid * 0.9, 21, 7, "190,220,255", 0.8, 1.5);
       // Mara: warm, brighter and wider as she speaks.
       wave(
         2 + speaking * mid * 0.95,
         13,
         4.5,
-        `rgba(255,181,71,${0.45 + speaking * 0.55 + breathing * 0.1})`,
-        2.5 + speaking * 3,
-        10 + speaking * 22,
+        "255,181,71",
+        0.5 + speaking * 0.5 + breathing * 0.1,
+        2 + speaking * 2.5,
       );
       if (state === "connecting") {
         const x = ((t * 0.45) % 1) * w;
-        const glow = c.createRadialGradient(x, mid, 0, x, mid, 40);
-        glow.addColorStop(0, "rgba(255,214,150,0.95)");
-        glow.addColorStop(1, "rgba(255,181,71,0)");
-        c.shadowBlur = 0;
-        c.fillStyle = glow;
-        c.fillRect(x - 40, 0, 80, h);
+        const spark = c.createRadialGradient(x, mid, 0, x, mid, 30);
+        spark.addColorStop(0, "rgba(255,214,150,0.95)");
+        spark.addColorStop(1, "rgba(255,181,71,0)");
+        c.fillStyle = spark;
+        c.fillRect(x - 30, 0, 60, h);
       }
     };
     id = requestAnimationFrame(draw);
@@ -340,7 +354,7 @@ export function VoiceRibbon({ voice }: { voice: VoiceControls }) {
   }, []);
   return (
     <div className="hud-ribbon" data-state={voice.state} aria-hidden="true">
-      <canvas ref={canvas} width={1200} height={90} />
+      <canvas ref={canvas} width={720} height={54} />
     </div>
   );
 }

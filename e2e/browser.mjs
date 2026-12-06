@@ -63,6 +63,8 @@ export async function bootGame(page, origin, until) {
   await page.waitForFunction(
     () => window.__nightCompanion?.game.signals.gear === "D",
   );
+  // The game clock starts once the models have loaded and shaders compiled.
+  await page.waitForSelector('.game[data-ready="true"]', { timeout: 120_000 });
 }
 
 export async function openPause(page) {
