@@ -662,13 +662,16 @@ function CarCameraShots({ game }: { game: Game }) {
     for (const d of game.detections)
       if (d.camera === name) detected.set(d.trackId, d);
     // Like a real surround view, the still is a virtual view cut from the
-    // fisheye: it turns up to 30° towards the nearest detected person, so
-    // someone at the edge of the fisheye still ends up in the picture.
+    // fisheye: it turns up to 30° towards the nearest detected person (or
+    // Lena, when only she is in view), so someone at the edge of the
+    // fisheye still ends up in the picture.
     const nearest = [...detected.values()].sort(
       (a, b) => a.distance - b.distance,
     )[0];
+    const seesLena = game.userCameras.includes(name);
     const target =
-      nearest && game.world.people.find((p) => p.id === nearest.trackId);
+      (nearest && game.world.people.find((p) => p.id === nearest.trackId)) ??
+      (seesLena ? game.world.lena : undefined);
     let pan = 0;
     if (target) {
       const turn = bearing(camera.position, target) - pose.heading;
@@ -737,14 +740,13 @@ function CarCameraShots({ game }: { game: Game }) {
     c.lineWidth = 3;
     c.font = "700 17px Overpass, system-ui, sans-serif";
     c.textBaseline = "bottom";
-    for (const d of detected.values()) {
-      const person = game.world.people.find((p) => p.id === d.trackId);
-      if (!person) continue;
+    /** Boxes someone standing at x, z; false when they are out of frame. */
+    const mark = (px: number, pz: number, label: string, colour: string) => {
       const corners = [
-        toStill(person.x - sideX, 0, person.z - sideZ),
-        toStill(person.x + sideX, 1.8, person.z + sideZ),
+        toStill(px - sideX, 0, pz - sideZ),
+        toStill(px + sideX, 1.8, pz + sideZ),
       ];
-      if (!corners.every((p) => p.front)) continue;
+      if (!corners.every((p) => p.front)) return false;
       const [a, b] = corners as [
         (typeof corners)[number],
         (typeof corners)[number],
@@ -753,18 +755,25 @@ function CarCameraShots({ game }: { game: Game }) {
       const y = Math.min(a.y, b.y);
       const w = Math.abs(a.x - b.x);
       const h = Math.abs(a.y - b.y);
-      if (x + w < 0 || x > SHOT.width) continue;
-      people.push(d);
-      const colour = d.approaching ? "#ff5a4f" : "#ffb547";
+      if (x + w < 0 || x > SHOT.width) return false;
       c.strokeStyle = colour;
       c.strokeRect(x, y, w, h);
-      const label = `Person · ${d.distance_m} m`;
       const width = c.measureText(label).width + 12;
       c.fillStyle = colour;
       c.fillRect(x, y - 24, width, 24);
       c.fillStyle = "#0b0f12";
       c.fillText(label, x + 6, y - 3);
+      return true;
+    };
+    for (const d of detected.values()) {
+      const person = game.world.people.find((p) => p.id === d.trackId);
+      if (!person) continue;
+      const colour = d.approaching ? "#ff5a4f" : "#ffb547";
+      if (mark(person.x, person.z, `Person · ${d.distance_m} m`, colour))
+        people.push(d);
     }
+    const showsYou =
+      seesLena && mark(game.world.lena.x, game.world.lena.z, "You", "#6cc4ff");
     // Camera name and a running clock, like the car's own recordings.
     const seconds = Math.floor(game.clock) % 60;
     c.fillStyle = "rgba(0,0,0,0.55)";
@@ -781,6 +790,7 @@ function CarCameraShots({ game }: { game: Game }) {
     );
     return {
       camera: name,
+      showsYou,
       image: still.toDataURL("image/jpeg", 0.75),
       people: people.map((d) => ({
         trackId: d.trackId,

@@ -74,7 +74,7 @@ describe("voice session endpoint", () => {
       "For urgent approach, interrupt even mid-story.",
     );
     expect(credentials.systemPrompt).toContain(
-      "Take hidden phrases literally. The server handles them.",
+      "Take hidden phrases literally; the server acts.",
     );
     expect(credentials.systemPrompt).not.toContain("{{user_name}}");
     expect(response.body).not.toMatch(/server-key|upstream-detail/);

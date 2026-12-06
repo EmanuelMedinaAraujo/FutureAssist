@@ -18,6 +18,8 @@ export type CameraShot = {
   /** JPEG data URL. */
   image: string;
   people: ShotPerson[];
+  /** Lena herself is in the picture, marked “You”. */
+  showsYou: boolean;
   /** Why it is on the phone: Mara was asked, or a warning shows who. */
   reason: "asked" | "warning";
   takenAt: number;
@@ -50,6 +52,7 @@ type ShotGame = {
     camera: CameraName;
     distance: number;
   }[];
+  userCameras?: readonly CameraName[];
   world: World;
 };
 
@@ -81,6 +84,16 @@ export function likelyCamera(game: ShotGame): CameraName {
   const camera = nearest && cameraFor(game, nearest.trackId);
   if (camera) return camera;
   const { car, lena } = game.world;
+  // “Can you see me?”: the camera that sees her most head-on.
+  const offAxis = (name: CameraName) => {
+    const pose = cameraPose(car, cameras.indexOf(name));
+    const turn = bearing(pose, lena) - pose.heading;
+    return Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
+  };
+  const seeing = [...(game.userCameras ?? [])].sort(
+    (a, b) => offAxis(a) - offAxis(b),
+  )[0];
+  if (seeing) return seeing;
   const towards = bearing(car, lena) - (car.heading ?? 0);
   const index = Math.round(towards / (Math.PI / 2));
   return cameras[((index % 4) + 4) % 4] ?? "rear";

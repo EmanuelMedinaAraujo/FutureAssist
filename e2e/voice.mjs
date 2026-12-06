@@ -268,12 +268,18 @@ async function run() {
   await until("the offer playback to finish", () =>
     sent("voice.state", (m) => m.state === "listening", offerReply.at),
   );
-  await page.getByText(/Mara is offering to stay on the line/i).waitFor();
+  await page.getByText(/Mara is offering to call you/i).waitFor();
   await page.keyboard.press("y");
+  // Mara then calls the phone; Y picks up.
   const phone = page.getByRole("region", { name: "Phone", exact: true });
   await phone
     .getByRole("status")
-    .filter({ hasText: /^On call · car speakers$/ })
+    .filter({ hasText: /^Night Companion is calling$/ })
+    .waitFor();
+  await page.keyboard.press("y");
+  await phone
+    .getByRole("status")
+    .filter({ hasText: /^On call$/ })
     .waitFor();
 
   const micStarted = performance.now();

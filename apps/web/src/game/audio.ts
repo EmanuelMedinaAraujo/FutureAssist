@@ -161,6 +161,48 @@ export class GameAudio {
     });
   }
 
+  /**
+   * A phone ringing until the returned function stops it: Lena's phone a
+   * bright double trill, a friend's phone across town softer and lower.
+   */
+  ring(kind: "own" | "friend" = "own") {
+    const tones = kind === "own" ? [1320, 1760] : [880, 1100];
+    const level = kind === "own" ? 0.035 : 0.02;
+    const burst = () => {
+      const ctx = this.ok();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      for (let i = 0; i < 2; i++) {
+        const start = now + i * 0.42;
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(level, start + 0.02);
+        gain.gain.setValueAtTime(level, start + 0.3);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.36);
+        gain.connect(ctx.destination);
+        tones.forEach((frequency, j) => {
+          const osc = ctx.createOscillator();
+          osc.type = "sine";
+          osc.frequency.value = frequency;
+          // A fast warble between the two tones, like a phone trill.
+          const trill = ctx.createGain();
+          trill.gain.value = 0;
+          for (let t = 0; t < 0.36; t += 0.05)
+            trill.gain.setValueAtTime(
+              (Math.round(t / 0.05) + j) % 2,
+              start + t,
+            );
+          osc.connect(trill).connect(gain);
+          osc.start(start);
+          osc.stop(start + 0.37);
+        });
+      }
+    };
+    burst();
+    const timer = window.setInterval(burst, 2600);
+    return () => window.clearInterval(timer);
+  }
+
   stopAll() {
     this.hum?.gain.setTargetAtTime(0.0001, this.ctx?.currentTime ?? 0, 0.3);
     this.hum = undefined;

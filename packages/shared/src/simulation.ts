@@ -12,6 +12,7 @@ export const directions = [
   "ahead_left",
 ] as const;
 export const cameras = ["front", "right", "rear", "left"] as const;
+export type CameraName = (typeof cameras)[number];
 
 export const vehicleSettings = z.strictObject({
   gear: z.enum(["P", "D", "R"]),
@@ -68,6 +69,8 @@ export const simulationInput = z.discriminatedUnion("type", [
     detections: z.array(detection).max(128),
     landmarkDistance: z.number().min(0).max(150),
     landmarkDirection: z.enum(directions).optional(),
+    /** The car cameras that can see Lena herself, once she is out. */
+    userCameras: z.array(z.enum(cameras)).max(4).optional(),
     cameraLuminance: z.number().min(0).max(1).optional(),
     position: z
       .object({

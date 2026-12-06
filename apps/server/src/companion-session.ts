@@ -105,7 +105,6 @@ export function createCompanionSession({
   let frame: PerceptionFrame | undefined;
   let socketReady = false;
   let voiceReady = false;
-  let walkAccepted = false;
   let closing:
     | { afterReply: boolean; sent: boolean; reason?: EndReason }
     | undefined;
@@ -199,32 +198,43 @@ export function createCompanionSession({
     }
     if (!socketReady || !voiceReady) return;
     start();
-    walkAccepted = true;
+    // Mara now calls her phone; the call moves there once she picks up.
+    session.ringing = true;
     transition("COMPANION_CAR");
     resetSilence();
+  }
+
+  /** She picks up Mara's call on her phone, or turns it down. */
+  function answer(accept: boolean) {
+    const followingUp =
+      session.state === "ESCALATING" || session.state === "RESOLVED";
+    if (
+      !session.ringing ||
+      session.onPhone ||
+      !(session.state === "COMPANION_CAR" || (followingUp && voiceReady))
+    )
+      return false;
+    session.ringing = false;
+    if (!accept) {
+      closing = { reason: "user_request", afterReply: false, sent: false };
+      end("user_request");
+      publishVoiceClosure();
+      return true;
+    }
+    session.onPhone = true;
+    if (followingUp) publish();
+    else transition("COMPANION_PHONE");
+    resetSilence();
+    send({ type: "session.event", event: "handover_to_phone" });
+    return true;
   }
 
   function observe(
     next: VehicleSignals,
     nextFrame: PerceptionFrame | undefined,
   ) {
-    const opened = next.driverDoor === "open" && signals?.driverDoor !== "open";
     signals = { ...next };
     frame = nextFrame;
-    const followingUp =
-      session.state === "ESCALATING" || session.state === "RESOLVED";
-    if (
-      opened &&
-      !session.onPhone &&
-      walkAccepted &&
-      (session.state === "COMPANION_CAR" || (followingUp && voiceReady))
-    ) {
-      session.onPhone = true;
-      if (followingUp) publish();
-      else transition("COMPANION_PHONE");
-      send({ type: "session.event", event: "handover_to_phone" });
-      return;
-    }
     if (!["DRIVING", "ARRIVED", "ASSESSING"].includes(session.state)) return;
     // Reversing into a bay counts as arriving: Mara can offer company while
     // the car parks instead of only after the engine is off.
@@ -273,6 +283,7 @@ export function createCompanionSession({
 
   function finish(state: SessionState, reason: SessionOutcome) {
     session.endedAt = Date.now();
+    session.ringing = false;
     transition(state);
     safety.sessionEnded(session.sessionId, reason);
   }
@@ -303,6 +314,7 @@ export function createCompanionSession({
     snapshot: () => session,
     observe,
     respond,
+    answer,
     drop,
     voiceConnected: () => socketReady && voiceReady,
     end,
@@ -321,7 +333,6 @@ export function createCompanionSession({
       )
         send({ type: "session.close_voice" });
       session = fresh();
-      walkAccepted = false;
       closing = undefined;
       signals = frame = lastLocation = undefined;
       locationAt = silenceAt = Infinity;
@@ -434,6 +445,13 @@ export function createCompanionSession({
         safety.alertFriends(session.sessionId, trigger);
       else safety.alertFriends(session.sessionId, trigger, firstName);
       return true;
+    },
+    /**
+     * A warning or its correction is conversation: the silence check-in
+     * starts counting again, so it never crowds out what Mara just said.
+     */
+    noticed() {
+      if (isCompanionActive(session.state)) resetSilence();
     },
     escalate() {
       if (session.startedAt !== undefined && session.endedAt === undefined)

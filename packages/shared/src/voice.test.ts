@@ -94,7 +94,7 @@ describe("injected events", () => {
       "don’t panic",
       "coming for you",
       "probably heading to their car",
-      "says hi.",
+      "I was able to contact",
       "112",
       "one one two",
       "silence_check_in",

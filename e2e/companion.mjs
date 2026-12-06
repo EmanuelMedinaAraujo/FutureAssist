@@ -330,7 +330,7 @@ async function run() {
     /(?:would you like|do you want|want me to|shall i|can i).*(?:compan(?:y|ion)|stay|walk|come)|(?:compan(?:y|ion)|stay|walk).*\?/i,
   );
   await until("the offered state", () => state("OFFERED"));
-  await page.getByText(/Mara is offering to stay on the line/i).waitFor();
+  await page.getByText(/Mara is offering to call you/i).waitFor();
   await page.getByText("Answer with the keyboard").waitFor();
   if (mode === "companion") await capture(page, "companion-guard");
   if (mode === "decline") return verifyDecline(page, guard);
@@ -352,14 +352,37 @@ async function run() {
     state("COMPANION_CAR"),
   );
   measure("Yes audio starts → companion car", yesAt, accepted.at);
+  // A yes makes Mara call Lena's phone; the call moves once she answers.
   const phone = page.getByRole("region", { name: "Phone", exact: true });
   await phone
     .getByRole("status")
-    .filter({ hasText: /^On call · car speakers$/ })
+    .filter({ hasText: /^Night Companion is calling$/ })
     .waitFor();
+  await phone.getByRole("button", { name: "Answer call" }).waitFor();
+  await page.getByText("Mara is calling your phone.").waitFor();
+  if (mode === "companion") await capture(page, "companion-incoming");
+  const answerAt = performance.now();
+  await page.keyboard.press("y");
+  const handover = await until("phone handover", () =>
+    state("COMPANION_PHONE"),
+  );
+  assert.equal(handover.data.sessionId, accepted.data.sessionId);
+  await phone
+    .getByRole("status")
+    .filter({ hasText: /^On call$/ })
+    .waitFor();
+  measure("Answer → phone display active", answerAt);
   await phone.getByRole("button", { name: "Mute", exact: true }).waitFor();
   await phone.getByRole("button", { name: "End call" }).waitFor();
   await phone.getByText("Secret phrases", { exact: true }).waitFor();
+  const sessionEvent = await until("Mara hearing that Lena picked up", () =>
+    delivered("[SESSION handover_to_phone]", handover.at),
+  );
+  measure("Answer → handover event delivered", answerAt, sessionEvent.at);
+  // Picking up gets a short greeting and the way to the lift.
+  if (mode === "companion")
+    await callSpeech("Pick-up", sessionEvent, /\b(?:lift|elevator)\b/i);
+
   await page.getByText("Get out", { exact: true }).waitFor();
   await page.keyboard.press("e");
   const door = await until("the driver to exit", () =>
@@ -369,20 +392,6 @@ async function run() {
       accepted.at,
     ),
   );
-  const handover = await until("phone handover", () =>
-    state("COMPANION_PHONE"),
-  );
-  assert.equal(handover.data.sessionId, accepted.data.sessionId);
-  await phone
-    .getByRole("status")
-    .filter({ hasText: /^On call$/ })
-    .waitFor();
-  measure("Door open → phone display active", door.at);
-  const sessionEvent = await until("Mara receiving the handover", () =>
-    delivered("[SESSION handover_to_phone]", handover.at),
-  );
-  measure("Door open → handover event delivered", door.at, sessionEvent.at);
-
   await until("the driver door to close", () =>
     appSent("vehicle.set", (m) => m.patch.driverDoor === "closed", door.at),
   );
@@ -394,16 +403,6 @@ async function run() {
   if (mode === "escalation") return verifyEscalation(page, handover);
   if (mode === "phrases") return verifyPhrases(page, yesAt);
 
-  // The call just continues on the phone; Mara does not announce it.
-  await new Promise((resolve) => setTimeout(resolve, 3000));
-  assert.equal(
-    appSent(
-      "voice.transcript",
-      (m) => m.role === "agent" && /\b(?:phone|company)\b/i.test(m.text),
-      sessionEvent.at,
-    ),
-    undefined,
-  );
   assert.equal(event("voice socket closed", undefined, door.at), undefined);
 
   await page.evaluate(() => window.__nightCompanion.game.teleport(0, 0, 0));
@@ -583,7 +582,7 @@ async function verifyDecline(page, guard) {
   measure("ENDED_BY_USER → voice transport closed", ended.at, closed.at);
 
   await page
-    .getByText(/Mara is offering to stay on the line/i)
+    .getByText(/Mara is offering to call you/i)
     .waitFor({ state: "hidden" });
   await page
     .getByRole("region", { name: "Phone", exact: true })
@@ -793,6 +792,14 @@ async function verifyEscalation(page, handover) {
   await anna.getByText("No answer", { exact: true }).waitFor();
   const mom = page.getByRole("article", { name: "Mom’s phone" });
   await mom.getByText("Ringing", { exact: true }).waitFor();
+  // Mom is at home in Bonn, not in Anna's flat.
+  await page
+    .getByRole("region", { name: /^Meanwhile at Mom’s house/ })
+    .waitFor();
+  assert.equal(
+    await page.locator('.friend-room[data-room="house"]').count(),
+    1,
+  );
   await capture(page, "friends-phones");
 
   const ackAt = performance.now();
@@ -813,7 +820,7 @@ async function verifyEscalation(page, handover) {
   const sent = await until("the covert confirmation reaching Gemini", () =>
     delivered(covert, notice.at),
   );
-  await callSpeech("Covert acknowledgement", sent, /mom says hi/i);
+  await callSpeech("Covert acknowledgement", sent, /\bable to contact mom\b/i);
   await mom.getByText("Acknowledged", { exact: true }).waitFor();
   assert.equal(
     records.filter(

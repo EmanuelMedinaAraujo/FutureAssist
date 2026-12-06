@@ -67,6 +67,10 @@ function setup(classifyEnd?: EndClassifier) {
       frame,
     );
   }
+  /** She picks up Mara's call on her phone. */
+  function pickUp() {
+    return session.answer(true);
+  }
   return {
     session,
     state,
@@ -77,6 +81,7 @@ function setup(classifyEnd?: EndClassifier) {
     park,
     accept,
     openDoor,
+    pickUp,
     announce,
     tick,
   };
@@ -136,6 +141,7 @@ describe("companion session", () => {
       voice,
       park,
       openDoor,
+      pickUp,
       messages,
       tick,
     } = setup();
@@ -155,8 +161,8 @@ describe("companion session", () => {
       sessionId,
       userName: "Lena",
     });
-    openDoor();
-    openDoor();
+    pickUp();
+    pickUp();
     expect(state()).toBe("COMPANION_PHONE");
     expect(
       messages.filter((message) => message.type === "session.event"),
@@ -238,10 +244,10 @@ describe("companion session", () => {
   });
 
   it("keeps the same ID across socket and voice loss, and escalates after the reconnect window expires", () => {
-    const { accept, openDoor, session, state, messages, safety, voice, tick } =
+    const { accept, pickUp, session, state, messages, safety, voice, tick } =
       setup();
     accept();
-    openDoor();
+    pickUp();
     const { sessionId } = session.snapshot();
     session.socket(false);
     voice("ended");
@@ -283,14 +289,48 @@ describe("companion session", () => {
     expect(safety.connectionLost).not.toHaveBeenCalled();
   });
 
+  it("rings her phone after she accepts and moves the call only when she picks up", () => {
+    const { accept, openDoor, pickUp, session, state, messages } = setup();
+    accept();
+    expect(session.snapshot()).toMatchObject({
+      state: "COMPANION_CAR",
+      ringing: true,
+      onPhone: false,
+    });
+    // Getting out does not answer the phone.
+    openDoor();
+    expect(state()).toBe("COMPANION_CAR");
+    expect(pickUp()).toBe(true);
+    expect(session.snapshot()).toMatchObject({
+      state: "COMPANION_PHONE",
+      ringing: false,
+      onPhone: true,
+    });
+    expect(messages.filter(({ type }) => type === "session.event")).toEqual([
+      { type: "session.event", event: "handover_to_phone" },
+    ]);
+    expect(pickUp()).toBe(false);
+  });
+
+  it("ends the call when she declines it on the phone", () => {
+    const { accept, session, state, messages } = setup();
+    accept();
+    expect(session.answer(false)).toBe(true);
+    expect(state()).toBe("ENDED_BY_USER");
+    expect(session.snapshot().ringing).toBe(false);
+    expect(messages).toContainEqual(
+      expect.objectContaining({ type: "session.close_voice" }),
+    );
+  });
+
   it("hands over an accepted call while its escalation remains active", () => {
-    const { accept, openDoor, session, state, messages, safety } = setup();
+    const { accept, pickUp, session, state, messages, safety } = setup();
     accept();
     const { sessionId } = session.snapshot();
     session.alertFriends("code_phrase");
     session.escalate();
-    openDoor();
-    openDoor();
+    pickUp();
+    pickUp();
     expect(state()).toBe("ESCALATING");
     expect(session.snapshot()).toMatchObject({ sessionId, onPhone: true });
     expect(messages.filter(({ type }) => type === "session.event")).toEqual([
@@ -301,9 +341,9 @@ describe("companion session", () => {
   });
 
   it("denies a landmark-only tool request and allows one paired with a final microphone confirmation", async () => {
-    const { accept, openDoor, session, state, safety, tick } = setup();
+    const { accept, pickUp, session, state, safety, tick } = setup();
     accept();
-    openDoor();
+    pickUp();
     const unrelated = session.endFromTool("safe_arrival");
     tick(1200);
     expect(await unrelated).toBe(false);
@@ -326,9 +366,9 @@ describe("companion session", () => {
 
   it("ends when a meaning check confirms an arrival said in other words", async () => {
     const classify = vi.fn<EndClassifier>(async (text) => /made it/.test(text));
-    const { accept, openDoor, session, state } = setup(classify);
+    const { accept, pickUp, session, state } = setup(classify);
     accept();
-    openDoor();
+    pickUp();
     session.transcript("2", "Thanks Mara, I made it, the lift is here. Night!");
     const tool = session.endFromTool("safe_arrival");
     await vi.advanceTimersByTimeAsync(1200);
@@ -343,9 +383,9 @@ describe("companion session", () => {
 
   it("keeps the call when the meaning check disagrees", async () => {
     const classify = vi.fn<EndClassifier>(async () => false);
-    const { accept, openDoor, session, state } = setup(classify);
+    const { accept, pickUp, session, state } = setup(classify);
     accept();
-    openDoor();
+    pickUp();
     session.transcript("2", "Almost at the lift, a few more steps.");
     const tool = session.endFromTool("safe_arrival");
     await vi.advanceTimersByTimeAsync(1200);
@@ -356,18 +396,10 @@ describe("companion session", () => {
   it.each(["Hang up.", "Bye, you can hang up.", "Goodbye, Mara."])(
     "ends on %s without waiting for a model tool",
     async (text) => {
-      const {
-        accept,
-        openDoor,
-        session,
-        state,
-        safety,
-        messages,
-        voice,
-        tick,
-      } = setup();
+      const { accept, pickUp, session, state, safety, messages, voice, tick } =
+        setup();
       accept();
-      openDoor();
+      pickUp();
       const tool = session.endFromTool("user_request");
       session.transcript("hangup", text);
       expect(await tool).toBe(true);

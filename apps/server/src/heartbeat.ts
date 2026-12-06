@@ -160,6 +160,7 @@ export function createHeartbeatTracker(
     const garage = createGarage(send, {
       observe: companion.observe,
       state: () => companion.snapshot().state,
+      noticed: companion.noticed,
     });
     function bindSafety(id: string) {
       unbind?.();
@@ -364,6 +365,12 @@ export function createHeartbeatTracker(
           break;
         case "session.offer_response":
           companion.respond(parsed.accept);
+          break;
+        case "session.call_answer":
+          log("session.call_answer", {
+            accept: parsed.accept,
+            answered: companion.answer(parsed.accept),
+          });
           break;
         case "session.end":
           if (parsed.id)

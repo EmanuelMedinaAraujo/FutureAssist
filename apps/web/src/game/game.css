@@ -11,6 +11,19 @@
   font-family: var(--font);
   user-select: none;
 }
+/* Everything of the garage. A friend's call narrows it, like a narrower
+   browser window, so Lena's phone stays in view beside the friend. */
+.game-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transition:
+    right 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
+    bottom 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.game[data-split="true"] .game-stage {
+  right: 50%;
+}
 .game-viewport {
   position: absolute;
   inset: 0;
@@ -104,7 +117,8 @@
 }
 
 /* Nothing but the loading veil until the scene is ready. */
-.game[data-ready="false"] > :not(.game-viewport) {
+.game[data-ready="false"] > :not(.game-stage),
+.game[data-ready="false"] .game-stage > :not(.game-viewport) {
   visibility: hidden;
 }
 
@@ -534,6 +548,87 @@
   font-size: 1.1rem;
   font-weight: 900;
   box-shadow: 0 0 22px rgba(255, 181, 71, 0.45);
+}
+/* Mara calling: the whole screen is the incoming call. */
+.hud-phone[data-ringing="true"] {
+  animation: phone-buzz 1.3s ease-in-out infinite;
+}
+.hud-phone-incoming {
+  align-items: center;
+  text-align: center;
+  gap: 0.35rem;
+  padding-top: 3.2rem;
+}
+.hud-phone-incoming-kicker {
+  margin: 0 0 0.9rem;
+  color: var(--concrete);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.hud-phone-incoming-avatar {
+  width: 78px;
+  height: 78px;
+  margin-bottom: 0.4rem;
+  font-size: 2rem;
+  animation: ring 1.2s ease-out infinite;
+}
+.hud-phone-incoming .hud-phone-status {
+  color: var(--concrete);
+}
+.hud-phone-incoming-buttons {
+  display: flex;
+  justify-content: space-around;
+  width: 100%;
+  margin-top: auto;
+  padding-bottom: 0.6rem;
+}
+.hud-phone-incoming-buttons button {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  border: 0;
+  background: none;
+  color: var(--lamp);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.hud-phone-incoming-buttons button span {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  font-size: 1.4rem;
+}
+.hud-phone-incoming-buttons .decline span {
+  background: #e5484d;
+}
+.hud-phone-incoming-buttons .answer span {
+  background: var(--go);
+  color: #08160e;
+  animation: ring 1.2s ease-out infinite;
+}
+.hud-phone-incoming-buttons kbd {
+  margin-left: 0.2rem;
+}
+@keyframes phone-buzz {
+  0%,
+  60%,
+  100% {
+    transform: none;
+  }
+  64%,
+  72% {
+    transform: translateX(-2px) rotate(-0.6deg);
+  }
+  68%,
+  76% {
+    transform: translateX(2px) rotate(0.6deg);
+  }
 }
 .hud-phone-avatar[data-speaking="true"] {
   animation: ring 1.2s ease-out infinite;
@@ -1005,13 +1100,8 @@
 }
 
 /* ----------------------------------------- friend call (split screen) */
-/* While the friend's half is open, the garage HUD centres on the left half. */
+/* While the friend's half is open, the narrowed garage drops its help. */
 @media (min-width: 761px) {
-  .game[data-split="true"] .hud-top,
-  .game[data-split="true"] .hud-bottom {
-    left: 25%;
-    width: min(640px, 46vw);
-  }
   .game[data-split="true"] .hud-help {
     display: none;
   }
@@ -1049,7 +1139,11 @@
   position: relative;
   z-index: 1;
   padding: clamp(1rem, 3vw, 2rem) clamp(1rem, 3vw, 2.2rem) 1rem;
-  background: linear-gradient(rgba(14, 10, 8, 0.85), rgba(14, 10, 8, 0));
+  background: linear-gradient(
+    rgba(14, 10, 8, 0.9),
+    rgba(14, 10, 8, 0.7) 70%,
+    rgba(14, 10, 8, 0)
+  );
   color: #fbf1e3;
 }
 .friend-call-kicker {
@@ -1162,6 +1256,12 @@
 .friend-call[data-status="timed_out"] .friend-call-result {
   color: #ffb3a8;
 }
+.friend-call[data-room="flat"] {
+  background: #1d2233;
+}
+.friend-call[data-room="house"] {
+  background: #5b4632;
+}
 @keyframes friend-call-in {
   from {
     transform: translateX(100%);
@@ -1182,6 +1282,10 @@
   }
 }
 @media (max-width: 760px) {
+  .game[data-split="true"] .game-stage {
+    right: 0;
+    bottom: 58%;
+  }
   .friend-call {
     top: auto;
     width: 100%;

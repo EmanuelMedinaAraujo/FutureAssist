@@ -1,4 +1,5 @@
 import {
+  type CameraName,
   type Detection,
   parkedSignals,
   type SessionState,
@@ -300,6 +301,8 @@ export class Game {
   gear: "D" | "R" | "P" = "D";
   braking = false;
   detections: Detection[] = [];
+  /** The car cameras that can see Lena herself. */
+  userCameras: readonly CameraName[] = [];
   keys = new Set<string>();
   /** Mouse-look offsets in radians; yaw is added to Lena's heading in third person. */
   lookYaw = 0;
@@ -913,6 +916,7 @@ export class Game {
           d.approaching !== this.detections[i]?.approaching,
       );
     this.detections = frame.detections;
+    this.userCameras = frame.userCameras ?? [];
     if (changed) this.version++;
     const key = JSON.stringify(frame);
     if (key !== this.lastFrame && this.send(frame)) this.lastFrame = key;

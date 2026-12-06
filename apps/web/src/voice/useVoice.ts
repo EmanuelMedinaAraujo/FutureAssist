@@ -58,6 +58,7 @@ type CameraStill = {
     direction: string;
     approaching: boolean;
   }[];
+  showsYou: boolean;
 };
 
 export function useVoice(
@@ -166,10 +167,14 @@ export function useVoice(
                 .catch(() => undefined);
             break;
           case "session.event":
-            // The call simply continues on the phone: Mara needs to know,
-            // but there is nothing to say about it.
-            if (call && !call.endReason)
-              call.provider?.injectContext(formatSession(message.event));
+            if (!call || call.endReason) break;
+            // Picking up her phone gets a greeting and the way to the lift;
+            // a reconnect just carries on.
+            if (message.event === "handover_to_phone")
+              void call.provider
+                ?.deliverSafetyNotice(formatSession(message.event))
+                .catch(() => undefined);
+            else call.provider?.injectContext(formatSession(message.event));
             break;
           case "session.close_voice":
             if (call && message.afterReply)
@@ -379,6 +384,7 @@ export function useVoice(
       return JSON.stringify({
         status: "shown_on_phone",
         camera: still.camera,
+        user_in_view: still.showsYou,
         people: still.people.map(({ distance_m, direction, approaching }) => ({
           distance_m,
           direction,

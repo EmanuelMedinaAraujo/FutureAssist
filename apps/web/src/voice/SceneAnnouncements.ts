@@ -103,10 +103,17 @@ export class SceneAnnouncements {
             ? Infinity
             : now + SAFETY_MAX_AGE_MS,
       };
-      // A handover acknowledgment can wait for a break in conversation.
-      if (event.type !== "handover_to_phone") {
+      // Only news about a person may cut Mara off once its wait is over. A
+      // check-in or a landmark waits for a pause, so it never talks over a
+      // warning or its correction.
+      if (track !== undefined) {
         item.timer = setTimeout(
           () => this.dispatch(item, true),
+          Math.max(0, dispatchAt - now),
+        );
+      } else if (event.type !== "handover_to_phone") {
+        item.timer = setTimeout(
+          () => this.flush(),
           Math.max(0, dispatchAt - now),
         );
       }
@@ -118,9 +125,15 @@ export class SceneAnnouncements {
   flush() {
     if (!this.canSend()) return false;
     const now = Date.now();
-    // A turn-away waits until its warning has been heard.
-    const ready = [...this.pending].filter(
-      (item) => item.type !== "person_moved_away" || now >= item.dispatchAt,
+    // A turn-away waits until its warning has been heard, and anything
+    // that is not about a person waits behind it.
+    const correcting = [...this.pending].some(
+      (item) => item.type === "person_moved_away",
+    );
+    const ready = [...this.pending].filter((item) =>
+      item.type === "person_moved_away"
+        ? now >= item.dispatchAt
+        : item.track !== undefined || !correcting,
     );
     for (const item of ready) {
       if (

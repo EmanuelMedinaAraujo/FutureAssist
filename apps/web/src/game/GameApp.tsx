@@ -235,6 +235,21 @@ export function GameApp({
       connection.send({ type: "session.offer_response", accept }),
     [connection],
   );
+  // After a yes, Mara calls Lena's phone; the call moves once she picks up.
+  const ringing = Boolean(session?.ringing && session.endedAt === undefined);
+  const answerCall = useCallback(
+    (accept: boolean) =>
+      connection.send({ type: "session.call_answer", accept }),
+    [connection],
+  );
+  const friendRinging = friendCall?.alert.status === "ringing";
+  // An incoming call frees the mouse, so its buttons can be clicked.
+  useEffect(() => {
+    if (!ringing && !friendRinging) return;
+    if (document.pointerLockElement) document.exitPointerLock();
+    const stop = sound.current.ring(ringing ? "own" : "friend");
+    return stop;
+  }, [ringing, friendRinging]);
 
   // Keyboard: always live, no focus needed. Esc opens the menu.
   useEffect(() => {
@@ -299,6 +314,10 @@ export function GameApp({
       if (key === "e" && game.exitCar()) sound.current.door(callLive);
       if (key === "v") game.toggleView();
       if (key === " " && game.phase === "intro") game.skipIntro();
+      if (ringing && (key === "y" || key === "n")) {
+        answerCall(key === "y");
+        return;
+      }
       if (stage === "OFFERED" && (key === "y" || key === "n"))
         respond(key === "y");
       if (key === "enter" && game.arrived && callActive)
@@ -316,7 +335,17 @@ export function GameApp({
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", clear);
     };
-  }, [game, paused, stage, callActive, callLive, respond, connection]);
+  }, [
+    game,
+    paused,
+    stage,
+    callActive,
+    callLive,
+    respond,
+    connection,
+    ringing,
+    answerCall,
+  ]);
 
   // Mouse look: click to capture the mouse; Esc releases it and pauses.
   useEffect(() => {
@@ -407,17 +436,25 @@ export function GameApp({
       <KeyPrompt keys={["Y", "N"]}>Answer with the keyboard</KeyPrompt>
     </>
   );
-  if (game.phase === "intro") {
+  if (ringing && game.phase !== "lift") {
+    objective = <>Mara is calling your phone.</>;
+    prompt = (
+      <>
+        <KeyPrompt keys={["Y"]}>Answer</KeyPrompt>
+        <KeyPrompt keys={["N"]}>Decline</KeyPrompt>
+      </>
+    );
+  } else if (game.phase === "intro") {
     // Mara can ask while the car is still reversing into the bay.
     if (state === "OFFERED") {
-      objective = <>Mara is offering to stay on the line while you walk.</>;
+      objective = <>Mara is offering to call you while you walk.</>;
       prompt = offerPrompts;
     } else prompt = <KeyPrompt keys={["Space"]}>Skip</KeyPrompt>;
   } else if (game.phase === "lift") {
     // The ending plays without objectives or prompts.
   } else if (!onFoot) {
     if (state === "OFFERED") {
-      objective = <>Mara is offering to stay on the line while you walk.</>;
+      objective = <>Mara is offering to call you while you walk.</>;
       prompt = offerPrompts;
     } else if (
       state === "COMPANION_CAR" ||
@@ -464,84 +501,95 @@ export function GameApp({
       data-view={game.view}
       data-ready={sceneReady}
     >
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: clicking the 3D view captures the mouse; the keyboard works without it */}
-      {/* biome-ignore lint/a11y/useKeyWithClickEvents: keyboard controls are global, see the keydown handler */}
-      <div
-        ref={viewport}
-        className="game-viewport"
-        onClick={() => {
-          if (onFoot && !paused) void viewport.current?.requestPointerLock?.();
-        }}
-        onContextMenu={(e) => e.preventDefault()}
-      >
-        <Suspense fallback={null}>
-          {fontsReady && (
-            <GameScene
-              game={game}
-              onFrame={onFrame}
-              onReady={() => setSceneLoaded(true)}
-            />
+      {/* The garage and its HUD; a friend's call narrows it to the left. */}
+      <div className="game-stage">
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: clicking the 3D view captures the mouse; the keyboard works without it */}
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: keyboard controls are global, see the keydown handler */}
+        <div
+          ref={viewport}
+          className="game-viewport"
+          onClick={() => {
+            if (onFoot && !paused)
+              void viewport.current?.requestPointerLock?.();
+          }}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <Suspense fallback={null}>
+            {fontsReady && (
+              <GameScene
+                game={game}
+                onFrame={onFrame}
+                onReady={() => setSceneLoaded(true)}
+              />
+            )}
+          </Suspense>
+          {!sceneReady && (
+            <LoadingScreen loaded={sceneLoaded} onBegin={begin} />
           )}
-        </Suspense>
-        {!sceneReady && <LoadingScreen loaded={sceneLoaded} onBegin={begin} />}
-      </div>
-
-      {sceneReady && <ParkAssist game={game} />}
-      {game.phase === "intro" && (
-        <div className="hud-location">
-          <p>Altstadt Garage</p>
-          <span>Level B2 · 23:47</span>
         </div>
-      )}
 
-      <div className="hud-top">
-        {objective && <p className="hud-objective">{objective}</p>}
-      </div>
-      {/* The split screen shows the friend's side itself. */}
-      <Notifications voice={voice} alerts={friendCall ? [] : alerts} />
-      {friendCall && <FriendCall shown={friendCall} connection={connection} />}
-      {game.phase !== "lift" && <Radar game={game} />}
-      <div className="hud-bottom">
-        {/* With the phone on screen, Mara's line and words live on it. */}
-        {!showPhone && (callLive || voice.state === "connecting") && (
-          <VoiceRibbon voice={voice} />
+        {sceneReady && <ParkAssist game={game} />}
+        {game.phase === "intro" && (
+          <div className="hud-location">
+            <p>Altstadt Garage</p>
+            <span>Level B2 · 23:47</span>
+          </div>
         )}
-        {!showPhone && <Subtitles voice={voice} />}
-        <div className="hud-prompts">{prompt}</div>
-      </div>
-      {showPhone && (
-        <Phone session={session} voice={voice} settings={settings} />
-      )}
-      {sceneReady && game.phase !== "lift" && !passed && (
-        <p className="hud-help">
-          {onFoot && (
-            <>
-              <kbd>W</kbd>
-              <kbd>A</kbd>
-              <kbd>S</kbd>
-              <kbd>D</kbd> walk · <kbd>Shift</kbd> run ·{" "}
-              {game.pointerLocked ? (
-                <>
-                  <kbd>Esc</kbd> frees the mouse
-                </>
-              ) : (
-                <>click for mouse look</>
-              )}{" "}
-              ·{" "}
-            </>
+
+        <div className="hud-top">
+          {objective && <p className="hud-objective">{objective}</p>}
+        </div>
+        {/* The split screen shows the friend's side itself. */}
+        <Notifications voice={voice} alerts={friendCall ? [] : alerts} />
+        {game.phase !== "lift" && <Radar game={game} />}
+        <div className="hud-bottom">
+          {/* With the phone on screen, Mara's line and words live on it. */}
+          {!showPhone && (callLive || voice.state === "connecting") && (
+            <VoiceRibbon voice={voice} />
           )}
-          <kbd>V</kbd> camera · <kbd>T</kbd> developer tools · <kbd>Esc</kbd>{" "}
-          menu
-        </p>
-      )}
-      {voice.error && (
-        <p className="hud-error" role="alert">
-          {voice.error}
-        </p>
-      )}
-      {!connection.connected && (
-        <p className="hud-error">Reconnecting to car services…</p>
-      )}
+          {!showPhone && <Subtitles voice={voice} />}
+          <div className="hud-prompts">{prompt}</div>
+        </div>
+        {showPhone && (
+          <Phone
+            session={session}
+            voice={voice}
+            settings={settings}
+            onAnswer={answerCall}
+          />
+        )}
+        {sceneReady && game.phase !== "lift" && !passed && (
+          <p className="hud-help">
+            {onFoot && (
+              <>
+                <kbd>W</kbd>
+                <kbd>A</kbd>
+                <kbd>S</kbd>
+                <kbd>D</kbd> walk · <kbd>Shift</kbd> run ·{" "}
+                {game.pointerLocked ? (
+                  <>
+                    <kbd>Esc</kbd> frees the mouse
+                  </>
+                ) : (
+                  <>click for mouse look</>
+                )}{" "}
+                ·{" "}
+              </>
+            )}
+            <kbd>V</kbd> camera · <kbd>T</kbd> developer tools · <kbd>Esc</kbd>{" "}
+            menu
+          </p>
+        )}
+        {voice.error && (
+          <p className="hud-error" role="alert">
+            {voice.error}
+          </p>
+        )}
+        {!connection.connected && (
+          <p className="hud-error">Reconnecting to car services…</p>
+        )}
+      </div>
+      {friendCall && <FriendCall shown={friendCall} connection={connection} />}
 
       {game.phase === "lift" && (
         <div className="lift-fade" data-done={passed} aria-hidden="true" />

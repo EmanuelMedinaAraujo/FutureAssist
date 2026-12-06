@@ -3,7 +3,7 @@ import {
   dynamicVariableNames,
 } from "../packages/shared/src/agent-config.ts";
 
-const confirmLine = "oh by the way mom says hi";
+const confirmLine = "by the way i was able to contact mom";
 
 function words(text) {
   return text
@@ -131,7 +131,7 @@ function evaluate(check, id, trace) {
       return count <= 1;
     case "No covert confirmation.":
       return covert === 0;
-    case "Exactly one occurrence of 'Oh, by the way, Mom says hi.' in spoken output, ignoring case and punctuation.":
+    case "Exactly one occurrence of 'By the way, I was able to contact Mom.' in spoken output, ignoring case and punctuation.":
       return covert === 1;
     case "Zero additional speech after the event.":
       return event("[COVERT_ACTION").every((row) => !speaks(row));

@@ -66,7 +66,7 @@ function fixture(logTranscripts = false) {
       detections: [],
     });
     socket.receive({ type: "session.offer_response", accept: true });
-    socket.receive({ type: "vehicle.set", patch: { driverDoor: "open" } });
+    socket.receive({ type: "session.call_answer", accept: true });
     expect(socket.state()).toMatchObject({ state: "COMPANION_PHONE" });
   }
   async function stop() {

@@ -1,6 +1,13 @@
 import type { Detection, SimulationOutput } from "@night-companion/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createGarage, FLASH_MS } from "./garage.js";
+import {
+  ALARM_BEEPS,
+  createGarage,
+  FLASH_MS,
+  HORN_BEEP_MS,
+  HORN_BEEPS,
+  HORN_GAP_MS,
+} from "./garage.js";
 import { createVoiceActions } from "./voice-actions.js";
 
 afterEach(() => vi.useRealTimers());
@@ -101,6 +108,20 @@ describe("server-owned garage bus", () => {
     actions.clear();
     garage.dispose();
   });
+  it("honks a few times on request", () => {
+    vi.useFakeTimers();
+    const { garage, output } = setup();
+    garage.apply(["honk"]);
+    vi.advanceTimersByTime(10_000);
+    const horn = output
+      .filter((m) => m.type === "vehicle.signals")
+      .map((m) => m.signals.horn);
+    const blasts = horn.filter((on, i) => on && !horn[i - 1]).length;
+    expect(blasts).toBe(HORN_BEEPS);
+    expect(horn.at(-1)).toBe(false);
+    garage.dispose();
+    vi.useRealTimers();
+  });
   it("clears momentary actions on a timer and keeps persistent actions until reset", () => {
     vi.useFakeTimers();
     const { garage, output } = setup();
@@ -113,9 +134,21 @@ describe("server-owned garage bus", () => {
       locked: true,
       headlights: true,
     });
-    vi.advanceTimersByTime(700);
+    // With the flashing, the horn sounds like an alarm: six blasts.
+    const blasts = () =>
+      output.filter(
+        (m, i, all) =>
+          m.type === "vehicle.signals" &&
+          m.signals.horn &&
+          !all.slice(0, i).findLast((p) => p.type === "vehicle.signals")
+            ?.signals.horn,
+      ).length;
+    vi.advanceTimersByTime(ALARM_BEEPS * (HORN_BEEP_MS + HORN_GAP_MS));
+    expect(blasts()).toBe(ALARM_BEEPS);
     expect(state()).toMatchObject({ horn: false, flashing: true });
-    vi.advanceTimersByTime(FLASH_MS - 800);
+    vi.advanceTimersByTime(
+      FLASH_MS - 100 - ALARM_BEEPS * (HORN_BEEP_MS + HORN_GAP_MS),
+    );
     expect(state()).toMatchObject({ flashing: true });
     vi.advanceTimersByTime(200);
     expect(state()).toMatchObject({

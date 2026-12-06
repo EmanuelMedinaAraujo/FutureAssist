@@ -98,6 +98,9 @@ export function inSight(camera: Point, person: Point, occluders: Occluder[]) {
   });
 }
 
+/** Lena is in her seat, or getting in or out of it. */
+const insideCar = ({ lena, car }: World) => distance(lena, car) < 1.3;
+
 type History = {
   samples: { t: number; d: number; x: number; z: number }[];
   approaching: boolean;
@@ -119,18 +122,20 @@ export class SimulatedPerception implements PerceptionSource {
   ): PerceptionFrame {
     const detections: Detection[] = [];
     const visible = new Set<string>();
-    for (const person of world.people) {
-      // Four cameras on the car (front, right, rear, left) that only see
-      // what is in range, in their field of view and not hidden.
-      const views = cameras.filter((_, i) => {
+    // Four cameras on the car (front, right, rear, left) that only see what
+    // is in range, in their field of view and not hidden.
+    const seenBy = (target: Point) =>
+      cameras.filter((_, i) => {
         const { heading, ...origin } = cameraPose(world.car, i);
-        const gap = bearing(origin, person) - heading;
+        const gap = bearing(origin, target) - heading;
         return (
-          distance(origin, person) <= RANGE &&
+          distance(origin, target) <= RANGE &&
           Math.cos(gap) >= Math.cos(HALF_FOV) &&
-          inSight(origin, person, this.occluders)
+          inSight(origin, target, this.occluders)
         );
       });
+    for (const person of world.people) {
+      const views = seenBy(person);
       if (!views.length) continue;
       visible.add(person.id);
       const d = distance(world.lena, person);
@@ -179,6 +184,8 @@ export class SimulatedPerception implements PerceptionSource {
         this.landmark,
       ),
       position: { x: world.lena.x, z: world.lena.z },
+      // Inside the car she is not on its outside cameras.
+      userCameras: insideCar(world) ? [] : seenBy(world.lena),
       // Approximate the cameras' exposure to ambient light, lamps and headlights.
       cameraLuminance: signals
         ? Math.min(

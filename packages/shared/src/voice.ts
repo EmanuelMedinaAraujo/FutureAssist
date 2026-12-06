@@ -28,6 +28,8 @@ export interface SceneContext {
   landmark_distance_m?: number | null;
   /** Where the landmark is relative to how she sits in the car or walks. */
   landmark_direction?: Direction | null;
+  /** The car cameras that can see her now; empty while she is out of view. */
+  user_seen_by?: string[] | null;
 }
 
 export type AnnounceEvent =

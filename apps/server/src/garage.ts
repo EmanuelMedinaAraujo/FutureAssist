@@ -12,12 +12,20 @@ import {
 
 /** Hazard flashing: about ten flashes, long enough to be noticed. */
 export const FLASH_MS = 6000;
+/** One horn blast and the pause after it. */
+export const HORN_BEEP_MS = 420;
+export const HORN_GAP_MS = 260;
+/** A request honks a few times; with the flashing it sounds like an alarm. */
+export const HORN_BEEPS = 3;
+export const ALARM_BEEPS = 6;
 
 export function createGarage(
   send: (message: SimulationOutput) => void,
   companion?: {
     observe: (signals: VehicleSignals, frame?: PerceptionFrame) => void;
     state: () => SessionState;
+    /** Someone near her was reported, so Mara has just spoken. */
+    noticed?: () => void;
   },
 ) {
   let signals = { ...parkedSignals };
@@ -43,6 +51,7 @@ export function createGarage(
       landmark: "elevator",
       landmark_distance_m: Math.round(frame.landmarkDistance),
       landmark_direction: frame.landmarkDirection ?? null,
+      user_seen_by: frame.userCameras ?? null,
     };
     const key = JSON.stringify(context);
     if (force || key !== previousContext) {
@@ -69,6 +78,7 @@ export function createGarage(
     const previous = level.get(person.trackId);
     if (previous && !previous.movedAway && person.receding) {
       previous.movedAway = true;
+      companion?.noticed?.();
       send({
         type: "scene.announce",
         urgency: "low",
@@ -88,6 +98,7 @@ export function createGarage(
     )
       return;
     level.set(person.trackId, { urgency, movedAway: false });
+    companion?.noticed?.();
     send({
       type: "scene.announce",
       urgency,
@@ -104,6 +115,25 @@ export function createGarage(
     });
   }
 
+  /** Several blasts, each one a horn edge the browser plays. */
+  function honk(times: number) {
+    clearTimeout(hornTimer);
+    let left = times;
+    signals.horn = true;
+    const release = () => {
+      signals.horn = false;
+      publish();
+      left -= 1;
+      if (left > 0)
+        hornTimer = setTimeout(() => {
+          signals.horn = true;
+          publish();
+          hornTimer = setTimeout(release, HORN_BEEP_MS);
+        }, HORN_GAP_MS);
+    };
+    hornTimer = setTimeout(release, HORN_BEEP_MS);
+  }
+
   function apply(actions: readonly VehicleAction[]) {
     for (const action of actions) {
       if (action === "headlights_on") signals.headlights = true;
@@ -117,14 +147,8 @@ export function createGarage(
           publish();
         }, FLASH_MS);
       }
-      if (action === "honk") {
-        signals.horn = true;
-        clearTimeout(hornTimer);
-        hornTimer = setTimeout(() => {
-          signals.horn = false;
-          publish();
-        }, 670);
-      }
+      if (action === "honk")
+        honk(actions.includes("flash_lights") ? ALARM_BEEPS : HORN_BEEPS);
     }
     publish();
   }

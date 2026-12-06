@@ -268,13 +268,54 @@ function CameraCard() {
           ? ` · ${count} ${count === 1 ? "person" : "people"}, nearest ${Math.min(
               ...shot.people.map((p) => p.distance_m),
             )} m`
-          : " · no one detected"}
+          : shot.showsYou
+            ? ""
+            : " · no one detected"}
+        {shot.showsYou && " · you’re in view"}
         <kbd className="hud-phone-camera-key">C</kbd>
         <button type="button" aria-label="Close camera" onClick={clearShot}>
           ✕
         </button>
       </figcaption>
     </figure>
+  );
+}
+
+/** Mara calling Lena's phone: she picks up before the call moves there. */
+function IncomingCall({ onAnswer }: { onAnswer: (accept: boolean) => void }) {
+  return (
+    <section className="hud-phone" data-ringing="true" aria-label="Phone">
+      <div className="hud-phone-screen hud-phone-incoming">
+        <div className="hud-phone-notch" />
+        <p className="hud-phone-time">23:47</p>
+        <p className="hud-phone-incoming-kicker">Incoming call</p>
+        <div className="hud-phone-avatar hud-phone-incoming-avatar">M</div>
+        <h2>Mara</h2>
+        <p className="hud-phone-status" role="status">
+          Night Companion is calling
+        </p>
+        <div className="hud-phone-incoming-buttons">
+          <button
+            type="button"
+            className="decline"
+            aria-label="Decline call"
+            onClick={() => onAnswer(false)}
+          >
+            <span aria-hidden="true">✕</span>
+            Decline <kbd>N</kbd>
+          </button>
+          <button
+            type="button"
+            className="answer"
+            aria-label="Answer call"
+            onClick={() => onAnswer(true)}
+          >
+            <span aria-hidden="true">✆</span>
+            Answer <kbd>Y</kbd>
+          </button>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -303,12 +344,16 @@ export function Phone({
   session,
   voice,
   settings,
+  onAnswer,
 }: {
   session?: SessionSnapshot;
   voice: VoiceControls;
   settings?: CompanionSettings;
+  onAnswer: (accept: boolean) => void;
 }) {
   const clock = useCallClock(session);
+  if (session?.ringing && session.endedAt === undefined)
+    return <IncomingCall onAnswer={onAnswer} />;
   const live = voice.state === "listening" || voice.state === "speaking";
   const phrases = settings?.phrases;
   const contact =

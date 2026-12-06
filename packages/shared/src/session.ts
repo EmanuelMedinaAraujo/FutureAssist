@@ -48,6 +48,8 @@ export interface SessionSnapshot {
   startedAt?: number;
   endedAt?: number;
   onPhone: boolean;
+  /** Mara is calling her phone and waits for her to pick up. */
+  ringing?: boolean;
 }
 
 export function isCompanionActive(state: SessionState) {
@@ -58,6 +60,10 @@ const requestId = z.string().min(1).max(128);
 export const sessionInput = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("session.offer_response"),
+    accept: z.boolean(),
+  }),
+  z.object({
+    type: z.literal("session.call_answer"),
     accept: z.boolean(),
   }),
   z.object({
