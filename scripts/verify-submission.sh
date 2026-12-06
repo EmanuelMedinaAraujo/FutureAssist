@@ -2,14 +2,15 @@
 # Requires Podman, Node.js 24+, npm, curl, unzip, and Chromium or Playwright Chromium.
 set -euo pipefail
 
-if [[ $# != 3 || ! -f $1 || ! -f $2 ]]; then
-  printf 'Usage: %s <submission.zip> <env-file> <screenshot-directory>\n' "${0##*/}" >&2
+if [[ $# != 2 && $# != 3 ]] || [[ ! -f $1 || ($# == 3 && ! -f $2) ]]; then
+  printf 'Usage: %s <submission.zip> [<env-file>] <screenshot-directory>\n' "${0##*/}" >&2
   exit 2
 fi
 archive=$(realpath -- "$1")
-env_file=$(realpath -- "$2")
-mkdir -p -- "$3"
-screenshots=$(realpath -- "$3")
+env_file=
+if [[ $# == 3 ]]; then env_file=$(realpath -- "$2"); fi
+mkdir -p -- "${!#}"
+screenshots=$(realpath -- "${!#}")
 
 umask 077
 scratch=$(mktemp -d /tmp/night-companion-verify.XXXXXXXX)
@@ -37,9 +38,20 @@ trap 'exit 143' TERM
 # The scratch directory is private. Preserve readable file modes for the image's node user.
 (umask 022; unzip -q "$archive" -d "$scratch")
 cd -- "$scratch"
-install -m 600 -- "$env_file" .env
+if [[ -n $env_file ]]; then install -m 600 -- "$env_file" .env; fi
+[[ -s .env ]] || { printf 'Provide the demo .env in the ZIP or as an argument.\n' >&2; exit 1; }
+chmod 600 .env
 
+container_port=8080
 if podman compose version >/dev/null 2>&1; then
+  container_port=$(node --input-type=module -e '
+    import { createServer } from "node:net";
+    const listener = createServer().listen(0, "127.0.0.1", () => {
+      console.log(listener.address().port);
+      listener.close();
+    });
+  ')
+  export APP_PORT=$container_port
   cat > verify-compose.yaml <<'YAML'
 services:
   app:
@@ -53,14 +65,13 @@ YAML
   container=$(podman ps -aq --filter "label=com.docker.compose.project=$project" \
     --filter label=com.docker.compose.service=app | head -n 1)
   [[ -n $container ]] || { printf 'Could not find the app container.\n' >&2; exit 1; }
-  origin=http://127.0.0.1:8080
 else
   printf 'No Podman Compose provider found. Using podman build and podman run.\n'
   podman build -t "$image" .
   container=$(podman run -d --name "$project" --env-file .env \
-    -e VOICE_PROVIDER=gemini -e TELEGRAM_BOT_TOKEN= -p 127.0.0.1::8080 "$image")
-  origin=http://$(podman port "$container" 8080/tcp)
+    -e VOICE_PROVIDER=gemini -e TELEGRAM_BOT_TOKEN= -p "127.0.0.1::$container_port" "$image")
 fi
+origin=http://$(podman port "$container" "$container_port/tcp")
 
 for ((attempt=1; attempt<=45; attempt++)); do
   if curl --silent --fail --max-time 2 "$origin/api/health"; then
@@ -135,6 +146,7 @@ try {
     return checks.length === 4 && checks.every((check) => check.dataset.status === "ok");
   });
   await capture("boot");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await start.click();
   await page.waitForFunction(
     () => window.__nightCompanion?.game.signals.gear === "D",
@@ -144,10 +156,13 @@ try {
 
   await page.reload();
   await page.getByRole("button", { name: "Play without voice" }).click();
+  await start.click();
   await page.waitForFunction(
     () => window.__nightCompanion?.game.signals.gear === "D",
   );
-  await page.locator(".game-viewport canvas").waitFor();
+  await page.waitForSelector('.game-loading[data-loaded="true"]', { timeout: 120_000 });
+  await page.keyboard.press("Enter");
+  await page.waitForSelector('.game[data-ready="true"]');
   await page.keyboard.press("Space");
   await page.waitForFunction(() => window.__nightCompanion.game.canExit);
   await page.keyboard.press("Escape");
@@ -161,4 +176,4 @@ try {
 }
 JS
 
-npx -y pnpm@10.34.9 e2e:voice --provider gemini --env-file "$scratch/.env"
+node e2e/companion.mjs --origin "$origin"

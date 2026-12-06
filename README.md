@@ -16,6 +16,8 @@ docker compose up --build   # or: podman compose up --build
 
 When the server is up, the terminal prints <http://localhost:8080/> on the same line as the listening message: click it, or open it in Chromium. The system check comes first: select **Allow microphone**, then **Continue**. Then select **Start** and, once the garage has loaded, press any key. **Play without voice** starts the garage simulation on its own.
 
+For a background instance, use `docker compose up -d --build` and check `docker compose ps` for the healthy status. If port 8080 is taken, run `APP_PORT=8090 docker compose up -d --build` and open <http://localhost:8090/>. On a remote host, put the local Compose port behind an access-controlled HTTPS reverse proxy that supports WebSockets. The browser needs HTTPS for remote microphone access.
+
 ## Play: arrive at the garage
 
 1. **Park.** The car drives in and parks itself in bay E5; stay seated until the park-assist panel confirms you are parked. The centre display shows the surround view. While it reverses, Mara asks whether she should call your phone and stay with you until you reach the lift: say **“That would be wonderful”**, **“Yes, please”** or press **Y**. With **“No thanks”** or **N** she says goodbye and hangs up. Her amber orb on the car's centre display shows when she listens or speaks.

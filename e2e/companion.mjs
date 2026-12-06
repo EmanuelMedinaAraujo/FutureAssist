@@ -19,6 +19,7 @@ import {
 const { values } = parseArgs({
   options: {
     "env-file": { type: "string" },
+    origin: { type: "string" },
     screenshots: { type: "boolean" },
     mode: { type: "string", default: "companion" },
   },
@@ -65,7 +66,7 @@ async function until(description, check, timeout = 16_000) {
   while (performance.now() < phaseDeadline) {
     const value = await check();
     if (value) return value;
-    if (server.exitCode !== null || server.signalCode !== null)
+    if (server && (server.exitCode !== null || server.signalCode !== null))
       throw new Error("The production server exited.");
     await sleep(35);
   }
@@ -195,26 +196,29 @@ async function capture(page, name) {
 }
 
 async function run() {
-  const port = await getPort();
-  const origin = `http://127.0.0.1:${port}`;
-  server = spawn(
-    process.execPath,
-    [
-      `--env-file=${envFile}`,
-      fileURLToPath(new URL("apps/server/dist/index.js", root)),
-    ],
-    {
-      cwd: directory,
-      env: {
-        ...process.env,
-        NODE_ENV: "production",
-        VOICE_PROVIDER: "gemini",
-        TELEGRAM_BOT_TOKEN: "",
-        PORT: String(port),
+  const origin = values.origin
+    ? new URL(values.origin).origin
+    : `http://127.0.0.1:${await getPort()}`;
+  if (!values.origin) {
+    server = spawn(
+      process.execPath,
+      [
+        `--env-file=${envFile}`,
+        fileURLToPath(new URL("apps/server/dist/index.js", root)),
+      ],
+      {
+        cwd: directory,
+        env: {
+          ...process.env,
+          NODE_ENV: "production",
+          VOICE_PROVIDER: "gemini",
+          TELEGRAM_BOT_TOKEN: "",
+          PORT: new URL(origin).port,
+        },
+        stdio: "ignore",
       },
-      stdio: "ignore",
-    },
-  );
+    );
+  }
   await until(
     "the production server to start",
     async () =>
