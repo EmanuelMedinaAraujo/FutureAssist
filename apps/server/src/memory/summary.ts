@@ -1,7 +1,7 @@
 import type { VoiceTranscriptMessage } from "@night-companion/shared";
 import { z } from "zod";
 import {
-  createTranscriptMatcher,
+  createVoiceMatcher,
   normalizeTranscript,
 } from "../transcript-matcher.js";
 import type { MemoryStore } from "./store.js";
@@ -26,14 +26,14 @@ export function createSessionMemories(
   const running = new Set<Promise<void>>();
   const processing = new Set<string>();
   let revision = -1;
-  let match = createTranscriptMatcher([]);
+  let match = createVoiceMatcher([]).match;
   let configured: string[] = [];
 
   function isOrdinary(text: string) {
     if (revision !== store.getRuleRevision()) {
       revision = store.getRuleRevision();
       const rules = store.getRules();
-      match = createTranscriptMatcher(rules);
+      match = createVoiceMatcher(rules).match;
       configured = [
         store.getPhrases().end,
         ...rules
