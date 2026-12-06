@@ -14,7 +14,7 @@ You need Docker Compose v2.24+ (or Podman), Chromium, a microphone and internet.
 docker compose up --build   # or: podman compose up --build
 ```
 
-When the server is up, the terminal prints a ready line with <http://localhost:8080/>: click it, or open it in Chromium. The system check comes first: select **Allow microphone**, then **Continue**. Then select **Start** and, once the garage has loaded, press any key. **Play without voice** starts the garage simulation on its own.
+When the server is up, the terminal prints <http://localhost:8080/> on the same line as the listening message: click it, or open it in Chromium. The system check comes first: select **Allow microphone**, then **Continue**. Then select **Start** and, once the garage has loaded, press any key. **Play without voice** starts the garage simulation on its own.
 
 ## Play: arrive at the garage
 
