@@ -25,6 +25,7 @@ const origin = optionalSecret.refine((value) => {
 
 const environmentSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(8080),
+  BIND_HOST: optionalSecret,
   VOICE_PROVIDER: z
     .enum([
       "elevenlabs",
@@ -32,7 +33,7 @@ const environmentSchema = z.object({
       "gemini",
       "gpt-live",
     ] satisfies VoiceProviderName[])
-    .default("gemini"),
+    .default("gpt-live"),
   ELEVENLABS_API_KEY: optionalSecret,
   ELEVENLABS_VOICE_ID: optionalSecret,
   ELEVENLABS_REALTIME_MODEL: z
@@ -73,6 +74,7 @@ export function parseConfig(environment: NodeJS.ProcessEnv): ServerConfig {
   const env = parsed.data;
   return {
     port: env.PORT,
+    bindHost: env.BIND_HOST,
     voiceProvider: env.VOICE_PROVIDER,
     elevenLabsApiKey: env.ELEVENLABS_API_KEY,
     elevenLabsVoiceId: env.ELEVENLABS_VOICE_ID,

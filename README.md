@@ -2,7 +2,7 @@
 
 A voice companion for women arriving alone somewhere dark, built as a playable 3D demo. You are Lena, parking on level B2 at 23:47. The car sees the garage is dark and empty, and Mara offers to stay on the line. Say yes, get out, and walk to the lift while you talk. The car's cameras watch the aisle and Mara tells you calmly when someone approaches. Two secret phrases flash the lights or quietly alert a friend, without Mara giving anything away.
 
-The garage, the car and its sensors are simulated. The conversation uses live speech-to-speech. Gemini Live is the default, and this branch also supports GPT-Live.
+The garage, the car and its sensors are simulated. This branch uses OpenAI GPT-Live for live speech-to-speech by default.
 
 ![Reversing into bay E5 from the driver's seat](docs/screenshots/cockpit.jpg)
 
@@ -20,7 +20,7 @@ For a background instance, use `docker compose up -d --build` and check `docker 
 
 ## Run with OpenAI GPT-Live
 
-Set `VOICE_PROVIDER=gpt-live` and an authorized `OPENAI_API_KEY` in the ignored root `.env`, then start the app as above. Mara uses native browser WebRTC audio, managed Responses for a consented memory or fresh camera observations, and a Decisions trigger that advises the server's interpretation of a finalized offer reply or arrival. The phone pickup, eight-metre warning and simulated safety phrases use the existing companion state. The browser plays the full goodbye before closing.
+Set an authorized `OPENAI_API_KEY` in the ignored root `.env` or the server environment, then start the app as above. Mara uses native browser WebRTC audio, managed Responses for a consented memory or fresh camera observations, and a Decisions trigger that advises the server's interpretation of a finalized offer reply or arrival. The phone pickup, eight-metre warning and simulated safety phrases use the existing companion state. The browser plays the full goodbye before closing. Set `VOICE_PROVIDER=gemini` to run the submission provider.
 
 The [GPT-Live architecture and evaluation](docs/gpt-live.md), [manual walkthrough](docs/manual-test.md#gpt-live), and [production runbook](docs/production.md) cover the OpenAI setup. The architecture and benchmark sections below describe the Gemini submission.
 

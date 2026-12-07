@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { ConfigError, parseConfig } from "./config.js";
 
 describe("parseConfig", () => {
-  it("defaults to port 8080 and Gemini with no credentials", () => {
+  it("defaults to port 8080 and GPT-Live with no credentials", () => {
     expect(parseConfig({})).toEqual({
       port: 8080,
-      voiceProvider: "gemini",
+      voiceProvider: "gpt-live",
+      gptLive: { maxSessions: 4, startsPerMinute: 12 },
       elevenLabsRealtimeModel: "eleven_realtime_v1_mini",
       geminiLiveModel: "gemini-4-live",
       geminiVoice: "Sulafat",
@@ -16,6 +17,7 @@ describe("parseConfig", () => {
     expect(
       parseConfig({
         PORT: "9000",
+        BIND_HOST: "127.0.0.1",
         VOICE_PROVIDER: "openai",
         ELEVENLABS_REALTIME_MODEL: "eleven_realtime_v1_max",
         ELEVENLABS_API_KEY: " ",
@@ -24,6 +26,7 @@ describe("parseConfig", () => {
       }),
     ).toEqual({
       port: 9000,
+      bindHost: "127.0.0.1",
       voiceProvider: "openai",
       elevenLabsRealtimeModel: "eleven_realtime_v1_max",
       geminiLiveModel: "gemini-4-live",

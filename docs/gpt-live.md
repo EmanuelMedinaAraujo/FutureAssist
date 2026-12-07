@@ -1,6 +1,6 @@
 # Night Companion with GPT-Live
 
-Run with `VOICE_PROVIDER=gpt-live` and an `OPENAI_API_KEY` in the ignored root `.env` or the server environment. Use a project with GPT-Live, Responses, and Realtime access. The startup check uses Models read access. Open the local app in Chromium, allow microphone access, and start the drive-in.
+GPT-Live is the default in this branch. Supply `OPENAI_API_KEY` in the ignored root `.env` or the server environment. Use a project with GPT-Live, Responses, and Realtime access. The startup check uses Models read access. Open the local app in Chromium, allow microphone access, and start the drive-in.
 
 ## Architecture
 

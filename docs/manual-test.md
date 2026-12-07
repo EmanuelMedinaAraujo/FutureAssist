@@ -1,5 +1,7 @@
 # Manual voice test
 
+## Gemini submission
+
 Unzip the supplied demo, open a terminal in the folder containing `compose.yaml`, and run:
 
 ```sh
@@ -38,7 +40,7 @@ To test ElevenLabs, set `VOICE_PROVIDER=elevenlabs` and `ELEVENLABS_API_KEY` in 
 
 ## GPT-Live
 
-Start this branch with `VOICE_PROVIDER=gpt-live` and an authorized `OPENAI_API_KEY` in the server environment or ignored `.env`. Use a fresh game for each offer and combined-phrase case. The simulated phones handle contact alerts in this mode.
+Start this branch with an authorized `OPENAI_API_KEY` in the server environment or ignored `.env`. The branch defaults to GPT-Live. Use a fresh game for each offer and combined-phrase case. The simulated phones handle contact alerts in this mode.
 
 | Try | Check |
 | --- | --- |

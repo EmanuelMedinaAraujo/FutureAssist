@@ -133,21 +133,25 @@ export async function start() {
     });
   }
 
-  // Dual-stack ("::") so `localhost` works when it resolves to ::1 (e.g. rootless
-  // podman). Containers without IPv6 cannot bind "::", so fall back to IPv4.
-  try {
-    await app.listen({ port: config.port, host: "::" });
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code !== "EAFNOSUPPORT" && code !== "EADDRNOTAVAIL") throw error;
-    await app.listen({ port: config.port, host: "0.0.0.0" });
+  if (config.bindHost)
+    await app.listen({ port: config.port, host: config.bindHost });
+  else {
+    // Dual-stack also covers localhost inside rootless containers. Fall back
+    // on systems without IPv6.
+    try {
+      await app.listen({ port: config.port, host: "::" });
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "EAFNOSUPPORT" && code !== "EADDRNOTAVAIL") throw error;
+      await app.listen({ port: config.port, host: "0.0.0.0" });
+    }
   }
   // Keep the address on the first line: terminals turn it into a clickable
   // link, and `podman compose` users see it without scrolling past the build
   // output. In development Vite serves the page and prints its own address.
   console.info(
     process.env.NODE_ENV === "production"
-      ? `Night Companion is listening on port ${config.port}. Open http://localhost:${config.port}/ in Chrome or Chromium.`
+      ? `Night Companion is listening on port ${config.port}. Open http://${config.bindHost === "127.0.0.1" ? config.bindHost : "localhost"}:${config.port}/ in Chrome or Chromium.`
       : `Night Companion is listening on port ${config.port}.`,
   );
   process.once("SIGINT", () => void app.close());

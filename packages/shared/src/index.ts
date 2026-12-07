@@ -23,6 +23,7 @@ export * from "./voice.js";
 /** Server-only startup configuration. */
 export interface ServerConfig {
   port: number;
+  bindHost?: string;
   voiceProvider: VoiceProviderName;
   elevenLabsApiKey?: string;
   elevenLabsVoiceId?: string;
