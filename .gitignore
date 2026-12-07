@@ -8,3 +8,4 @@ data/
 *.log
 /.cache/assets/
 /evals/results/s2s-audio/
+/evals/results/*.local.json

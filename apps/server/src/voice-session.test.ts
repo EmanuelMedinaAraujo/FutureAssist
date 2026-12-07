@@ -23,6 +23,7 @@ function setup(
   env: NodeJS.ProcessEnv,
   request: typeof fetch,
   readiness = { check } as Parameters<typeof registerVoiceSession>[2],
+  query = "",
 ) {
   const app = Fastify();
   apps.push(app);
@@ -32,7 +33,7 @@ function setup(
     readiness,
     request,
   );
-  return app.inject({ method: "POST", url: "/api/voice/session" });
+  return app.inject({ method: "POST", url: `/api/voice/session${query}` });
 }
 
 afterEach(async () => {
@@ -40,6 +41,28 @@ afterEach(async () => {
 });
 
 describe("voice session endpoint", () => {
+  it("uses the chosen provider without disclosing the server credential", async () => {
+    const request = vi.fn<typeof fetch>();
+    const response = await setup(
+      { VOICE_PROVIDER: "gemini", OPENAI_API_KEY: "server-only-key" },
+      request,
+      undefined,
+      "?provider=gpt-live",
+    );
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ provider: "gpt-live" });
+    expect(response.body).not.toContain("server-only-key");
+    expect(request).not.toHaveBeenCalled();
+    const invalid = await setup(
+      {},
+      request,
+      undefined,
+      "?provider=unrecognized",
+    );
+    expect(invalid.statusCode).toBe(400);
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it("mints a single-use Gemini Live token with the browser's exact setup", async () => {
     const upstream = Response.json({
       name: "auth_tokens/live-token",

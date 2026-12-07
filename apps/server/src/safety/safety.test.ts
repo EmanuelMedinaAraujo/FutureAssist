@@ -36,7 +36,7 @@ const contacts: EscalationContact[] = [
 ];
 const loc = { x: 2, z: 5, label: "Garage · 20 m from the elevator" };
 
-function fixture(enabled = contacts) {
+function fixture(enabled = contacts, channelNames = ["phone", "telegram"]) {
   const calls: {
     channel: string;
     contact: string;
@@ -48,7 +48,7 @@ function fixture(enabled = contacts) {
   const warn = vi.fn();
   const service = createSafetyService({
     contacts: () => enabled,
-    channels: ["phone", "telegram"].map((name) => ({
+    channels: channelNames.map((name) => ({
       name,
       alert(contact, _, respond) {
         const handle = { cancel: vi.fn(), locationUpdate: vi.fn() };
@@ -80,6 +80,24 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("safety watchdog", () => {
+  it("uses only the simulated channel for a simulator-only walk on a shared server", () => {
+    const { service, calls } = fixture(contacts, ["simulated", "telegram"]);
+    service.sessionStarted({
+      sessionId: "gpt",
+      userName: "Lena",
+      simulatedOnly: true,
+    });
+    service.alertFriends("gpt", "code_phrase");
+    expect(calls.map(({ channel }) => channel)).toEqual(["simulated"]);
+    service.alertFriends("a", "code_phrase");
+    expect(calls.map(({ channel }) => channel)).toEqual([
+      "simulated",
+      "simulated",
+      "telegram",
+    ]);
+    service.stop();
+  });
+
   it("allows reconnect within the grace period and starts a fresh grace on the next loss", () => {
     const { service, calls, record } = fixture();
     service.locationUpdate("a", loc);
@@ -184,6 +202,10 @@ describe("contact chain", () => {
     expect(notify).toHaveBeenCalledExactlyOnceWith("a", {
       type: "covert",
       text: "[COVERT_ACTION contacts_alerted name=Mom status=acknowledged]",
+      acknowledgement: {
+        incidentId: record.mock.lastCall?.[0].id,
+        firstName: "Mom",
+      },
     });
     service.silenceUnanswered("a");
     service.connectionLost("a");
@@ -205,13 +227,17 @@ describe("contact chain", () => {
   });
 
   it("covertly confirms a secret phrase said while a watchdog alert rings", () => {
-    const { service, calls, notify } = fixture();
+    const { service, calls, notify, record } = fixture();
     service.silenceUnanswered("a");
     service.alertFriends("a", "code_phrase");
     calls[0]?.respond("acknowledged");
     expect(notify).toHaveBeenCalledExactlyOnceWith("a", {
       type: "covert",
       text: "[COVERT_ACTION contacts_alerted name=Anna status=acknowledged]",
+      acknowledgement: {
+        incidentId: record.mock.lastCall?.[0].id,
+        firstName: "Anna",
+      },
     });
   });
 
@@ -229,12 +255,16 @@ describe("contact chain", () => {
   });
 
   it("sends an open confirmation after an explicit request", () => {
-    const { service, calls, notify } = fixture();
+    const { service, calls, notify, record } = fixture();
     service.alertFriends("a", "explicit_request");
     calls[1]?.respond("acknowledged");
     expect(notify).toHaveBeenCalledExactlyOnceWith("a", {
       type: "open",
       text: "Anna acknowledged your request.",
+      acknowledgement: {
+        incidentId: record.mock.lastCall?.[0].id,
+        firstName: "Anna",
+      },
     });
   });
 

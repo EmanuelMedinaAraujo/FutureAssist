@@ -1,5 +1,7 @@
 # Evaluating Night Companion
 
+The [GPT-Live evaluation](gpt-live.md#evaluation) covers the migration branch. The results below are from Gemini.
+
 ## Latest results (final prompt, 2026-12-05)
 
 Measured on the submitted code (`gemini-4-live`, Sulafat voice, 3 repetitions per case). The detailed analysis further down describes the first run (82.7 %), whose failures drove the prompt fixes.

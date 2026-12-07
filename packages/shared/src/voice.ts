@@ -7,7 +7,13 @@ import type {
 import type { SessionState } from "./session.js";
 import type { ActionStatus } from "./vehicle.js";
 
-export type VoiceProviderName = "elevenlabs" | "openai" | "gemini";
+export const voiceProviderNames = [
+  "gemini",
+  "elevenlabs",
+  "gpt-live",
+  "openai",
+] as const;
+export type VoiceProviderName = (typeof voiceProviderNames)[number];
 export type VoiceState = "connecting" | "listening" | "speaking" | "ended";
 export type Urgency = "low" | "medium" | "high";
 export type Direction =
@@ -111,6 +117,7 @@ type VoiceSessionCredentials =
       toolNames?: Partial<Record<VoiceToolName, string>>;
     }
   | { provider: "openai"; value: string; expires_at: number }
+  | { provider: "gpt-live" }
   | ({
       provider: "gemini";
       token: string;
@@ -181,7 +188,10 @@ export interface VoiceProvider {
     action: VehicleAction,
     status: ActionStatus,
   ): Promise<void>;
+  playFarewell?(): Promise<void>;
 }
+
+export const liveFarewell = "All right. Take care, and have a good night.";
 
 export type VoiceTranscriptMessage = {
   type: "voice.transcript";

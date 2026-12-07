@@ -93,7 +93,7 @@ export function registerSafety(
     sessionStarted(session) {
       service.sessionStarted(session);
       store.startSession(session.sessionId);
-      summaries.start(session.sessionId);
+      if (!session.simulatedOnly) summaries.start(session.sessionId);
     },
     sessionEnded(id, reason) {
       service.sessionEnded(id, reason);
@@ -133,6 +133,8 @@ export function registerSafety(
       : undefined,
     endPhrase: () => store.getPhrases().end,
     dynamicVariables: store.dynamicVariables,
+    memoriesForLive: () =>
+      store.getProfile().optIn ? store.getMemories() : [],
     hasContact: (firstName: string) =>
       store
         .getContacts()

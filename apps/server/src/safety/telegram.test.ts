@@ -143,6 +143,7 @@ it("links a private chat, alerts it with voice and live location, validates call
       expect(notify).toHaveBeenCalledExactlyOnceWith("walk", {
         type: "covert",
         text: "[COVERT_ACTION contacts_alerted name=Anna status=acknowledged]",
+        acknowledgement: { incidentId: expect.any(String), firstName: "Anna" },
       }),
     );
     expect(await waitFor("editMessageReplyMarkup")).toMatchObject({

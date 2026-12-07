@@ -6,7 +6,11 @@ import type { PhoneHandoverExitStatus } from "./voice.js";
 export type SessionOutcome = EndReason | "contact_acknowledged" | "unanswered";
 
 export interface SafetyHooks {
-  sessionStarted(s: { sessionId: string; userName: string }): void;
+  sessionStarted(s: {
+    sessionId: string;
+    userName: string;
+    simulatedOnly?: boolean;
+  }): void;
   sessionEnded(sessionId: string, reason: SessionOutcome): void;
   connectionLost(sessionId: string): void; // the safety service runs the 15 s reconnect grace
   reconnected(sessionId: string): void;

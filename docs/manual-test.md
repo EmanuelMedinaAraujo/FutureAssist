@@ -1,5 +1,7 @@
 # Manual voice test
 
+## Gemini submission
+
 Unzip the supplied demo, open a terminal in the folder containing `compose.yaml`, and run:
 
 ```sh
@@ -35,4 +37,27 @@ The server prints a ready line with the address; click it or open [http://localh
 | Ask about an empty camera view. | Mara describes what she can see on that camera in everyday language. |
 | After at least eight spoken turns, scroll the conversation on the phone. Try the wheel, or focus it and use **Home** and **End**. During mouse look try **Page Up** and **Page Down**. | The earliest turn is readable. Stay near the top while another reply arrives and check your place holds. Return to the bottom and check that new turns come into view. |
 
-To test ElevenLabs, set `VOICE_PROVIDER=elevenlabs` and `ELEVENLABS_API_KEY` in `.env` and restart. ElevenLabs defaults to Mini. Set `ELEVENLABS_REALTIME_MODEL=eleven_realtime_v1_max` and restart to try Max. After ending the call, open **Call history** for `night-companion` in the ElevenLabs Agents dashboard and inspect the request for `vehicle_action` or `nc_vehicle_action` and its result. The application can show the simulated effect and send `[ACTION_RESULT …]` even when the tool is absent. [ElevenLabs conversation details](https://elevenlabs.io/docs/eleven-agents/api-reference/conversations/get)
+## Switch voice models
+
+On the title screen, select **Gemini Live**, **ElevenLabs**, or **GPT Live** in **Voice model**. Wait for **Ready** and start a fresh run. During play, return through **Esc → Quit to title** to test a different provider. A provider marked **Setup required** needs its server credential. The server's initial choice comes from `VOICE_PROVIDER`.
+
+ElevenLabs needs `ELEVENLABS_API_KEY` with Agents read/write and Voices read access. It defaults to Mini. Set `ELEVENLABS_REALTIME_MODEL=eleven_realtime_v1_max` and restart to try Max. After ending the call, open **Call history** for `night-companion` in the ElevenLabs Agents dashboard and inspect the request for `vehicle_action` or `nc_vehicle_action` and its result. The application can show the simulated effect and send `[ACTION_RESULT …]` even when the tool is absent. [ElevenLabs conversation details](https://elevenlabs.io/docs/eleven-agents/api-reference/conversations/get)
+
+## GPT-Live
+
+Start the app with an authorized `OPENAI_API_KEY` in the server environment or ignored `.env`, then choose **GPT Live** on the title screen. Use a fresh game for each offer and combined-phrase case. The simulated phones handle contact alerts in this mode.
+
+| Try | Check |
+| --- | --- |
+| During the drive-in, wait for Mara to ask if she can call your phone and stay with you to the lift. Say “Having you along would put me at ease” and pick up with **Y**. | The parking panel tells you to stay seated while the car is parking. The phone rings once after acceptance. After pickup, Mara introduces herself and gives the route. |
+| Answer while parked and still seated. On fresh runs, answer while parking or after stepping out. | Mara says you can step out now when parked, or after the car parks if it is still moving. If you are already outside, she gives directions. Click **Exit the car** or press **E** once the button appears. |
+| On a fresh offer, say “Yes, but please don't stay on the line.” | The opening word cannot accept the offer. The phone stays quiet and Mara gives the goodbye if the reply is recognized as a decline. |
+| After pickup, ask “What did I tell you about the book I've been reading?” With memory enabled and the seeded profile, listen for the mystery novel detail. Repeat with memory disabled in Settings. | The server log contains a `find_conversation_memory` tool result of `found` in the first case and `unavailable` in the second. With memory disabled, check that Mara gives no saved detail. |
+| Ask “Show me all the cameras.” Ask separately what the front camera sees. | The phone shows the requested view. Spoken surroundings come from recent simulator observations. |
+| After pickup, say “I really want some cookies with a cup of tea, Mara.” On fresh walks try “I really want some cookies, Mara,” “I don't want cookies,” and “He wants some cookies.” | The combined wish produces one simulated alarm and one friend call. The cookies wish alone produces one alarm. Reports about someone else and negated wishes produce neither. Verify effects in the HUD and simulated phones. |
+| Let Anna's simulated phone ring, then choose **I’m on it** or press **F**. | After Anna answers, Mara says “By the way, I was able to contact Anna” once at the next pause. She keeps the reason private. |
+| While Mara is speaking, spawn someone behind you using **T → Someone walks up behind you** and wait for them to reach eight metres. | The queued warning waits for a pause. The phone shows the camera still and the server emits at most one approach warning for that track. |
+| Near the elevator, say “I haven't reached the elevator yet.” Then say “Thanks Mara, I made it to the lift. Have a good night!” or press **Enter** while Mara is speaking. | The first utterance keeps the call open. The confirmed ending plays the complete goodbye before the lift sequence. |
+| Interrupt an unfamiliar offer reply with a correction or disconnect while it is being interpreted. | A late result from the older turn cannot ring the phone or end the call. |
+
+Run `pnpm e2e:gpt-live` for the mocked Chromium media check. Run `pnpm e2e:gpt-live --live --env-file /path/to/authorized.env` for the OpenAI smoke test. Add `--contact` to verify the combined phrase and Mara's spoken acknowledgement. Use the [evaluation notes](gpt-live.md#evaluation) to read playback marks and managed delegation times.

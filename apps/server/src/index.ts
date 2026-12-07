@@ -2,7 +2,10 @@ import { loadEnvFile } from "node:process";
 import { fileURLToPath } from "node:url";
 import fastifyStatic from "@fastify/static";
 import fastifyWebsocket from "@fastify/websocket";
-import type { PreflightCheck } from "@night-companion/shared";
+import type {
+  PreflightCheck,
+  VoicePreflightResponse,
+} from "@night-companion/shared";
 import Fastify from "fastify";
 import { ConfigError, parseConfig } from "./config.js";
 import {
@@ -12,8 +15,11 @@ import {
   provisionAgent,
 } from "./elevenlabs.js";
 import { createHeartbeatTracker } from "./heartbeat.js";
+import { registerLiveRoutes } from "./live/routes.js";
+import { openAiCredentials } from "./openai-headers.js";
 import { createPreflight } from "./preflight.js";
 import { registerSafety } from "./safety/runtime.js";
+import { selectedProvider, voiceOptions } from "./voice-selection.js";
 import { registerVoiceSession } from "./voice-session.js";
 
 export async function start() {
@@ -29,17 +35,44 @@ export async function start() {
 
   const config = parseConfig(process.env);
   const app = Fastify();
-  const readiness: { agent?: ProvisionedAgent; check: PreflightCheck } = {
+  const allowedOrigin = config.gptLive?.origin;
+  if (allowedOrigin)
+    app.addHook("onRequest", async (request, reply) => {
+      const path = request.url.split("?", 1)[0] ?? "";
+      const protectedRoute =
+        path === "/ws" ||
+        (path.startsWith("/api/") && !["GET", "HEAD"].includes(request.method));
+      if (protectedRoute && request.headers.origin !== allowedOrigin)
+        return reply
+          .code(403)
+          .send({ error: "This browser origin is unavailable." });
+    });
+  const readiness: {
+    agent?: ProvisionedAgent;
+    check: PreflightCheck;
+    prepare: () => Promise<PreflightCheck>;
+  } = {
     check: {
       id: "assistant-agent",
       status: "error",
       hint: "Add ELEVENLABS_API_KEY to .env and restart the server.",
     },
+    prepare() {
+      if (!config.elevenLabsApiKey || readiness.agent)
+        return Promise.resolve(readiness.check);
+      provisioning ??= provisionElevenLabs(config.elevenLabsApiKey).finally(
+        () => {
+          provisioning = undefined;
+        },
+      );
+      return provisioning;
+    },
   };
-  if (config.voiceProvider === "elevenlabs" && config.elevenLabsApiKey) {
+  let provisioning: Promise<PreflightCheck> | undefined;
+  async function provisionElevenLabs(apiKey: string) {
     try {
       const agent = await provisionAgent(
-        elevenLabsRequest(config.elevenLabsApiKey),
+        elevenLabsRequest(apiKey),
         config.elevenLabsVoiceId,
         config.elevenLabsRealtimeModel,
       );
@@ -64,20 +97,62 @@ export async function start() {
       readiness.check.hint = `${hint} Check Agents write and Voices read access, then restart.`;
       console.warn(readiness.check.hint);
     }
+    return readiness.check;
   }
-  const preflight = createPreflight(config, fetch, () => readiness.check);
+  const providers = voiceOptions(config);
+  const initialProvider =
+    providers.find(
+      ({ id, configured }) => id === config.voiceProvider && configured,
+    )?.id ??
+    providers.find(({ configured }) => configured)?.id ??
+    config.voiceProvider;
+  const checks = new Map(
+    providers.map(({ id }) => [
+      id,
+      createPreflight(
+        { ...config, voiceProvider: id },
+        fetch,
+        readiness.prepare,
+      ),
+    ]),
+  );
   const safety = registerSafety(app, config, {
     onIncident: (incident) => heartbeats.onIncident(incident),
   });
   registerVoiceSession(app, config, readiness, fetch, safety.dynamicVariables);
   await app.register(fastifyWebsocket, { options: { maxPayload: 32_768 } });
 
-  const heartbeats = createHeartbeatTracker(safety);
+  const heartbeats = createHeartbeatTracker(
+    safety,
+    undefined,
+    config.voiceProvider,
+  );
+  if (config.openAiApiKey)
+    registerLiveRoutes(
+      app,
+      openAiCredentials(config.openAiApiKey, config),
+      heartbeats.reserveLive,
+      heartbeats.hasLive,
+      safety.memoriesForLive,
+      config.gptLive,
+    );
   app.addHook("onClose", () => heartbeats.stop());
   app.get("/api/health", () => ({ ok: true }));
-  app.get("/api/preflight", async (_request, reply) => {
+  app.get("/api/voice/providers", async (_request, reply) => {
     reply.header("Cache-Control", "no-store");
-    return preflight();
+    return { provider: initialProvider, providers };
+  });
+  app.get("/api/preflight", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const provider = selectedProvider(config, request.query, initialProvider);
+    const preflight = provider && checks.get(provider);
+    if (!provider || !preflight)
+      return reply.code(400).send({ error: "Unknown voice provider." });
+    return {
+      ...(await preflight()),
+      provider,
+      providers,
+    } satisfies VoicePreflightResponse;
   });
   app.get("/ws", { websocket: true }, heartbeats.track);
 
@@ -105,21 +180,25 @@ export async function start() {
     });
   }
 
-  // Dual-stack ("::") so `localhost` works when it resolves to ::1 (e.g. rootless
-  // podman). Containers without IPv6 cannot bind "::", so fall back to IPv4.
-  try {
-    await app.listen({ port: config.port, host: "::" });
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code !== "EAFNOSUPPORT" && code !== "EADDRNOTAVAIL") throw error;
-    await app.listen({ port: config.port, host: "0.0.0.0" });
+  if (config.bindHost)
+    await app.listen({ port: config.port, host: config.bindHost });
+  else {
+    // Dual-stack also covers localhost inside rootless containers. Fall back
+    // on systems without IPv6.
+    try {
+      await app.listen({ port: config.port, host: "::" });
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "EAFNOSUPPORT" && code !== "EADDRNOTAVAIL") throw error;
+      await app.listen({ port: config.port, host: "0.0.0.0" });
+    }
   }
   // Keep the address on the first line: terminals turn it into a clickable
   // link, and `podman compose` users see it without scrolling past the build
   // output. In development Vite serves the page and prints its own address.
   console.info(
     process.env.NODE_ENV === "production"
-      ? `Night Companion is listening on port ${config.port}. Open http://localhost:${config.port}/ in Chrome or Chromium.`
+      ? `Night Companion is listening on port ${config.port}. Open http://${config.bindHost === "127.0.0.1" ? config.bindHost : "localhost"}:${config.port}/ in Chrome or Chromium.`
       : `Night Companion is listening on port ${config.port}.`,
   );
   process.once("SIGINT", () => void app.close());

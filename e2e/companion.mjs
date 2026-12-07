@@ -253,7 +253,7 @@ async function run() {
   page.setDefaultTimeout(7500);
   page.on("websocket", (socket) => observeSocket(socket, origin));
   page.on("response", (response) => {
-    if (response.url() === `${origin}/api/voice/session`) {
+    if (new URL(response.url()).pathname === "/api/voice/session") {
       record("session request", {
         status: response.status(),
       });

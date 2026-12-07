@@ -1,7 +1,11 @@
-import type { ClientMessage, ServerMessage } from "@night-companion/shared";
+import type {
+  ClientMessage,
+  ServerMessage,
+  VoiceProviderName,
+} from "@night-companion/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export function useConnection() {
+export function useConnection(provider: VoiceProviderName) {
   const [connected, setConnected] = useState(false);
   const [resumeKey] = useState(() => crypto.randomUUID());
   const socketRef = useRef<WebSocket>(null);
@@ -25,6 +29,7 @@ export function useConnection() {
   useEffect(() => {
     const url = new URL("/ws", window.location.href);
     url.searchParams.set("resume", resumeKey);
+    url.searchParams.set("provider", provider);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     let socket: WebSocket;
     let reconnect: number | undefined;
@@ -66,9 +71,11 @@ export function useConnection() {
       socket.close();
       socketRef.current = null;
     };
-  }, [resumeKey]);
+  }, [resumeKey, provider]);
 
   return {
+    clientId: resumeKey,
+    provider,
     connected,
     send,
     subscribe,

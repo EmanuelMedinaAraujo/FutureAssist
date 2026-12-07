@@ -11,19 +11,44 @@ import {
 import type { FastifyInstance } from "fastify";
 import demoProfile from "./demo-profile.json" with { type: "json" };
 import { elevenLabsRequest, type ProvisionedAgent } from "./elevenlabs.js";
+import { openAiCredentials, openAiHeaders } from "./openai-headers.js";
+import { selectedProvider } from "./voice-selection.js";
 
 export function registerVoiceSession(
   app: FastifyInstance,
   config: ServerConfig,
-  readiness: { agent?: ProvisionedAgent; check: PreflightCheck },
+  readiness: {
+    agent?: ProvisionedAgent;
+    check: PreflightCheck;
+    prepare?: () => Promise<PreflightCheck>;
+  },
   request: typeof fetch = fetch,
   dynamicVariables: () => DynamicVariables = () => demoProfile,
 ) {
-  app.post("/api/voice/session", async (_incoming, reply) => {
+  app.post("/api/voice/session", async (incoming, reply) => {
     reply.header("Cache-Control", "no-store");
+    const provider = selectedProvider(config, incoming.query);
+    if (!provider)
+      return reply.code(400).send({ error: "Unknown voice provider." });
     const profile = dynamicVariables();
     const prompt = agentConfig.systemPrompt;
-    if (config.voiceProvider === "elevenlabs") {
+    if (provider === "gpt-live") {
+      if (!config.openAiApiKey)
+        return reply.code(503).send({
+          error: "Add OPENAI_API_KEY to .env to use VOICE_PROVIDER=gpt-live.",
+        });
+      return {
+        provider: "gpt-live",
+        dynamicVariables: {
+          ...profile,
+          memories: "",
+          contacts: "",
+          end_phrase_hint: "",
+        },
+      } satisfies VoiceSessionResponse;
+    }
+    if (provider === "elevenlabs") {
+      await readiness.prepare?.();
       const agent = readiness.agent;
       if (!agent || !config.elevenLabsApiKey) {
         return reply.code(503).send({ error: readiness.check.hint });
@@ -52,7 +77,7 @@ export function registerVoiceSession(
       }
     }
 
-    if (config.voiceProvider === "gemini") {
+    if (provider === "gemini") {
       if (!config.geminiApiKey) {
         return reply.code(503).send({
           error: "Add GEMINI_API_KEY to .env to use VOICE_PROVIDER=gemini.",
@@ -127,7 +152,7 @@ export function registerVoiceSession(
         {
           method: "POST",
           headers: {
-            Authorization: `Bearer ${config.openAiApiKey}`,
+            ...openAiHeaders(openAiCredentials(config.openAiApiKey, config)),
             "Content-Type": "application/json",
           },
           body: JSON.stringify({

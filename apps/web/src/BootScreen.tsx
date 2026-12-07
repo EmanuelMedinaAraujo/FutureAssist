@@ -1,12 +1,31 @@
 import type {
   PreflightCheck,
-  PreflightResponse,
   PreflightStatus,
+  VoicePreflightResponse,
+  VoiceProviderName,
+  VoiceProviderOption,
 } from "@night-companion/shared";
 import { useEffect, useState } from "react";
 
 type CheckState = { status: PreflightStatus | "checking"; hint: string };
 type ServerChecks = Record<PreflightCheck["id"], CheckState>;
+
+export type BootVoice = {
+  provider?: VoiceProviderName;
+  microphone: boolean;
+  voice: boolean;
+};
+
+const providerLabels: Record<VoiceProviderName, string> = {
+  gemini: "Gemini Live",
+  elevenlabs: "ElevenLabs",
+  "gpt-live": "GPT Live",
+  openai: "OpenAI Realtime",
+};
+
+function preflightUrl(provider?: VoiceProviderName) {
+  return provider ? `/api/preflight?provider=${provider}` : "/api/preflight";
+}
 
 const INITIAL_CHECKS: ServerChecks = {
   server: { status: "checking", hint: "Looking for the local server." },
@@ -62,13 +81,16 @@ function microphoneHint(error: unknown): string {
 /** Step one: make sure the server, the voice key and the microphone work. */
 export function SystemCheck({
   onDone,
+  provider,
   unlockAudio,
 }: {
-  onDone: (voice: boolean) => void;
+  onDone: (checked: BootVoice) => void;
+  provider?: VoiceProviderName;
   unlockAudio: () => void;
 }) {
   const [checks, setChecks] = useState(INITIAL_CHECKS);
   const [checking, setChecking] = useState(true);
+  const [checkedProvider, setCheckedProvider] = useState(provider);
   const [mic, setMic] = useState<CheckState>({
     status: "pending",
     hint: "Allow access so the assistant can hear you.",
@@ -79,7 +101,7 @@ export function SystemCheck({
     const controller = new AbortController();
     const signal = AbortSignal.any([
       controller.signal,
-      AbortSignal.timeout(8000),
+      AbortSignal.timeout(35_000),
     ]);
 
     async function checkServer() {
@@ -103,12 +125,12 @@ export function SystemCheck({
           },
         });
 
-        const response = await fetch("/api/preflight", {
+        const response = await fetch(preflightUrl(provider), {
           signal,
           cache: "no-store",
         });
         if (!response.ok) throw new Error("Preflight failed");
-        const preflight: PreflightResponse = await response.json();
+        const preflight: VoicePreflightResponse = await response.json();
         const voiceKey = preflight.checks.find(
           (check) => check.id === "voice-key",
         );
@@ -128,6 +150,7 @@ export function SystemCheck({
         }));
         await pause();
         if (!controller.signal.aborted) {
+          setCheckedProvider(preflight.provider);
           setChecks((previous) => ({ ...previous, "assistant-agent": agent }));
         }
       } catch {
@@ -156,7 +179,7 @@ export function SystemCheck({
 
     void checkServer();
     return () => controller.abort();
-  }, [checking]);
+  }, [checking, provider]);
 
   async function allowMicrophone() {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -219,7 +242,11 @@ export function SystemCheck({
                 type="button"
                 onClick={() => {
                   unlockAudio();
-                  onDone(false);
+                  onDone({
+                    provider: checkedProvider,
+                    voice: false,
+                    microphone: mic.status === "ok",
+                  });
                 }}
               >
                 Play without voice
@@ -251,7 +278,13 @@ export function SystemCheck({
               <button
                 className="button primary-button"
                 type="button"
-                onClick={() => onDone(true)}
+                onClick={() =>
+                  onDone({
+                    provider: checkedProvider,
+                    voice: true,
+                    microphone: true,
+                  })
+                }
                 disabled={!ready}
               >
                 Continue
@@ -266,14 +299,87 @@ export function SystemCheck({
 
 /** Step two: the title and how to play. */
 export function TitleScreen({
-  voice,
+  checked,
   onRecheck,
   onStart,
 }: {
-  voice: boolean;
-  onRecheck: () => void;
-  onStart: () => void;
+  checked: BootVoice;
+  onRecheck: (provider?: VoiceProviderName) => void;
+  onStart: (provider: VoiceProviderName, voice: boolean) => void;
 }) {
+  const [options, setOptions] = useState<VoiceProviderOption[]>([]);
+  const [provider, setProvider] = useState(checked.provider);
+  const [status, setStatus] = useState<{
+    provider: VoiceProviderName;
+    ready: boolean;
+    hint: string;
+  }>();
+  const [catalogError, setCatalogError] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/voice/providers", {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+      cache: "no-store",
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load voice models.");
+        const catalog: Pick<VoicePreflightResponse, "providers" | "provider"> =
+          await response.json();
+        setOptions(catalog.providers);
+        setProvider((current) => current ?? catalog.provider);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCatalogError(true);
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!provider || provider === checked.provider) return;
+    const controller = new AbortController();
+    void fetch(preflightUrl(provider), {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)]),
+      cache: "no-store",
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Voice check failed.");
+        const result: VoicePreflightResponse = await response.json();
+        const issue = result.checks.find((check) => check.status !== "ok");
+        if (!controller.signal.aborted)
+          setStatus({ provider, ready: !issue, hint: issue?.hint ?? "Ready" });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setStatus({
+            provider,
+            ready: false,
+            hint: "Could not check this model. Run the system check again.",
+          });
+      });
+    return () => controller.abort();
+  }, [provider, checked.provider]);
+
+  const selected = options.find(({ id }) => id === provider);
+  const usingChecked = provider === checked.provider;
+  const waiting = !usingChecked && status?.provider !== provider;
+  const voice =
+    checked.microphone &&
+    (usingChecked
+      ? checked.voice
+      : status?.provider === provider && status?.ready);
+  const hint = waiting
+    ? "Checking voice access…"
+    : usingChecked
+      ? voice
+        ? "Ready"
+        : "Voice is off"
+      : voice
+        ? "Ready"
+        : status?.ready
+          ? "Allow microphone access to use this model."
+          : status?.hint;
+
   return (
     <main className="boot-screen">
       <section className="boot-content" data-step="title">
@@ -317,18 +423,57 @@ export function TitleScreen({
             </p>
           </li>
         </ol>
+        <div className="boot-provider">
+          <label htmlFor="voice-provider">Voice model</label>
+          <select
+            id="voice-provider"
+            value={provider ?? ""}
+            disabled={!options.length}
+            aria-describedby="voice-provider-status"
+            onChange={(event) => {
+              const next = options.find(({ id }) => id === event.target.value);
+              if (!next) return;
+              setStatus(undefined);
+              setProvider(next.id);
+            }}
+          >
+            {!options.length && (
+              <option value={provider ?? ""}>
+                {provider ? providerLabels[provider] : "Loading voice models…"}
+              </option>
+            )}
+            {options.map(({ id, configured }) => (
+              <option key={id} value={id} disabled={!configured}>
+                {providerLabels[id]}
+                {configured ? "" : " · Setup required"}
+              </option>
+            ))}
+          </select>
+          <p id="voice-provider-status" role="status">
+            {catalogError
+              ? "Voice models could not be loaded."
+              : [selected?.model, hint].filter(Boolean).join(" · ")}
+          </p>
+        </div>
         <div className="boot-start">
           <button
             className="button primary-button"
             type="button"
-            onClick={onStart}
+            disabled={!provider || waiting}
+            onClick={() => {
+              if (provider) onStart(provider, Boolean(voice));
+            }}
           >
             Start
           </button>
-          {!voice && (
+          {!voice && !waiting && (
             <p>
               Voice is off.{" "}
-              <button className="link-button" type="button" onClick={onRecheck}>
+              <button
+                className="link-button"
+                type="button"
+                onClick={() => onRecheck(provider)}
+              >
                 Run the system check again
               </button>
             </p>

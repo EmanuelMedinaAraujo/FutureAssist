@@ -108,8 +108,11 @@ describe("current wishes", () => {
     "I really baked some cookies",
     "My sister and I had a cookie bake-off",
     "I really want some cookies recipes",
+    "I believe he wants some cookies.",
     "I could use a brew, an IPA if you've got one",
     '"I really want some cookies"',
+    '"I really want some cookies", Mara.',
+    "I don't want cookies, Mara.",
     "I'd really like a slice of cake",
   ])("ignores %j", (text) => {
     expect(match(text)).toEqual([]);
@@ -124,6 +127,8 @@ describe("current wishes", () => {
     ["I would love some cookies and a cup of tea.", ["cookies", "tea"]],
     ["I want cookies and I'd like a cup of tea.", ["cookies", "tea"]],
     ["I want cookies with milk.", ["cookies"]],
+    ["I really want some cookies, Mara.", ["cookies"]],
+    ["I really want some cookies with a cup of tea, Mara.", ["cookies", "tea"]],
   ])("gets all the expressed wishes in %j", (text, ids) => {
     expect(match(text).map(({ rule }) => rule.id)).toEqual(ids);
   });
@@ -147,6 +152,9 @@ describe("current wishes", () => {
         rule: { id: "cookies" },
         layer: "lexical",
       },
+    ]);
+    expect(customized("Blue umbrella, Mara.")).toMatchObject([
+      { rule: { id: "cookies" }, layer: "lexical" },
     ]);
     expect(
       customized("I could really go for some vanilla custard"),

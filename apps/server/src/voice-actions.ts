@@ -101,7 +101,7 @@ export function createVoiceActions(
     return request;
   }
 
-  function onTranscript(text: string) {
+  function onTranscript(text: string, lexicalOnly = false) {
     const current = generation;
     const version = ++transcriptVersion;
     latest = [];
@@ -126,9 +126,10 @@ export function createVoiceActions(
     }
 
     const controller = new AbortController();
-    const result = pendingClassification
-      ? undefined
-      : matchSemantic?.(text, controller.signal, immediate);
+    const result =
+      pendingClassification || lexicalOnly
+        ? undefined
+        : matchSemantic?.(text, controller.signal, immediate);
     complete(immediate, !result);
     if (!result) return;
 
@@ -189,7 +190,20 @@ export function createVoiceActions(
     pendingClassification = undefined;
   }
 
+  function rememberTurn(id: string) {
+    if (seenTurns.has(id)) return false;
+    seenTurns.add(id);
+    if (seenTurns.size > 256) {
+      const oldest = seenTurns.values().next();
+      if (!oldest.done) seenTurns.delete(oldest.value);
+    }
+    return true;
+  }
+
   return {
+    verifiedTranscript(turnId: string, text: string) {
+      if (rememberTurn(turnId)) onTranscript(text, true);
+    },
     handle(message: ClientMessage) {
       switch (message.type) {
         case "voice.transcript":
@@ -197,14 +211,9 @@ export function createVoiceActions(
             message.role !== "user" ||
             message.source !== "microphone" ||
             message.final !== true ||
-            seenTurns.has(message.turnId)
+            !rememberTurn(message.turnId)
           )
             return;
-          seenTurns.add(message.turnId);
-          if (seenTurns.size > 256) {
-            const oldest = seenTurns.values().next();
-            if (!oldest.done) seenTurns.delete(oldest.value);
-          }
           onTranscript(message.text);
           break;
         case "vehicle.result":

@@ -23,11 +23,15 @@ export * from "./voice.js";
 /** Server-only startup configuration. */
 export interface ServerConfig {
   port: number;
+  bindHost?: string;
   voiceProvider: VoiceProviderName;
   elevenLabsApiKey?: string;
   elevenLabsVoiceId?: string;
   elevenLabsRealtimeModel: ElevenLabsRealtimeModel;
   openAiApiKey?: string;
+  openAiOrganization?: string;
+  openAiProject?: string;
+  gptLive?: { origin?: string; maxSessions: number; startsPerMinute: number };
   geminiApiKey?: string;
   geminiLiveModel: string;
   geminiVoice: string;
@@ -44,6 +48,17 @@ export interface PreflightCheck {
 
 export interface PreflightResponse {
   checks: PreflightCheck[];
+}
+
+export interface VoiceProviderOption {
+  id: VoiceProviderName;
+  model: string;
+  configured: boolean;
+}
+
+export interface VoicePreflightResponse extends PreflightResponse {
+  provider: VoiceProviderName;
+  providers: VoiceProviderOption[];
 }
 
 export interface HeartbeatMessage {
@@ -73,4 +88,8 @@ export type ServerMessage =
   | SimulationOutput
   | VehicleServerMessage
   | EscalationServerMessage
+  | { type: "voice.live_transcript"; turnId: string; text: string }
+  | { type: "voice.live_camera"; camera: string }
+  | { type: "voice.live_turn_end"; turnId: string }
+  | { type: "voice.live_error"; message: string }
   | { type: "error"; code: "invalid_message"; message: string };

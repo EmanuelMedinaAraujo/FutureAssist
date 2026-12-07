@@ -3,6 +3,7 @@ import type {
   PreflightResponse,
   ServerConfig,
 } from "@night-companion/shared";
+import { openAiCredentials, openAiHeaders } from "./openai-headers.js";
 
 const KEY_CACHE_MS = 60_000;
 const TRANSIENT_CACHE_MS = 5_000;
@@ -11,7 +12,7 @@ const PROVIDER_TIMEOUT_MS = 5_000;
 export function createPreflight(
   config: ServerConfig,
   request: typeof fetch = fetch,
-  assistantCheck: () => PreflightCheck = () => ({
+  assistantCheck: () => PreflightCheck | Promise<PreflightCheck> = () => ({
     id: "assistant-agent",
     status: "error",
     hint: "Mara has not been provisioned. Check server startup logs.",
@@ -32,7 +33,8 @@ export function createPreflight(
       permission: "Models read access",
       url: "https://api.openai.com/v1/models",
       key: config.openAiApiKey,
-      headers: (key: string) => new Headers({ Authorization: `Bearer ${key}` }),
+      headers: (key: string) =>
+        new Headers(openAiHeaders(openAiCredentials(key, config))),
     },
     gemini: {
       name: "Gemini",
@@ -42,7 +44,7 @@ export function createPreflight(
       key: config.geminiApiKey,
       headers: (key: string) => new Headers({ "x-goog-api-key": key }),
     },
-  }[config.voiceProvider];
+  }[config.voiceProvider === "gpt-live" ? "openai" : config.voiceProvider];
 
   let cached: { check: PreflightCheck; expiresAt: number } | undefined;
   let pending: Promise<PreflightCheck> | undefined;
@@ -126,8 +128,8 @@ export function createPreflight(
       checks: [
         { id: "server", status: "ok", hint: "Car services are online." },
         voice,
-        config.voiceProvider === "elevenlabs"
-          ? assistantCheck()
+        config.voiceProvider === "elevenlabs" && voice.status === "ok"
+          ? await assistantCheck()
           : {
               id: "assistant-agent",
               status: voice.status === "ok" ? "ok" : "error",
@@ -135,7 +137,9 @@ export function createPreflight(
                 voice.status === "ok"
                   ? config.voiceProvider === "gemini"
                     ? `Mara is configured for Gemini Live (${config.geminiLiveModel}).`
-                    : "Mara is configured for OpenAI Realtime."
+                    : config.voiceProvider === "gpt-live"
+                      ? "Mara is configured for GPT-Live 1.1. Start a call to check voice access."
+                      : "Mara is configured for OpenAI Realtime."
                   : voice.hint,
             },
       ],

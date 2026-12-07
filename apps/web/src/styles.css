@@ -331,13 +331,47 @@ kbd {
   font-size: 17px;
 }
 
-/* Start sits under the how-to, where the eye ends up. */
+.boot-provider {
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+  margin-top: 24px;
+}
+
+.boot-provider label {
+  color: var(--concrete);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.boot-provider select {
+  width: min(100%, 300px);
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #fff3;
+  border-radius: 8px;
+  background: #10181c;
+  color: inherit;
+  font: inherit;
+}
+
+.boot-provider select:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 3px;
+}
+
+.boot-provider p {
+  margin: 0;
+  color: var(--concrete);
+  font-size: 13px;
+}
+
 .boot-start {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px 20px;
-  margin-top: 30px;
+  margin-top: 18px;
 }
 
 .boot-start .primary-button {

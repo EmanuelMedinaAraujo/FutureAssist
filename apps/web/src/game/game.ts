@@ -339,6 +339,7 @@ export class Game {
   private source: PerceptionSource = perception();
   private nextSample = 0;
   private lastFrame = "";
+  private lastFrameAt = -Infinity;
   private parkCueSent = 0;
   private parkAt = 0;
 
@@ -391,6 +392,7 @@ export class Game {
     this.liftDone = false;
     this.liftTime = this.liftInsideAt = 0;
     this.lastFrame = "";
+    this.lastFrameAt = -Infinity;
     this.lookYaw = 0;
     this.lookPitch = -0.12;
     this.keys.clear();
@@ -984,7 +986,14 @@ export class Game {
     this.userCameras = frame.userCameras ?? [];
     if (changed) this.version++;
     const key = JSON.stringify(frame);
-    if (key !== this.lastFrame && this.send(frame)) this.lastFrame = key;
+    // Keep an unchanged view fresh for the server while Lena stands still.
+    if (
+      (key !== this.lastFrame || this.clock - this.lastFrameAt >= 1) &&
+      this.send(frame)
+    ) {
+      this.lastFrame = key;
+      this.lastFrameAt = this.clock;
+    }
   }
 
   receive(message: SimulationOutput) {

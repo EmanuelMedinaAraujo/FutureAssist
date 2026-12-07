@@ -21,6 +21,7 @@ import {
 } from "@night-companion/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { useConnection } from "../useConnection";
+import type { GptLiveVoiceProvider } from "./GptLiveVoiceProvider";
 
 const DECLINE_CLOSE_TIMEOUT_MS = 3000;
 const ARRIVAL_REPLY_START_TIMEOUT_MS = 5000;
@@ -41,6 +42,7 @@ type VehicleCommand = Extract<
 type ActiveCall = {
   controller: AbortController;
   provider?: VoiceProvider;
+  gptLive?: GptLiveVoiceProvider;
   state: VoiceState;
   endReason?: EndReason | "offer_declined";
   endTimer?: ReturnType<typeof setTimeout>;
@@ -63,9 +65,15 @@ type CameraStill = {
 };
 
 export function useVoice(
-  { send, subscribe }: ReturnType<typeof useConnection>,
+  {
+    clientId,
+    provider: selected,
+    send,
+    subscribe,
+  }: ReturnType<typeof useConnection>,
   getSurroundings?: () => unknown,
   showCamera?: (camera: string) => Promise<CameraStill | undefined>,
+  audio: AudioContext | null = null,
 ) {
   const active = useRef<ActiveCall>(null);
   const pendingEnd = useRef<EndReason>(undefined);
@@ -78,6 +86,26 @@ export function useVoice(
   const [effects, setEffects] = useState<VehicleCommand[]>([]);
   const [toast, setToast] = useState<string>();
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const cameraForLive = useRef(showCamera);
+  cameraForLive.current = showCamera;
+
+  const record = useCallback(
+    (event: VoiceTranscriptMessage, publish = true) => {
+      if (publish) send(event);
+      setTurns((previous) => {
+        const index = previous.findIndex(
+          ({ turnId }) => event.turnId === turnId,
+        );
+        if (event.role === "agent" && event.correction) {
+          return previous.flatMap((turn) =>
+            turn.turnId === event.turnId ? (event.text ? [event] : []) : [turn],
+          );
+        }
+        return index >= 0 ? previous : [...previous, event];
+      });
+    },
+    [send],
+  );
 
   const completeCall = useCallback(
     (call: ActiveCall, reason?: string) => {
@@ -112,6 +140,17 @@ export function useVoice(
     (call: ActiveCall, reason: NonNullable<ActiveCall["endReason"]>) => {
       if (active.current !== call || call.endReason) return;
       call.endReason = reason;
+      if (call.gptLive) {
+        void call.gptLive.playFarewell().then(
+          () => closeTransport(call, reason),
+          () => {
+            if (active.current !== call) return;
+            setError("Mara’s farewell audio could not play.");
+            return closeTransport(call, reason);
+          },
+        );
+        return;
+      }
       call.replyStarted =
         reason !== "offer_declined" && call.state === "speaking";
       // The timeout is only for a reply that never starts. The provider
@@ -155,9 +194,39 @@ export function useVoice(
             )
               pendingEnd.current = undefined;
             if (!message.resumed) sceneContext.current = null;
-            if (call) send({ type: "voice.state", state: call.state });
+            if (call?.gptLive && message.resumed)
+              void closeTransport(call, "transport_lost");
+            else if (call) send({ type: "voice.state", state: call.state });
             else if (message.resumed)
               send({ type: "voice.state", state: "ended" });
+            break;
+          case "voice.live_error":
+            if (!call?.gptLive) break;
+            setError(message.message);
+            void closeTransport(call, "connection_error");
+            break;
+          case "voice.live_transcript":
+            if (!call?.gptLive) break;
+            record(
+              {
+                type: "voice.transcript",
+                role: "user",
+                source: "microphone",
+                final: true,
+                turnId: message.turnId,
+                text: message.text,
+              },
+              false,
+            );
+            break;
+          case "voice.live_turn_end":
+            call?.gptLive?.noteTurnEnd(message.turnId);
+            break;
+          case "voice.live_camera":
+            if (call?.gptLive && !call.endReason)
+              void cameraForLive
+                .current?.(message.camera)
+                .catch(() => undefined);
             break;
           case "scene.context":
             sceneContext.current = message.context;
@@ -247,7 +316,7 @@ export function useVoice(
             break;
         }
       }),
-    [send, subscribe, closeTransport, closeAfterReply],
+    [send, subscribe, closeTransport, closeAfterReply, record],
   );
 
   useEffect(() => {
@@ -281,21 +350,13 @@ export function useVoice(
     }
     // If the offer was still playing when the user declined, its drain
     // can precede the reply. The deadline covers a missing reply.
-    if (next === "listening" && call.endReason && call.replyStarted)
+    if (
+      next === "listening" &&
+      call.endReason &&
+      call.replyStarted &&
+      !call.gptLive
+    )
       void closeTransport(call, call.endReason);
-  }
-
-  function record(event: VoiceTranscriptMessage) {
-    send(event);
-    setTurns((previous) => {
-      const index = previous.findIndex(({ turnId }) => event.turnId === turnId);
-      if (event.role === "agent" && event.correction) {
-        return previous.flatMap((turn) =>
-          turn.turnId === event.turnId ? (event.text ? [event] : []) : [turn],
-        );
-      }
-      return index >= 0 ? previous : [...previous, event];
-    });
   }
 
   function onEvent(call: ActiveCall, event: VoiceEvent) {
@@ -317,13 +378,16 @@ export function useVoice(
         break;
       case "agentTranscript":
         if (event.text.trim() || event.correction)
-          record({
-            type: "voice.transcript",
-            role: "agent",
-            text: event.text,
-            turnId: event.turnId,
-            correction: event.correction,
-          });
+          record(
+            {
+              type: "voice.transcript",
+              role: "agent",
+              text: event.text,
+              turnId: event.turnId,
+              correction: event.correction,
+            },
+            !call.gptLive,
+          );
         break;
       case "error":
         setError(event.message);
@@ -457,7 +521,7 @@ export function useVoice(
     updateState(call, "connecting");
 
     try {
-      const response = await fetch("/api/voice/session", {
+      const response = await fetch(`/api/voice/session?provider=${selected}`, {
         method: "POST",
         signal: AbortSignal.any([
           call.controller.signal,
@@ -473,8 +537,18 @@ export function useVoice(
         );
       }
       const credentials: VoiceSessionResponse = await response.json();
+      if (credentials.provider !== selected)
+        throw new Error("The server returned a different voice provider.");
+      const live =
+        credentials.provider === "gpt-live"
+          ? new (await import("./GptLiveVoiceProvider")).GptLiveVoiceProvider(
+              clientId,
+              audio,
+            )
+          : undefined;
       const provider =
-        credentials.provider === "elevenlabs"
+        live ??
+        (credentials.provider === "elevenlabs"
           ? new (
               await import("./ElevenLabsVoiceProvider")
             ).ElevenLabsVoiceProvider()
@@ -484,8 +558,9 @@ export function useVoice(
               ).GeminiLiveVoiceProvider()
             : new (
                 await import("./OpenAIRealtimeVoiceProvider")
-              ).OpenAIRealtimeVoiceProvider();
+              ).OpenAIRealtimeVoiceProvider());
       if (active.current !== call) return;
+      call.gptLive = live;
       call.provider = provider;
       await provider.connect({
         credentials,
@@ -499,7 +574,7 @@ export function useVoice(
       )
         return;
       setError(
-        call.provider
+        call.provider && !call.gptLive
           ? "Could not connect to Mara. Check your microphone and internet connection, then try again."
           : problem instanceof Error
             ? problem.message
@@ -516,6 +591,7 @@ export function useVoice(
 
   return {
     state,
+    canInjectDemoEvents: !active.current?.gptLive,
     dismissed,
     muted,
     turns,
@@ -533,6 +609,7 @@ export function useVoice(
       if (reason === "safe_arrival" && call?.endReason) return;
       if (!send({ type: "session.end", reason })) pendingEnd.current = reason;
       else pendingEnd.current = undefined;
+      if (reason === "safe_arrival" && call?.gptLive) return;
       if (reason === "safe_arrival" && call && call.state !== "connecting") {
         closeAfterReply(call, reason);
         return;

@@ -36,6 +36,7 @@ type Attempt = {
 
 type Walk = {
   userName: string;
+  simulatedOnly: boolean;
   location?: WalkLocation;
   stopGrace?: () => void;
   incident?: EscalationIncident;
@@ -147,6 +148,7 @@ export function createSafetyService({
       }, CONTACT_WAIT_MS);
 
       for (const channel of channels) {
+        if (walk.simulatedOnly && channel.name !== "simulated") continue;
         attempt.offered.add(channel.name);
         let answered: "acknowledged" | "declined" | undefined;
         function respond(response: "acknowledged" | "declined") {
@@ -166,9 +168,14 @@ export function createSafetyService({
           incident.status = "acknowledged";
           cancelAttempt(walk, "acknowledged", channel.name);
           log(incident, "acknowledged", contact.firstName, channel.name);
+          const acknowledgement = {
+            incidentId: incident.id,
+            firstName: contact.firstName,
+          };
           if (incident.reason === "code_phrase") {
             notify(sessionId, {
               type: "covert",
+              acknowledgement,
               text: formatCovertAction({
                 type: "contacts_alerted",
                 name: contact.firstName,
@@ -178,6 +185,7 @@ export function createSafetyService({
           } else if (incident.reason === "explicit_request") {
             notify(sessionId, {
               type: "open",
+              acknowledgement,
               text: `${contact.firstName} acknowledged your request.`,
             });
           }
@@ -207,8 +215,9 @@ export function createSafetyService({
   }
 
   const hooks: SafetyHooks = {
-    sessionStarted({ sessionId, userName }) {
-      if (!walks.has(sessionId)) walks.set(sessionId, { userName });
+    sessionStarted({ sessionId, userName, simulatedOnly = false }) {
+      if (!walks.has(sessionId))
+        walks.set(sessionId, { userName, simulatedOnly });
     },
     sessionEnded(sessionId, reason) {
       const walk = walks.get(sessionId);

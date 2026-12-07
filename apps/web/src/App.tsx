@@ -1,12 +1,16 @@
+import type { VoiceProviderName } from "@night-companion/shared";
 import { useEffect, useRef, useState } from "react";
-import { SystemCheck, TitleScreen } from "./BootScreen";
+import { type BootVoice, SystemCheck, TitleScreen } from "./BootScreen";
 import { GameApp } from "./game/GameApp";
 import "./safety/safety.css";
 
 export function App() {
-  const [started, setStarted] = useState<{ voice: boolean }>();
-  // The system check runs once; quitting a game returns to the title.
-  const [voice, setVoice] = useState<boolean>();
+  const [started, setStarted] = useState<{
+    provider: VoiceProviderName;
+    voice: boolean;
+  }>();
+  const [checked, setChecked] = useState<BootVoice>();
+  const [recheck, setRecheck] = useState<VoiceProviderName>();
   const quit = () => setStarted(undefined);
   const audio = useRef<AudioContext>(null);
 
@@ -32,19 +36,30 @@ export function App() {
     return (
       <GameApp
         audio={audio.current}
+        provider={started.provider}
         voiceEnabled={started.voice}
         onQuit={quit}
       />
     );
-  if (voice === undefined)
-    return <SystemCheck unlockAudio={unlockAudio} onDone={setVoice} />;
+  if (!checked)
+    return (
+      <SystemCheck
+        provider={recheck}
+        unlockAudio={unlockAudio}
+        onDone={setChecked}
+      />
+    );
   return (
     <TitleScreen
-      voice={voice}
-      onRecheck={() => setVoice(undefined)}
-      onStart={() => {
+      checked={checked}
+      onRecheck={(provider) => {
+        setRecheck(provider);
+        setChecked(undefined);
+      }}
+      onStart={(provider, voice) => {
         unlockAudio();
-        setStarted({ voice });
+        setChecked({ ...checked, provider, voice });
+        setStarted({ provider, voice });
       }}
     />
   );

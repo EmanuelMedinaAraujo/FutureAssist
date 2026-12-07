@@ -67,14 +67,16 @@ declare global {
 export function GameApp({
   audio,
   onQuit,
+  provider,
   voiceEnabled = true,
 }: {
   audio: AudioContext | null;
   onQuit: () => void;
+  provider: import("@night-companion/shared").VoiceProviderName;
   /** False after "Play without voice": the car still works, Mara stays off. */
   voiceEnabled?: boolean;
 }) {
-  const connection = useConnection();
+  const connection = useConnection(provider);
   const [game] = useState(() => new Game(connection.send));
   const voice = useVoice(
     connection,
@@ -87,6 +89,7 @@ export function GameApp({
             isCameraName(requested) ? requested : likelyCamera(game),
             "asked",
           ),
+    audio,
   );
   const alerts = useFriendPhones(connection);
   // A friend's phone ringing splits the screen: the player answers as them.
@@ -223,9 +226,13 @@ export function GameApp({
     }
   }, [paused, game]);
 
-  const callActive = session ? isCompanionActive(session.state) : false;
   const callLive = voice.state === "listening" || voice.state === "speaking";
   const voiceOpen = callLive || voice.state === "connecting";
+  const callActive = Boolean(
+    session &&
+      (isCompanionActive(session.state) ||
+        (session.state === "RESOLVED" && session.onPhone && voiceOpen)),
+  );
   game.voiceState =
     voice.state === "listening" ||
     voice.state === "speaking" ||
