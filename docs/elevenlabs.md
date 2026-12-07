@@ -1,23 +1,24 @@
 # ElevenLabs
 
-Night Companion defaults to **Eleven Realtime v1 Max**. ElevenAgents manages speech recognition, turn-taking, reasoning and voice synthesis. Chrome connects through the ElevenAgents WebRTC SDK.
+Night Companion defaults to **Eleven Realtime v1 Max** over the ElevenAgents WebRTC SDK. Mini uses the same integration.
+
+- **Tools.** ElevenAgents calls browser functions. `show_camera` puts a marked still on the phone and returns structured detections to Mara. Vehicle, contact, and hang-up requests go through the server’s checks. [ElevenLabs client tools](https://elevenlabs.io/docs/eleven-agents/customization/tools/client-tools)
+- **Context.** The app sends live garage state, lift distance, and camera coverage through SDK context updates. It queues spoken warnings until a pause. [ElevenLabs context events](https://elevenlabs.io/docs/eleven-agents/customization/events/client-to-server-events)
+- **Memory.** When memory is enabled, the server supplies up to eight saved notes as session variables. Mara can bring up the demo’s cookie bake-off during conversation. [Shared memory](architecture.md#memory)
 
 ```mermaid
 sequenceDiagram
-    participant B as Chrome and ElevenAgents SDK
+    participant B as Browser and ElevenAgents SDK
     participant S as Night Companion server
     participant E as ElevenAgents Max
-    B->>S: Start voice session
-    S->>E: Provision Mara and mint conversation token
-    S-->>B: Short-lived token
-    B->>E: Microphone audio over WebRTC
-    E-->>B: Speech, finalized transcript and tool calls
-    B->>S: Final microphone turn or requested action
-    S-->>B: Verified state, effects and escalation
-    B->>E: Camera facts or verified tool result
-    B->>B: Play one goodbye after the voice turn drains
+    S-->>B: Conversation token and profile variables
+    B->>E: Start session with opted-in memories
+    S-->>B: Live garage and call state
+    B->>E: Send contextual update
+    E->>B: Call show_camera
+    Note over B: Display the marked still on the phone
+    B-->>E: Return structured camera facts
+    B->>S: Relay final speech and action requests
 ```
 
-The server uses a scoped ElevenLabs key for agent and tool provisioning. The app supplies fresh camera observations as structured data and displays stills locally. Final microphone speech can trigger an approved simulator action even when the agent skips a tool call. Use `ELEVENLABS_REALTIME_MODEL=eleven_realtime_v1_mini` to opt into Mini.
-
-[Provider overview](architecture.md) · [Evaluation](voice-comparison.md) · [ElevenLabs realtime models](https://elevenlabs.io/docs/eleven-agents/customization/realtime-models)
+[Provider overview](architecture.md) · [Deployment](production.md) · [Evaluation](voice-comparison.md)

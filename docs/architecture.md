@@ -10,13 +10,18 @@ The title-screen selection is bound to the playthrough. The browser handles the 
 
 ![Gemini streams audio through a WebSocket, ElevenLabs uses ElevenAgents WebRTC, and GPT Live combines direct WebRTC with an OpenAI sideband, transcription and Responses](architecture.svg)
 
-| Provider | Audio and reasoning | Simulator inputs |
-| --- | --- | --- |
-| [Gemini Live](gemini-live.md) | The browser streams microphone PCM over WebSocket and plays the returned audio through Web Audio. Gemini also accepts a marked camera JPEG when asked. | Final transcripts and tool results go to server policy. Gemini Flash-Lite can interpret unfamiliar wording. |
-| [ElevenLabs Max](elevenlabs.md) | The ElevenAgents SDK connects over WebRTC with a short-lived conversation token. ElevenLabs manages recognition, turn-taking, reasoning and synthesis. | Final transcripts and structured camera tool results are available to the app. The same optional Flash-Lite fallback is used if configured. |
-| [GPT Live](gpt-live.md) | WebRTC carries audio between Chrome and OpenAI. A server sideband sends queued cues and reflects microphone audio to Realtime transcription. | Realtime transcription provides final turns. Decisions advises arrival interpretation. Managed Responses reads fresh camera observations and consented memories. The images stay in Chrome. |
+| Provider | Tool calls | Live context | Saved memory |
+| --- | --- | --- | --- |
+| [ElevenLabs Max and Mini](elevenlabs.md) | SDK browser callbacks return structured camera facts | SDK context updates | Up to eight notes as session variables |
+| [Gemini Live](gemini-live.md) | Browser functions return results and can send a camera JPEG | Text updates over the Live WebSocket | Up to eight notes in the initial prompt |
+| [GPT Live](gpt-live.md) | Managed Responses calls server handlers for camera facts and memory | Server sideband updates and Decisions hints for arrival | One relevant note on explicit request |
+| OpenAI Realtime (optional) | Browser function calls and results over the WebRTC data channel | System messages on the same data channel | Up to eight notes in the initial prompt |
 
-For every provider, the server classifies the meaning of the finalized reply before accepting or declining the phone offer.
+For every provider, the server classifies the finalized reply before accepting or declining the phone offer. It authorizes vehicle effects from final speech and checks that contact requests name a saved contact during a live session.
+
+## Memory
+
+Saved notes live in the app’s SQLite store. Settings controls memory use and deletion. When the Gemini summarizer is configured, eligible opted-in conversations can add up to three filtered notes after a call. The GPT Live demo retrieves existing notes.
 
 ## State and playback
 

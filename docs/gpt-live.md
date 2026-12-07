@@ -1,10 +1,11 @@
-# GPT Live implementation
+# GPT Live
 
-Select **GPT Live** from the title screen. A configured server needs OpenAI access to GPT Live, Realtime transcription, Responses and Models read. The [deployment guide](production.md) lists the settings.
+**GPT Live 1.1** carries audio and captions over WebRTC. The server uses a sideband connection to steer the same call and sends reflected microphone audio to Realtime transcription. [Deployment](production.md)
 
-## Media and control
-
-Chrome exchanges audio directly with `gpt-live-1.1` over WebRTC. The server exchanges SDP and attaches a sideband to the same provider session. The browser data channel observes the session and captions. The long-lived credential stays on the server.
+- **Tools.** GPT Live delegates camera and memory questions to Responses. The server fulfills two read-only functions, `read_camera_observations` and `find_conversation_memory`. It returns structured facts while Chrome displays the camera still. [Responses delegation](https://developers.openai.com/api/docs/guides/live-delegation)
+- **Context.** The server sends current garage and call state through `session.thinking.append`. Camera warnings use commentary queued for a pause.
+- **Memory.** With memory enabled, “What book did I tell you about?” can retrieve one relevant note from the local store. [Shared memory](architecture.md#memory)
+- **Decisions.** A transcript trigger labels incoming speech as `arrived` or `unclear`. The app uses that label as a hint and checks the finalized turn and lift proximity before confirming an inferred arrival. Phone offers use the same semantic classifier as the other providers. [Decisions in GPT Live](https://developers.openai.com/api/docs/guides/decisions-voice)
 
 ```mermaid
 sequenceDiagram
@@ -13,28 +14,24 @@ sequenceDiagram
     participant L as GPT Live
     participant A as Realtime transcription
     participant R as Responses
-    B->>S: WebRTC offer
-    S->>L: Start a session and attach the sideband
-    S-->>B: SDP answer
-    B->>L: Microphone audio
-    L-->>B: Assistant audio
-    L->>S: Reflected mic PCM and Decisions hints
-    S->>A: Reflected PCM
-    A-->>S: Final microphone turn
-    opt Camera or consented memory lookup
-      L->>R: Managed delegation
-      R->>S: Read-only tool request
-      S-->>R: Validated tool result
+    B->>L: Speak over WebRTC
+    S->>L: Append garage and call context over sideband
+    L-->>S: Transcript fragments and Decisions hints
+    L-->>S: Reflected microphone audio
+    S->>A: Transcribe the reflected audio
+    A-->>S: Final turn
+    opt Possible arrival near the lift
+      S->>S: Verify arrival intent and lift proximity
     end
-    S->>L: Queue an update at a pause
-    S->>B: Confirmed ending
-    B->>B: Drain live speech and finish goodbye clip
-    B->>S: End the call
+    opt Camera or memory question
+      L->>R: Delegate the lookup
+      R->>S: Call the read-only tool
+      S-->>R: Return camera facts or one opted-in memory
+      R-->>L: Return findings
+    end
+    L-->>B: Speak the reply
 ```
 
-- **Intent** uses completed Realtime transcripts. The shared semantic classifier reads every phone offer reply. For an inferred arrival, GPT Live’s Decisions hints are advisory and the app checks recent camera location.
-- **Updates.** A new cue waits for browser playback, the speech pause and the previous cue’s start. Factual camera updates use commentary events. The server rechecks the track before dispatch.
-- **Goodbye.** Chrome drains live speech and waits for the clip’s media-ended event. The server can render a cached greeting-length farewell. The included WAV is the fallback.
-- **Camera and memory.** Managed Responses reads structured camera facts and one relevant consented memory. Chrome displays the camera still locally.
+After a confirmed ending, Chrome plays the full goodbye before closing the call. The server can cache a rendered farewell and falls back to the bundled WAV.
 
-[Provider architecture](architecture.md) · [Evaluation](evals.md) · [WebRTC reference](https://developers.openai.com/api/docs/guides/voice-webrtc?voice-api=live) · [Sideband reference](https://developers.openai.com/api/reference/resources/live/sideband-websocket)
+[Provider architecture](architecture.md) · [Evaluation](evals.md) · [Sideband reference](https://developers.openai.com/api/reference/resources/live/sideband-websocket)
