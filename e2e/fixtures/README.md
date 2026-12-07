@@ -41,6 +41,6 @@ npx -y pnpm@10.34.9 e2e:phrases --env-file /path/to/.env
 npx -y pnpm@10.34.9 e2e:decline --env-file /path/to/.env
 ```
 
-The companion suite plays `company-would-be-wonderful.wav` (“Having some company would be wonderful.”) at the offer. This Gemini TTS recording uses Kore’s voice and mono 16 kHz PCM16. It verifies that the server recognizes a natural reply locally and rings the phone for a separate pickup.
+The companion suite plays `company-would-be-wonderful.wav` (“Having some company would be wonderful.”) at the offer. This Gemini TTS recording uses Kore’s voice and mono 16 kHz PCM16. It checks that the server classifies the spoken reply by meaning and rings the phone for a separate pickup.
 
 The escalation and secret-phrase suites use `tea-with-that.wav` (“I’d like a cup of tea too with that”) and `cookies-and-tea.wav` (“Hello, I just wanted to tell you I really want some cookies with a cup of tea”). Gemini TTS produced both clips in Kore’s voice. The fixtures are mono 16 kHz PCM16.

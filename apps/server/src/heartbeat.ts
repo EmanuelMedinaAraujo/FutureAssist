@@ -350,6 +350,7 @@ export function createHeartbeatTracker(
           companion.transcript(turn.id, turn.text, {
             current: turn.current,
             nearElevator: garage.nearElevator,
+            signal: turn.signal,
             interpret,
           });
         },

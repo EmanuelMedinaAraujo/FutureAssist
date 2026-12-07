@@ -10,6 +10,8 @@ Use the [README](../README.md) to start with Docker Compose or build manually. C
 - Put local settings in ignored `.env.local`. Compose loads it after `.env`. Manual startup reads both. For remote GPT Live, set `GPT_LIVE_ORIGIN` to the exact browser origin.
 - Set `VOICE_PROVIDER` to select the initial model. The title still offers other configured models. The private reviewer ZIP contains credentials and is for the intended reviewer.
 
+All voice providers share a semantic check for spoken replies to Mara’s phone offer. The server sends the finalized reply text to OpenAI Responses when configured and can use Gemini Flash-Lite if Responses is unavailable. **Y** and **N** also answer the offer directly.
+
 ## Operating the demo
 
 The GPT Live server defaults to four concurrent calls and 12 starts per minute. Configure `GPT_LIVE_MAX_SESSIONS` and `GPT_LIVE_STARTS_PER_MINUTE` for the deployment. OpenAI usage includes the live session, transcription, Responses and farewell rendering. [OpenAI pricing](https://developers.openai.com/api/docs/pricing) · [Data controls](https://developers.openai.com/api/docs/guides/your-data)

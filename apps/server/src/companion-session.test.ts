@@ -5,7 +5,7 @@ import {
   type ServerMessage,
 } from "@night-companion/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createCompanionSession, offerResponse } from "./companion-session.js";
+import { createCompanionSession } from "./companion-session.js";
 import { assessArrival } from "./guard-assessment.js";
 import type { EndClassifier, OfferClassifier } from "./semantic-phrase.js";
 
@@ -65,7 +65,7 @@ function setup(
   function accept() {
     park();
     voice("listening");
-    session.transcript("1", "Yes please, stay with me.");
+    session.respond(true);
   }
   function openDoor() {
     session.observe(
@@ -120,7 +120,7 @@ describe("companion session", () => {
     voice("listening");
     expect(state()).toBe("OFFERED");
     expect(announce()).toEqual([{ type: "arrival_offer" }]);
-    session.transcript("1", "Yes, please.");
+    session.respond(true);
     expect(state()).toBe("COMPANION_CAR");
     // Finishing the manoeuvre keeps the accepted call.
     session.observe({ ...parkedSignals, ignition: true }, frame);
@@ -157,9 +157,7 @@ describe("companion session", () => {
     voice("listening");
     expect(state()).toBe("OFFERED");
     expect(announce()).toEqual([{ type: "arrival_offer" }]);
-    session.transcript("0", "Yes, I can see the door.");
-    expect(state()).toBe("OFFERED");
-    session.transcript("1", "Yes please, stay with me.");
+    session.respond(true);
     expect(state()).toBe("COMPANION_CAR");
     const { sessionId } = session.snapshot();
     expect(safety.sessionStarted).toHaveBeenCalledExactlyOnceWith({
@@ -349,7 +347,7 @@ describe("companion session", () => {
     const { pickUp, session, voice, messages } = setup();
     session.observe({ ...parkedSignals, gear: "R", ignition: true }, frame);
     voice("listening");
-    session.transcript("1", "Yes please, stay with me.");
+    session.respond(true);
     expect(pickUp()).toBe(true);
     expect(messages).toContainEqual({
       type: "session.event",
@@ -554,14 +552,23 @@ describe("companion session", () => {
     expect(safety.connectionLost).not.toHaveBeenCalled();
   });
 
-  it("closes a declined voice offer after the reply and resends closure on reconnect", () => {
-    const { session, state, voice, park, messages, safety } = setup();
+  it("closes a declined voice offer after the reply and resends closure on reconnect", async () => {
+    const classify = vi
+      .fn<OfferClassifier>()
+      .mockResolvedValueOnce("unclear")
+      .mockResolvedValueOnce("decline");
+    const { session, state, voice, park, messages, safety } = setup(
+      undefined,
+      classify,
+    );
     park();
     voice("listening");
     expect(state()).toBe("OFFERED");
     session.transcript("unsure", "I don't know.");
+    await vi.advanceTimersByTimeAsync(0);
     expect(state()).toBe("OFFERED");
     session.transcript("decline", "No thanks, Mara.");
+    await vi.advanceTimersByTimeAsync(0);
     expect(state()).toBe("ENDED_BY_USER");
     expect(messages.slice(-2)).toEqual([
       expect.objectContaining({
@@ -585,161 +592,75 @@ describe("companion session", () => {
   });
 
   it.each([
-    ["No thanks", false],
-    ["no thx", false],
-    ["No thanks, Mara", false],
-    ["No, I'm fine, thanks", false],
-    ["Nope", false],
-    ["Nah, I'm good", false],
-    ["Not now", false],
-    ["Not tonight", false],
-    ["No need", false],
-    ["I'll be fine", false],
-    ["That's okay, thanks", false],
-    ["No thank you, I'm okay", false],
-    ["I'm fine, thank you", false],
-    ["Please don't stay", false],
-    ["I don't want company", false],
-    ["No, I don’t want any company, really", false],
-    ["Yes but don't stay", false],
-    ["No, wait, please stay with me", true],
-    ["No thanks. Actually, stay with me, Mara", true],
-    ["Yes please", true],
-    ["Sure, thanks Mara", true],
-    ["Yeah, that would be nice", true],
-    ["Please do", true],
-    ["Okay", true],
-    ["Why not", true],
-    ["That would be great", true],
-    ["That would be wonderful", true],
-    ["Yes, that would be wonderful", true],
-    ["Having some company would be wonderful", true],
-    ["I'd appreciate the company", true],
-    ["I'd love that", true],
-    ["I'd like that", true],
-    ["Mara, please stay with me", true],
-    ["Yes please, stay with me", true],
-    ["I don't know", undefined],
-    ["What?", undefined],
-    ["Hmm", undefined],
-    ["Yes, if you're free", undefined],
-    ["No, I mean what time is it?", undefined],
-    ["She said yes", undefined],
-    ["No thanks, I might want you to stay", undefined],
-    ["I don't think I want company", undefined],
-    ["Having company would be wonderful if you could stay", undefined],
-    ["She said having some company would be wonderful", undefined],
-  ])("interprets %j as %s", (text, expected) => {
-    expect(offerResponse(text)).toBe(expected);
-  });
-
-  it("rings on a clear request for company without waiting for a meaning check", () => {
-    const classify = vi.fn<OfferClassifier>(async () => undefined);
-    const { session, state, voice, park } = setup(undefined, classify);
-    park();
-    voice("listening");
-    session.transcript("1", "Having some company would be wonderful.");
-    expect(state()).toBe("COMPANION_CAR");
-    expect(session.snapshot().ringing).toBe(true);
-    expect(classify).not.toHaveBeenCalled();
-  });
-
-  it("reads a reply in other words by its meaning", async () => {
-    const classify = vi.fn<OfferClassifier>(async (text) =>
-      text.includes("go on") ? true : undefined,
-    );
-    const { session, state, voice, park } = setup(undefined, classify);
-    park();
-    voice("listening");
-    session.transcript("1", "Oh go on then, I'd appreciate it.");
-    expect(state()).toBe("OFFERED");
-    await vi.waitFor(() => expect(state()).toBe("COMPANION_CAR"));
-    expect(session.snapshot().ringing).toBe(true);
-    expect(classify).toHaveBeenCalledOnce();
-  });
-
-  it.each([
-    ["I'd prefer to walk on my own tonight.", false, "ENDED_BY_USER"],
-    ["How long is the walk?", undefined, "OFFERED"],
+    ["Yes, please.", "accept", "COMPANION_CAR"],
+    ["A friendly voice would make the walk easier.", "accept", "COMPANION_CAR"],
+    ["I'd prefer to walk on my own tonight.", "decline", "ENDED_BY_USER"],
+    ["How long is the walk?", "unclear", "OFFERED"],
+    ["Yes, please.", undefined, "OFFERED"],
   ] as const)(
-    "keeps the phone quiet for %j",
+    "uses the classifier result for %j",
     async (words, result, expected) => {
-      const classify = vi.fn<OfferClassifier>(async () => result);
+      const classify = vi.fn<OfferClassifier>().mockResolvedValue(result);
       const { session, state, voice, park } = setup(undefined, classify);
       park();
       voice("listening");
       session.transcript("offer-reply", words);
+      expect(state()).toBe("OFFERED");
       await vi.advanceTimersByTimeAsync(0);
-      expect(classify).toHaveBeenCalledOnce();
+      expect(classify).toHaveBeenCalledExactlyOnceWith(
+        words,
+        expect.any(AbortSignal),
+      );
       expect(state()).toBe(expected);
-      expect(session.snapshot().ringing).toBeFalsy();
+      expect(Boolean(session.snapshot().ringing)).toBe(result === "accept");
     },
   );
 
-  it("ignores a meaning check that a later reply overtook", async () => {
-    let settle: (meant: boolean) => void = () => undefined;
-    const classify = vi.fn<OfferClassifier>(
-      () => new Promise((resolve) => (settle = resolve)),
-    );
+  it("cancels a pending acceptance when the caller answers again", async () => {
+    let acceptOlder = () => {};
+    const older = new Promise<"accept">((resolve) => {
+      acceptOlder = () => resolve("accept");
+    });
+    const classify = vi
+      .fn<OfferClassifier>()
+      .mockReturnValueOnce(older)
+      .mockResolvedValueOnce("decline");
     const { session, state, voice, park } = setup(undefined, classify);
     park();
     voice("listening");
-    session.transcript("1", "Hmm, let me think about it.");
-    session.transcript("2", "No thanks.");
+    session.transcript("1", "A bit of company might help.");
+    session.transcript("2", "Actually, don't stay on the line.");
+    expect(classify.mock.calls[0]?.[1].aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
     expect(state()).toBe("ENDED_BY_USER");
-    settle(true);
-    await Promise.resolve();
+    acceptOlder();
+    await vi.advanceTimersByTimeAsync(0);
     expect(state()).toBe("ENDED_BY_USER");
+    expect(session.snapshot().ringing).toBeFalsy();
   });
 });
 
 describe("GPT-Live verified turn policy", () => {
-  it("uses a current verified paraphrase to accept and preserves phone pickup", async () => {
-    const { park, voice, state, session, pickUp } = setup();
+  it("sends verified offer replies to the shared classifier and preserves phone pickup", async () => {
+    const classify = vi.fn<OfferClassifier>().mockResolvedValue("accept");
+    const { park, voice, state, session, pickUp } = setup(undefined, classify);
     park();
     voice("listening");
-    const interpret = vi.fn().mockResolvedValue("accept");
+    const interpret = vi.fn();
     session.transcript("live-1", "Having you along would put me at ease.", {
       current: () => true,
       nearElevator: () => false,
+      signal: new AbortController().signal,
       interpret,
     });
     expect(state()).toBe("OFFERED");
-    await Promise.resolve();
-    expect(interpret).toHaveBeenCalledExactlyOnceWith("offer");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(classify).toHaveBeenCalledOnce();
+    expect(interpret).not.toHaveBeenCalled();
     expect(state()).toBe("COMPANION_CAR");
     expect(session.snapshot().ringing).toBe(true);
     expect(pickUp()).toBe(true);
     expect(state()).toBe("COMPANION_PHONE");
-  });
-
-  it("honors clear negation without asking a model, and discards an older acceptance", async () => {
-    const { park, voice, state, session } = setup();
-    park();
-    voice("listening");
-    let acceptOlder = () => {};
-    const late = new Promise<"accept">((resolve) => {
-      acceptOlder = () => resolve("accept");
-    });
-    let current = true;
-    const interpret = vi.fn().mockReturnValue(late);
-    session.transcript("live-1", "Some conversation would put me at ease.", {
-      current: () => current,
-      nearElevator: () => false,
-      interpret,
-    });
-    current = false;
-    session.transcript("live-2", "Actually, don't stay on the line.", {
-      current: () => true,
-      nearElevator: () => false,
-      interpret,
-    });
-    // The correction carries a hard negation, so there is no new classifier request.
-    expect(interpret).toHaveBeenCalledTimes(1);
-    acceptOlder();
-    await Promise.resolve();
-    expect(session.snapshot().ringing).toBeFalsy();
-    expect(state()).toBe("ENDED_BY_USER");
   });
 
   it("requires a fresh elevator observation for inferred arrival and schedules the farewell once", async () => {
@@ -748,7 +669,12 @@ describe("GPT-Live verified turn policy", () => {
     pickUp();
     let near = false;
     const interpret = vi.fn().mockResolvedValue("arrived");
-    const turn = { current: () => true, nearElevator: () => near, interpret };
+    const turn = {
+      current: () => true,
+      nearElevator: () => near,
+      signal: new AbortController().signal,
+      interpret,
+    };
     session.transcript(
       "far",
       "I am standing on the other side of the lift doors.",
@@ -784,7 +710,12 @@ describe("GPT-Live verified turn policy", () => {
     pickUp();
     let near = false;
     const interpret = vi.fn().mockResolvedValue("unclear");
-    const turn = { current: () => true, nearElevator: () => near, interpret };
+    const turn = {
+      current: () => true,
+      nearElevator: () => near,
+      signal: new AbortController().signal,
+      interpret,
+    };
     const arrival = "Thanks, Mara. I made it to the Lyft. Have a good night.";
     session.transcript("far", arrival, turn);
     expect(state()).toBe("COMPANION_PHONE");

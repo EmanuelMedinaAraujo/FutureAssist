@@ -30,7 +30,7 @@ The server prints its browser address. The private reviewer ZIP includes its voi
 
 **Scenario 1 — Park alone after dark.** The car offers a phone companion and helps Lena notice an approach behind her while she keeps walking.
 
-1. **Park.** Stay seated while the car reverses into bay E5. Say “Yes, please” to Mara’s offer, then answer the ringing phone.
+1. **Park.** Stay seated while the car reverses into bay E5. Accept Mara’s offer in your own words, then answer the ringing phone.
 2. **Walk.** Press **E** to exit and use **WASD** to follow the arrows. The cameras show a detected approach from behind within eight metres. Mara speaks at a pause. Press **K** to see all four views.
 3. **Arrive.** At the lift, tell Mara you made it or press **Enter**. The lift opens after her goodbye finishes.
 

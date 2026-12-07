@@ -13,10 +13,11 @@ import {
   createGeminiSummarizer,
   createSessionMemories,
 } from "../memory/summary.js";
+import { openAiCredentials } from "../openai-headers.js";
 import {
   createGeminiEndClassifier,
-  createGeminiOfferClassifier,
   createGeminiPhraseClassifier,
+  createOfferClassifier,
 } from "../semantic-phrase.js";
 import {
   createVoiceMatcher,
@@ -128,9 +129,12 @@ export function registerSafety(
     classifyEnd: config.geminiApiKey
       ? createGeminiEndClassifier(config.geminiApiKey)
       : undefined,
-    classifyOffer: config.geminiApiKey
-      ? createGeminiOfferClassifier(config.geminiApiKey)
-      : undefined,
+    classifyOffer: createOfferClassifier({
+      openAi: config.openAiApiKey
+        ? openAiCredentials(config.openAiApiKey, config)
+        : undefined,
+      geminiKey: config.geminiApiKey,
+    }),
     endPhrase: () => store.getPhrases().end,
     dynamicVariables: store.dynamicVariables,
     memoriesForLive: () =>

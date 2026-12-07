@@ -32,41 +32,9 @@ export type LiveIntent = "accept" | "decline" | "arrived" | "unclear";
 type LiveTurn = {
   current: () => boolean;
   nearElevator: () => boolean;
-  interpret: (context: "offer" | "arrival") => Promise<LiveIntent>;
+  signal: AbortSignal;
+  interpret: (context: "arrival") => Promise<LiveIntent>;
 };
-
-const stay = "(?:stay(?: with me| on the line)?|keep me company)";
-const filler = "(?:mara|thanks|thx|thank you|please|really|um|uh)";
-const reassurance = "i am (?:all right|alright|fine|okay|ok|good)";
-const no =
-  "(?:no|nope|nah|not now|not tonight|no need|i will be fine|that is okay|that is ok)";
-const yes = "(?:yes|yeah|yep|sure|okay|ok)";
-const company = "(?:(?:some|the) )?company";
-const positive = [
-  `(?:that|(?:having )?${company}) would be (?:really )?(?:nice|great|lovely|wonderful|good|perfect|helpful|kind)`,
-  `i would (?:like|love|appreciate) (?:that|${company})`,
-].join("|");
-const declineTail = `(?: (?:${filler}|${reassurance}))*$`;
-const acceptTail = `(?: ${filler})*$`;
-const decline = new RegExp(
-  `^(?:please )?(?:${no}|${reassurance})${declineTail}`,
-);
-const accept = new RegExp(
-  `^(?:${yes}(?:(?: ${filler})* (?:${stay}|${positive}))?|(?:please )?${stay}|why not|please do|${positive})${acceptTail}`,
-);
-const negation = new RegExp(
-  `^(?:(?:${yes}|${no}) (?:but )?)?(?:please )?(?:(?:do not|don t) ${stay}|i (?:do not|don t) want (?:(?:any )?company|you to ${stay}))${declineTail}`,
-);
-const correction = new RegExp(
-  `^${no}(?: ${filler})* (?:wait|actually|on second thought) (?:please )?${stay}${acceptTail}`,
-);
-
-export function offerResponse(text: string): boolean | undefined {
-  const spoken = normalizeTranscript(text).replace(/^(?:(?:mara|um|uh) )+/, "");
-  if (correction.test(spoken)) return true;
-  if (negation.test(spoken) || decline.test(spoken)) return false;
-  if (accept.test(spoken)) return true;
-}
 
 function confirmsEnd(text: string, reason: EndReason, endPhrase: string) {
   const spoken = normalizeTranscript(text)
@@ -102,7 +70,7 @@ type Options = {
   endPhrase?: () => string;
   /** Recognises an ending said in other words, when the patterns miss it. */
   classifyEnd?: EndClassifier;
-  /** Reads a reply to the offer said in other words, when the patterns miss it. */
+  /** Classifies every finalized spoken reply while the offer is open. */
   classifyOffer?: OfferClassifier;
   nearElevator?: () => boolean;
 };
@@ -141,8 +109,7 @@ export function createCompanionSession({
   let lastUser: { text: string; at: number } | undefined;
   let lastAgent: { text: string; at: number } | undefined;
   const waitingForEndTranscript = new Set<() => void>();
-  /** Counts replies to the offer, so a late meaning check never wins. */
-  let offerReplies = 0;
+  let offerCheck: AbortController | undefined;
 
   const publish = () => send({ type: "session.state", ...session });
   function transition(state: SessionState) {
@@ -158,7 +125,6 @@ export function createCompanionSession({
 
   function offer() {
     if (session.state !== "GUARD_MODE" || !voiceReady || !socketReady) return;
-    offerReplies++;
     transition("OFFERED");
     announce({ type: "arrival_offer" });
   }
@@ -215,6 +181,7 @@ export function createCompanionSession({
       !(session.state === "GUARD_MODE" && accept === false)
     )
       return;
+    cancelOfferCheck();
     onOfferResponse?.(accept, text);
     if (accept === undefined) return;
     if (!accept) {
@@ -232,21 +199,38 @@ export function createCompanionSession({
     resetSilence();
   }
 
-  /** Her words after the offer: the patterns first, then their meaning. */
-  function replyToOffer(text: string) {
-    const reply = ++offerReplies;
-    const plain = offerResponse(text);
-    if (plain !== undefined || !classifyOffer) return respond(plain, text);
-    const sessionId = session.sessionId;
-    void classifyOffer(text, AbortSignal.timeout(CLASSIFY_TIMEOUT_MS + 500))
+  function cancelOfferCheck() {
+    offerCheck?.abort();
+    offerCheck = undefined;
+  }
+
+  function replyToOffer(text: string, live?: LiveTurn) {
+    if (!socketReady || !voiceReady || closing || (live && !live.current()))
+      return;
+    cancelOfferCheck();
+    if (!classifyOffer) return respond(undefined, text);
+    const check = new AbortController();
+    offerCheck = check;
+    const signal = live
+      ? AbortSignal.any([check.signal, live.signal])
+      : check.signal;
+    void classifyOffer(text, signal)
       .catch(() => undefined)
-      .then((meant) => {
+      .then((intent) => {
         if (
+          offerCheck === check &&
+          !signal.aborted &&
           session.state === "OFFERED" &&
-          session.sessionId === sessionId &&
-          reply === offerReplies
+          (!live || live.current())
         )
-          respond(meant, text);
+          respond(
+            intent === "accept"
+              ? true
+              : intent === "decline"
+                ? false
+                : undefined,
+            text,
+          );
       });
   }
 
@@ -345,6 +329,7 @@ export function createCompanionSession({
   }
 
   function end(reason: EndReason) {
+    cancelOfferCheck();
     if (session.state === "ESCALATING") {
       finish("RESOLVED", reason);
       return true;
@@ -406,13 +391,6 @@ export function createCompanionSession({
     const sessionId = session.sessionId;
     if (confirmsEnd(text, "user_request", endPhrase()))
       return endWithFarewell("user_request");
-    const offerPending = state === "OFFERED";
-    if (offerPending) {
-      const plain = offerResponse(
-        text.replace(/^\s*(?:actually|on second thought)[,\s]+/iu, ""),
-      );
-      if (plain !== undefined) return respond(plain, text);
-    }
     const walking =
       session.onPhone &&
       (isCompanionActive(state) ||
@@ -421,7 +399,7 @@ export function createCompanionSession({
     const near = walking && turn.nearElevator();
     if (walking && arrivalConfirmed(text, near))
       return endWithFarewell("safe_arrival");
-    if (!offerPending && !near) return;
+    if (!near) return;
     const spoken = normalizeTranscript(text);
     // Keep an ambiguous correction, quotation, or a future or negated
     // arrival out of the model-authorized path.
@@ -432,22 +410,18 @@ export function createCompanionSession({
       /^["“]/u.test(text.trim())
     )
       return;
-    const reply = ++offerReplies;
     void turn
-      .interpret(offerPending ? "offer" : "arrival")
+      .interpret("arrival")
       .then((intent) => {
         if (
           !turn.current() ||
           !voiceReady ||
           closing ||
           state !== session.state ||
-          sessionId !== session.sessionId ||
-          reply !== offerReplies
+          sessionId !== session.sessionId
         )
           return;
-        if (offerPending && (intent === "accept" || intent === "decline"))
-          respond(intent === "accept", text);
-        if (walking && intent === "arrived" && turn.nearElevator())
+        if (intent === "arrived" && turn.nearElevator())
           endWithFarewell("safe_arrival");
       })
       .catch(() => undefined);
@@ -468,6 +442,7 @@ export function createCompanionSession({
       if (text.trim()) lastAgent = { text, at: Date.now() };
     },
     reset() {
+      cancelOfferCheck();
       if (session.startedAt !== undefined && session.endedAt === undefined)
         end("user_request");
       if (
@@ -492,6 +467,7 @@ export function createCompanionSession({
       onTransition();
     },
     socket(ready: boolean) {
+      cancelOfferCheck();
       socketReady = ready;
       // The next socket must report whether its voice transport is alive.
       voiceReady = false;
@@ -503,6 +479,7 @@ export function createCompanionSession({
     voice(message: VoiceStateMessage) {
       voiceReady =
         message.state === "listening" || message.state === "speaking";
+      if (!voiceReady) cancelOfferCheck();
       if (message.state === "ended") {
         if (
           message.reason === "user_request" ||
@@ -563,6 +540,7 @@ export function createCompanionSession({
         if (!oldest.done) seenTurns.delete(oldest.value);
       }
       lastUser = { text, at: Date.now() };
+      if (session.state === "OFFERED") return replyToOffer(text, live);
       if (live) {
         if (isCompanionActive(session.state)) resetSilence();
         return interpretLiveTurn(text, live);
@@ -583,7 +561,6 @@ export function createCompanionSession({
       ) {
         endWithFarewell("safe_arrival");
       } else if (isCompanionActive(session.state)) resetSilence();
-      else if (session.state === "OFFERED") replyToOffer(text);
       for (const finish of waitingForEndTranscript) finish();
     },
     alertFriends(

@@ -123,6 +123,48 @@ it("keeps GPT-Live sidebands and the provider bound to each simulator connection
   }
 });
 
+it.each(["elevenlabs", "gemini", "openai"] as const)(
+  "checks the meaning of the final microphone reply from %s before ringing",
+  async (provider) => {
+    const { connect, stop, safety } = fixture();
+    const classify = vi
+      .spyOn(safety, "classifyOffer")
+      .mockResolvedValue("accept");
+    try {
+      const socket = connect(provider);
+      socket.receive({ type: "voice.state", state: "listening" });
+      socket.receive({
+        type: "perception.frame",
+        landmarkDistance: 20,
+        cameraLuminance: 0.075,
+        detections: [],
+      });
+      const text = "Would you give me a ring while I make my way upstairs?";
+      socket.receive({
+        type: "voice.transcript",
+        role: "user",
+        source: "microphone",
+        final: true,
+        turnId: "offer-reply",
+        text,
+      });
+      expect(socket.state()?.state).toBe("OFFERED");
+      await vi.waitFor(() =>
+        expect(socket.state()).toMatchObject({
+          state: "COMPANION_CAR",
+          ringing: true,
+        }),
+      );
+      expect(classify).toHaveBeenCalledExactlyOnceWith(
+        text,
+        expect.any(AbortSignal),
+      );
+    } finally {
+      await stop();
+    }
+  },
+);
+
 it("drops a stalled socket, resumes the same phone call and cancels the grace timer on reconnect", async () => {
   vi.useFakeTimers();
   vi.spyOn(console, "info").mockImplementation(() => undefined);
@@ -361,7 +403,8 @@ it("writes one-line playtest events and bounds and redacts transcript text", asy
   const logged = vi.spyOn(console, "info").mockImplementation(() => undefined);
   const marker = "playtest-test-secret";
   vi.stubEnv("GEMINI_API_KEY", marker);
-  const { connect, stop } = fixture(true);
+  const { connect, stop, safety } = fixture(true);
+  vi.spyOn(safety, "classifyOffer").mockResolvedValue("decline");
   try {
     const socket = connect();
     socket.receive({ type: "voice.state", state: "listening" });
@@ -385,6 +428,7 @@ it("writes one-line playtest events and bounds and redacts transcript text", asy
       turnId: "decline",
       text: "No thanks, Mara.",
     });
+    await vi.waitFor(() => expect(socket.state()?.state).toBe("ENDED_BY_USER"));
     socket.receive({
       type: "voice.state",
       state: "ended",

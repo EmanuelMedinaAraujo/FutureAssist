@@ -37,7 +37,7 @@ export type LiveOwner = {
   turnEnd: (id: string) => void;
   transcript: (
     turn: VerifiedTurn,
-    interpret: (context: "offer" | "arrival") => Promise<LiveIntent>,
+    interpret: (context: "arrival") => Promise<LiveIntent>,
   ) => void;
   observe: (
     event: AnnounceEvent,
@@ -344,7 +344,7 @@ export async function connectLiveCall(
           turn.signal,
         );
         const advisory = turn.advisory();
-        const result = reconcileLiveIntent(verified, advisory);
+        const result = reconcileLiveIntent(verified ?? "unclear", advisory);
         if (turn.current())
           owner.log("live.intent", {
             turn: turn.id,

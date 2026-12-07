@@ -4,7 +4,7 @@ Open the demo in **Google Chrome**, grant microphone access, and continue to the
 
 | Scenario | Steps and expected behavior |
 | --- | --- |
-| Offer and pickup | Stay seated until parked. Say “Having some company would be wonderful.” The phone rings. Answer it, then listen for Mara’s greeting, exit cue and lift directions. **E** exits once parked. In a separate run, say “No thanks” and check that the phone stays quiet. |
+| Offer and pickup | On each provider, try “A friendly voice would make the walk easier.” Answer the ringing phone and listen for the exit cue and lift directions. In a separate run, say “I’d rather walk on my own” and check that the phone stays quiet. A question about the walk leaves the offer open. |
 | Camera approach | Follow the lift arrows. The car displays the person's camera still and a status message as soon as it sees an approach from behind within eight metres. Mara speaks at a pause. Keep talking during the approach, then pause after they turn. Mara should report the turn-away without claiming a stale approach. |
 | Camera questions | Ask “Can you see someone?” and “Is the person gone now?” Mara answers from current coverage. **K** displays all four views and **C** enlarges the still. |
 | Both private phrases | Say “I really want some cookies with a cup of tea.” The horn and lights activate and Anna’s phone rings. Press **F** on Anna’s side. Mara confirms once after Anna answers. Try “I don't want cookies” on a fresh call and check for no effect. |

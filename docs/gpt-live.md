@@ -32,7 +32,7 @@ sequenceDiagram
     B->>S: End the call
 ```
 
-- **Intent.** GPT Live's text fragments are advisory. A completed Realtime transcription gates simulator actions. Unfamiliar eligible wording can go to Responses. The app checks recent camera location for inferred arrival.
+- **Intent** uses completed Realtime transcripts. The shared semantic classifier reads every phone offer reply. For an inferred arrival, GPT Live’s Decisions hints are advisory and the app checks recent camera location.
 - **Updates.** A new cue waits for browser playback, the speech pause and the previous cue’s start. Factual camera updates use commentary events. The server rechecks the track before dispatch.
 - **Goodbye.** Chrome drains live speech and waits for the clip’s media-ended event. The server can render a cached greeting-length farewell. The included WAV is the fallback.
 - **Camera and memory.** Managed Responses reads structured camera facts and one relevant consented memory. Chrome displays the camera still locally.

@@ -14,7 +14,9 @@ The title-screen selection is bound to the playthrough. The browser handles the 
 | --- | --- | --- |
 | [Gemini Live](gemini-live.md) | The browser streams microphone PCM over WebSocket and plays the returned audio through Web Audio. Gemini also accepts a marked camera JPEG when asked. | Final transcripts and tool results go to server policy. Gemini Flash-Lite can interpret unfamiliar wording. |
 | [ElevenLabs Max](elevenlabs.md) | The ElevenAgents SDK connects over WebRTC with a short-lived conversation token. ElevenLabs manages recognition, turn-taking, reasoning and synthesis. | Final transcripts and structured camera tool results are available to the app. The same optional Flash-Lite fallback is used if configured. |
-| [GPT Live](gpt-live.md) | WebRTC carries audio between Chrome and OpenAI. A server sideband sends queued cues and reflects microphone audio to Realtime transcription. | Realtime transcription provides final turns. Decisions advises offer and arrival interpretation. Managed Responses reads fresh camera observations and consented memories. The images stay in Chrome. |
+| [GPT Live](gpt-live.md) | WebRTC carries audio between Chrome and OpenAI. A server sideband sends queued cues and reflects microphone audio to Realtime transcription. | Realtime transcription provides final turns. Decisions advises arrival interpretation. Managed Responses reads fresh camera observations and consented memories. The images stay in Chrome. |
+
+For every provider, the server classifies the meaning of the finalized reply before accepting or declining the phone offer.
 
 ## State and playback
 
