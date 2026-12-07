@@ -9,6 +9,7 @@ import {
 export type TrackNow = {
   direction: Direction;
   distance_m: number;
+  approaching?: boolean;
 };
 let lookup: ((track: string) => TrackNow | undefined) | undefined;
 
@@ -30,7 +31,9 @@ function current(event: AnnounceEvent, track?: string | null) {
     event.type === "approach" &&
     track &&
     lookup &&
-    !now?.direction.startsWith("behind")
+    (!now?.direction.startsWith("behind") ||
+      now.approaching === false ||
+      now.distance_m > 8)
   )
     return;
   if (!now) return event;
@@ -107,17 +110,21 @@ export class SceneAnnouncements {
       // Nobody was warned about them: the turn alone is not news.
       const warnedAt = this.warned.get(track ?? null);
       if (warnedAt === undefined) {
-        for (const item of this.pending)
-          if (item.track === track) {
-            this.remove(item);
-            item.resolve();
-          }
-        return;
+        if (
+          ![...this.pending].some(
+            (item) => item.track === track && item.type === "approach",
+          )
+        )
+          return;
+        // The person turned before the queued warning could be spoken.
+        event = { ...event, firstNotice: true };
+        dispatchAt = now;
+      } else {
+        dispatchAt = Math.max(
+          now + MOVED_AWAY_WAIT_MS,
+          warnedAt + WARNING_HEARD_MS,
+        );
       }
-      dispatchAt = Math.max(
-        now + MOVED_AWAY_WAIT_MS,
-        warnedAt + WARNING_HEARD_MS,
-      );
     }
     if (track !== undefined) {
       if (

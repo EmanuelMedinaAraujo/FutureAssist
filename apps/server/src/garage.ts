@@ -240,7 +240,11 @@ export function createGarage(
     currentAnnouncement(event: AnnounceEvent, trackId?: string) {
       if (event.type !== "approach" || !trackId) return event;
       const track = recent()?.detections.find((d) => d.trackId === trackId);
-      if (track?.approaching && behindHer(track.direction))
+      if (
+        track?.approaching &&
+        track.distance <= 8 &&
+        behindHer(track.direction)
+      )
         return {
           ...event,
           direction: track.direction,

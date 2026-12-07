@@ -6,6 +6,8 @@ import {
   formatContext,
   formatCovertAction,
   formatSession,
+  liveFarewell,
+  requestedCamera,
   type SceneContext,
   type SessionInput,
   type Urgency,
@@ -21,10 +23,11 @@ import {
 } from "@night-companion/shared";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { useConnection } from "../useConnection";
+import { farewellClipUrl, playFarewellClip } from "./farewell";
 import type { GptLiveVoiceProvider } from "./GptLiveVoiceProvider";
 
 const DECLINE_CLOSE_TIMEOUT_MS = 3000;
-const ARRIVAL_REPLY_START_TIMEOUT_MS = 5000;
+const FAREWELL_QUIET_MS = 750;
 
 const VEHICLE_LABELS = {
   flash_lights: "Lights flashed",
@@ -47,6 +50,12 @@ type ActiveCall = {
   endReason?: EndReason | "offer_declined";
   endTimer?: ReturnType<typeof setTimeout>;
   replyStarted?: boolean;
+  playingFarewell?: boolean;
+  camera?: {
+    name: string;
+    at: number;
+    still: Promise<CameraStill | undefined>;
+  };
   vehicleResults: Map<string, ActionStatus | "pending">;
   vehicleTools: Map<string, (status: ActionStatus) => void>;
   sessionTools: Map<string, (status: "requested" | "denied") => void>;
@@ -86,6 +95,8 @@ export function useVoice(
   const [effects, setEffects] = useState<VehicleCommand[]>([]);
   const [toast, setToast] = useState<string>();
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [cameraAlert, setCameraAlert] = useState<string>();
+  const cameraAlertTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const cameraForLive = useRef(showCamera);
   cameraForLive.current = showCamera;
 
@@ -136,6 +147,46 @@ export function useVoice(
     [completeCall],
   );
 
+  const queueFarewell = useCallback(
+    (call: ActiveCall, reason: EndReason) => {
+      clearTimeout(call.endTimer);
+      if (call.state === "speaking" || call.playingFarewell) return;
+      call.endTimer = setTimeout(() => {
+        if (active.current !== call) return;
+        call.playingFarewell = true;
+        // Release the provider before the local clip so it cannot produce a
+        // second goodbye or talk over the one the browser is playing.
+        const provider = call.provider;
+        call.provider = undefined;
+        void provider?.end(reason).catch(() => undefined);
+        void playFarewellClip(farewellClipUrl, call.controller.signal, () => {
+          setState("speaking");
+          record(
+            {
+              type: "voice.transcript",
+              role: "agent",
+              turnId: crypto.randomUUID(),
+              text: liveFarewell,
+            },
+            false,
+          );
+          performance.mark("companion:farewell-playing");
+        }).then(
+          () => {
+            performance.mark("companion:farewell-drained");
+            return closeTransport(call, reason);
+          },
+          () => {
+            if (active.current !== call) return;
+            setError("Mara’s farewell audio could not play.");
+            return closeTransport(call, reason);
+          },
+        );
+      }, FAREWELL_QUIET_MS);
+    },
+    [closeTransport, record],
+  );
+
   const closeAfterReply = useCallback(
     (call: ActiveCall, reason: NonNullable<ActiveCall["endReason"]>) => {
       if (active.current !== call || call.endReason) return;
@@ -151,26 +202,25 @@ export function useVoice(
         );
         return;
       }
-      call.replyStarted =
-        reason !== "offer_declined" && call.state === "speaking";
+      if (reason !== "offer_declined") {
+        call.provider?.setMuted(true);
+        queueFarewell(call, reason);
+        return;
+      }
       // The timeout is only for a reply that never starts. The provider
       // reports listening after playback drains, even for a long farewell.
-      if (call.replyStarted) return;
       call.endTimer = setTimeout(
         () => void closeTransport(call, reason),
-        reason === "offer_declined"
-          ? DECLINE_CLOSE_TIMEOUT_MS
-          : reason === "safe_arrival"
-            ? ARRIVAL_REPLY_START_TIMEOUT_MS
-            : 1500,
+        DECLINE_CLOSE_TIMEOUT_MS,
       );
     },
-    [closeTransport],
+    [closeTransport, queueFarewell],
   );
 
   useEffect(
     () => () => {
       clearTimeout(toastTimer.current);
+      clearTimeout(cameraAlertTimer.current);
       const call = active.current;
       active.current = null;
       call?.controller.abort();
@@ -194,9 +244,12 @@ export function useVoice(
             )
               pendingEnd.current = undefined;
             if (!message.resumed) sceneContext.current = null;
-            if (call?.gptLive && message.resumed)
+            if (call && (!message.resumed || call.gptLive) && !call.endReason) {
+              setError(
+                "Mara’s call disconnected. Start a new walk to call her again.",
+              );
               void closeTransport(call, "transport_lost");
-            else if (call) send({ type: "voice.state", state: call.state });
+            } else if (call) send({ type: "voice.state", state: call.state });
             else if (message.resumed)
               send({ type: "voice.state", state: "ended" });
             break;
@@ -234,10 +287,28 @@ export function useVoice(
               call.provider?.injectContext(formatContext(message.context));
             break;
           case "scene.announce":
-            if (call && !call.endReason)
+            if (call && !call.endReason) {
+              const { event } = message;
+              if (
+                event.type === "approach" ||
+                event.type === "person_moved_away"
+              ) {
+                const direction = event.direction?.replaceAll("_", " ");
+                setCameraAlert(
+                  event.type === "approach"
+                    ? `Camera spotted someone approaching${direction ? ` from ${direction}` : ""}${event.distance_m === null ? "" : `, about ${Math.round(event.distance_m)} m away`}.`
+                    : "The person seen by the car cameras turned away.",
+                );
+                clearTimeout(cameraAlertTimer.current);
+                cameraAlertTimer.current = setTimeout(
+                  () => setCameraAlert(undefined),
+                  9000,
+                );
+              }
               void call.provider
                 ?.announce(message.event, message.urgency, message.trackId)
                 .catch(() => undefined);
+            }
             break;
           case "session.event":
             if (!call || call.endReason) break;
@@ -303,7 +374,7 @@ export function useVoice(
             }
             break;
           case "escalation.notice":
-            if (call && !call.controller.signal.aborted) {
+            if (call && !call.endReason && !call.controller.signal.aborted) {
               const { notice } = message;
               const text =
                 notice.type === "covert"
@@ -331,8 +402,17 @@ export function useVoice(
   }, [effects, send]);
 
   function updateState(call: ActiveCall, next: VoiceState, reason?: string) {
-    if (active.current !== call) return;
+    if (active.current !== call || call.playingFarewell) return;
     if (next === "ended") {
+      if (
+        call.endReason &&
+        call.endReason !== "offer_declined" &&
+        !call.gptLive
+      ) {
+        call.state = "ended";
+        queueFarewell(call, call.endReason);
+        return;
+      }
       completeCall(call, call.endReason ?? reason);
       return;
     }
@@ -352,21 +432,27 @@ export function useVoice(
     // can precede the reply. The deadline covers a missing reply.
     if (
       next === "listening" &&
-      call.endReason &&
+      call.endReason === "offer_declined" &&
       call.replyStarted &&
       !call.gptLive
     )
       void closeTransport(call, call.endReason);
+    else if (
+      call.endReason &&
+      call.endReason !== "offer_declined" &&
+      !call.gptLive
+    )
+      queueFarewell(call, call.endReason);
   }
 
   function onEvent(call: ActiveCall, event: VoiceEvent) {
-    if (active.current !== call) return;
+    if (active.current !== call || call.playingFarewell) return;
     switch (event.type) {
       case "state":
         updateState(call, event.state, event.reason);
         break;
       case "userTranscript":
-        if (event.final && event.text.trim())
+        if (event.final && event.text.trim()) {
           record({
             type: "voice.transcript",
             role: "user",
@@ -375,6 +461,22 @@ export function useVoice(
             text: event.text,
             turnId: event.turnId,
           });
+          const camera = requestedCamera(event.text);
+          if (
+            camera &&
+            !call.endReason &&
+            sceneContext.current?.session_state === "COMPANION_PHONE"
+          ) {
+            void captureCamera(call, camera, true)
+              ?.then((still) => {
+                if (!still || active.current !== call || call.endReason) return;
+                call.provider?.injectContext(
+                  `[CAMERA_OBSERVATION] ${JSON.stringify({ camera: still.camera, people: still.people, user_in_view: still.showsYou })}`,
+                );
+              })
+              .catch(() => undefined);
+          }
+        }
         break;
       case "agentTranscript":
         if (event.text.trim() || event.correction)
@@ -393,6 +495,18 @@ export function useVoice(
         setError(event.message);
         break;
     }
+  }
+
+  function captureCamera(call: ActiveCall, name: string, fresh = false) {
+    if (
+      !fresh &&
+      call.camera?.name === name &&
+      Date.now() - call.camera.at < 2500
+    )
+      return call.camera.still;
+    const still = showCamera?.(name);
+    if (still) call.camera = { name, at: Date.now(), still };
+    return still;
   }
 
   async function handleTool(
@@ -448,7 +562,7 @@ export function useVoice(
       const requested = args.camera ?? "auto";
       if (typeof requested !== "string" || Object.keys(args).length > 1)
         return JSON.stringify({ status: "denied" });
-      const still = await showCamera?.(requested);
+      const still = await captureCamera(call, requested);
       if (!still || active.current !== call)
         return JSON.stringify({ status: "unavailable" });
       // Mara sees the same still that is now on the phone.
@@ -517,6 +631,8 @@ export function useVoice(
     if (!resume) setTurns([]);
     setEffects([]);
     setToast(undefined);
+    setCameraAlert(undefined);
+    clearTimeout(cameraAlertTimer.current);
     clearTimeout(toastTimer.current);
     updateState(call, "connecting");
 
@@ -603,6 +719,7 @@ export function useVoice(
       })),
     ),
     toast,
+    cameraAlert,
     start,
     close(reason: EndReason = "user_request") {
       const call = active.current;

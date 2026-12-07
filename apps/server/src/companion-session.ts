@@ -88,7 +88,7 @@ function confirmsEnd(text: string, reason: EndReason, endPhrase: string) {
   }
   if (/^(?:goodbye|bye)$/.test(spoken)) return true;
   return /^(?:(?:can|could|will|would) you |(?:you can|you may|i want to|i would like to|let us) )?(?:(?:end|stop|close) (?:the |this |our )?call|hang up)$/.test(
-    spoken.replace(/^(?:goodbye|bye) /, ""),
+    spoken.replace(/^(?:goodbye|bye|i am (?:fine|okay|ok|safe)) (?:and )?/, ""),
   );
 }
 
@@ -104,6 +104,7 @@ type Options = {
   classifyEnd?: EndClassifier;
   /** Reads a reply to the offer said in other words, when the patterns miss it. */
   classifyOffer?: OfferClassifier;
+  nearElevator?: () => boolean;
 };
 
 export function createCompanionSession({
@@ -116,6 +117,7 @@ export function createCompanionSession({
   endPhrase = () => profile.end_phrase_hint,
   classifyEnd,
   classifyOffer,
+  nearElevator = () => false,
 }: Options) {
   const fresh = (): SessionSnapshot => ({
     sessionId: randomUUID(),
@@ -137,6 +139,7 @@ export function createCompanionSession({
   let previousState: "COMPANION_CAR" | "COMPANION_PHONE" = "COMPANION_CAR";
   const seenTurns = new Set<string>();
   let lastUser: { text: string; at: number } | undefined;
+  let lastAgent: { text: string; at: number } | undefined;
   const waitingForEndTranscript = new Set<() => void>();
   /** Counts replies to the offer, so a late meaning check never wins. */
   let offerReplies = 0;
@@ -366,10 +369,35 @@ export function createCompanionSession({
   }
 
   function endWithFarewell(reason: EndReason) {
-    if (closing || !socketReady || !voiceReady) return;
-    if (!end(reason)) return;
+    if (closing) return closing.reason === reason;
+    if (!socketReady || !voiceReady || !end(reason)) return false;
     closing = { reason, afterReply: true, sent: false };
     publishVoiceClosure();
+    return true;
+  }
+
+  function arrivalConfirmed(text: string, near: boolean) {
+    if (normalizeTranscript(text) === normalizeTranscript(endPhrase()))
+      return true;
+    if (!near) return false;
+    const arrival = /\b(?:good\s*night|good\s*bye)\b/iu.test(text)
+      ? text.replace(/\bthe\s+lyft\b/giu, "the lift")
+      : text;
+    const plain = normalizeTranscript(text);
+    return (
+      confirmsEnd(arrival, "safe_arrival", endPhrase()) ||
+      /^(?:safe(?: thanks| thank you)?|(?:yes )?i am (?:fine|okay|ok) and the call)$/u.test(
+        plain,
+      ) ||
+      Boolean(
+        lastAgent &&
+          Date.now() - lastAgent.at <= END_TRANSCRIPT_MAX_AGE_MS &&
+          /\b(?:would you like me to|want me to) stay (?:on|with you)\b/iu.test(
+            lastAgent.text,
+          ) &&
+          /^no(?: thanks| thank you| it is fine| i am fine)?$/u.test(plain),
+      )
+    );
   }
 
   function interpretLiveTurn(text: string, turn: LiveTurn) {
@@ -390,22 +418,10 @@ export function createCompanionSession({
       (isCompanionActive(state) ||
         state === "RESOLVED" ||
         state === "ESCALATING");
-    const configuredArrival =
-      normalizeTranscript(text) === normalizeTranscript(endPhrase());
-    const nearElevator = walking && turn.nearElevator();
-    // The transcription can render "the lift" as "the Lyft". The
-    // observed elevator and a sign-off disambiguate this one substitution.
-    const arrivalText =
-      nearElevator && /\b(?:good\s*night|good\s*bye)\b/iu.test(text)
-        ? text.replace(/\bthe\s+lyft\b/giu, "the lift")
-        : text;
-    if (
-      walking &&
-      (configuredArrival ||
-        (nearElevator && confirmsEnd(arrivalText, "safe_arrival", endPhrase())))
-    )
+    const near = walking && turn.nearElevator();
+    if (walking && arrivalConfirmed(text, near))
       return endWithFarewell("safe_arrival");
-    if (!offerPending && !nearElevator) return;
+    if (!offerPending && !near) return;
     const spoken = normalizeTranscript(text);
     // Keep an ambiguous correction, quotation, or a future or negated
     // arrival out of the model-authorized path.
@@ -448,6 +464,9 @@ export function createCompanionSession({
     voiceConnected: () => socketReady && voiceReady,
     end,
     endWithFarewell,
+    assistantTranscript(text: string) {
+      if (text.trim()) lastAgent = { text, at: Date.now() };
+    },
     reset() {
       if (session.startedAt !== undefined && session.endedAt === undefined)
         end("user_request");
@@ -467,7 +486,7 @@ export function createCompanionSession({
       signals = frame = lastLocation = undefined;
       locationAt = silenceAt = Infinity;
       seenTurns.clear();
-      lastUser = undefined;
+      lastUser = lastAgent = undefined;
       for (const finish of waitingForEndTranscript) finish();
       publish();
       onTransition();
@@ -505,7 +524,7 @@ export function createCompanionSession({
         lastUser &&
         Date.now() - lastUser.at <= END_TRANSCRIPT_MAX_AGE_MS &&
         confirmsEnd(lastUser.text, reason, endPhrase());
-      const finishEnd = () => closing?.reason === reason || end(reason);
+      const finishEnd = () => endWithFarewell(reason);
       if (authorized()) return Promise.resolve(finishEnd());
       // The patterns missed it: ask whether her words mean the same.
       async function inOtherWords() {
@@ -553,9 +572,16 @@ export function createCompanionSession({
         voiceReady &&
         confirmsEnd(text, "user_request", endPhrase())
       ) {
-        closing = { reason: "user_request", afterReply: true, sent: false };
-        end("user_request");
-        publishVoiceClosure();
+        endWithFarewell("user_request");
+      } else if (
+        !closing &&
+        voiceReady &&
+        session.onPhone &&
+        (isCompanionActive(session.state) ||
+          ["ESCALATING", "RESOLVED"].includes(session.state)) &&
+        arrivalConfirmed(text, nearElevator())
+      ) {
+        endWithFarewell("safe_arrival");
       } else if (isCompanionActive(session.state)) resetSilence();
       else if (session.state === "OFFERED") replyToOffer(text);
       for (const finish of waitingForEndTranscript) finish();

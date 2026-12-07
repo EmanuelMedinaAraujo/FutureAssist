@@ -56,7 +56,6 @@ if podman compose version >/dev/null 2>&1; then
 services:
   app:
     environment:
-      VOICE_PROVIDER: gemini
       TELEGRAM_BOT_TOKEN: ""
 YAML
   compose=(podman compose -p "$project" -f compose.yaml -f verify-compose.yaml)
@@ -69,7 +68,7 @@ else
   printf 'No Podman Compose provider found. Using podman build and podman run.\n'
   podman build -t "$image" .
   container=$(podman run -d --name "$project" --env-file .env \
-    -e VOICE_PROVIDER=gemini -e TELEGRAM_BOT_TOKEN= -p "127.0.0.1::$container_port" "$image")
+    -e TELEGRAM_BOT_TOKEN= -p "127.0.0.1::$container_port" "$image")
 fi
 origin=http://$(podman port "$container" "$container_port/tcp")
 
@@ -92,7 +91,11 @@ done
 curl --silent --show-error --fail --max-time 15 "$origin/api/preflight" |
   node --input-type=module -e '
     import { readFileSync } from "node:fs";
-    const { checks } = JSON.parse(readFileSync(0, "utf8"));
+    const { checks, provider, providers } = JSON.parse(readFileSync(0, "utf8"));
+    if (provider !== "elevenlabs" || !providers.some(({ id, model }) => id === provider && model === "eleven_realtime_v1_max"))
+      throw new Error("The reviewer build must start with ElevenLabs Max.");
+    if (providers.some(({ configured }) => !configured))
+      throw new Error("At least one reviewer voice provider needs setup.");
     console.log(JSON.stringify(checks.map(({ id, status }) => ({ id, status }))));
     const expected = ["server", "voice-key", "assistant-agent"];
     if (!expected.every((id) => checks.some((check) => check.id === id && check.status === "ok"))) {
@@ -111,6 +114,43 @@ if [[ -n $excluded ]]; then
 fi
 
 npx -y pnpm@10.34.9 install --frozen-lockfile
+npx -y pnpm@10.34.9 build
+node --input-type=module <<'JS'
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:net";
+import { setTimeout as pause } from "node:timers/promises";
+
+const listener = createServer().listen(0, "127.0.0.1");
+await once(listener, "listening");
+const { port } = listener.address();
+await new Promise((resolve) => listener.close(resolve));
+const app = spawn(process.execPath, ["apps/server/dist/index.js"], {
+  env: { ...process.env, NODE_ENV: "production", BIND_HOST: "127.0.0.1", PORT: String(port), TELEGRAM_BOT_TOKEN: "" },
+  stdio: "ignore",
+});
+const exited = once(app, "exit");
+try {
+  const origin = `http://127.0.0.1:${port}`;
+  let health;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    health = await fetch(origin + "/api/health", { signal: AbortSignal.timeout(600) }).catch(() => undefined);
+    if (health?.ok) break;
+    await pause(250);
+  }
+  assert.ok(health?.ok, "Manually built server did not start.");
+  assert.equal((await fetch(origin + "/")).status, 200);
+  const catalog = await (await fetch(origin + "/api/voice/providers")).json();
+  assert.equal(catalog.provider, "elevenlabs");
+  assert.ok(catalog.providers.every(({ configured }) => configured));
+  console.log("Extracted ZIP builds and serves all three configured providers without Docker.");
+} finally {
+  app.kill();
+  await exited;
+}
+JS
+
 node --input-type=module - "$origin" "$screenshots" <<'JS'
 import { existsSync } from "node:fs";
 import { join } from "node:path";

@@ -147,7 +147,8 @@ export function GameApp({
           message.type === "scene.announce" &&
           message.event.type === "approach" &&
           message.trackId &&
-          isCompanionActive(game.sessionState)
+          (isCompanionActive(game.sessionState) ||
+            (game.sessionState === "RESOLVED" && game.callOnPhone))
         ) {
           const camera = cameraFor(game, message.trackId);
           if (camera) void takeShot(camera, "warning");
@@ -269,7 +270,11 @@ export function GameApp({
       setTrackLookup((track) => {
         const seen = game.detections.find((d) => d.trackId === track);
         return (
-          seen && { direction: seen.direction, distance_m: seen.distance_m }
+          seen && {
+            direction: seen.direction,
+            distance_m: seen.distance_m,
+            approaching: seen.approaching,
+          }
         );
       }),
     [game],
@@ -637,13 +642,13 @@ export function GameApp({
             menu
           </p>
         )}
-        {voice.error && (
-          <p className="hud-error" role="alert">
-            {voice.error}
-          </p>
-        )}
-        {!connection.connected && (
-          <p className="hud-error">Reconnecting to car services…</p>
+        {(!connection.connected || voice.error) && (
+          <div className="hud-error">
+            {!connection.connected && (
+              <p role="status">Reconnecting to car services…</p>
+            )}
+            {voice.error && <p role="alert">{voice.error}</p>}
+          </div>
         )}
       </div>
       {friendCall && <FriendCall shown={friendCall} connection={connection} />}

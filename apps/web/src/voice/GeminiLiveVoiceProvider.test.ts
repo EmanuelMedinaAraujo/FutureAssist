@@ -376,15 +376,25 @@ describe("Gemini Live browser adapter", () => {
     await provider.end();
   });
 
-  it("drops a turn-away for someone Mara never warned about", async () => {
+  it("reports a completed turn-away when the original approach was still queued", async () => {
     const { provider, emit, sent } = await connected();
     emit({ voiceActivity: { type: "ACTIVITY_START" } });
     const pending = provider.announce(medium, "medium", "person-2");
     const departed = provider.announce(departure, "low", "person-2");
     await pending;
-    await departed;
-    await vi.advanceTimersByTimeAsync(6000);
     expect(sent).toEqual([]);
+    emit({
+      voiceActivity: { type: "ACTIVITY_END" },
+      serverContent: { turnComplete: true },
+    });
+    await vi.advanceTimersByTimeAsync(600);
+    await departed;
+    expect(sent).toEqual([
+      textTurn(
+        formatAnnouncement({ ...departure, firstNotice: true }, "low"),
+        true,
+      ),
+    ]);
     await provider.end();
   });
 

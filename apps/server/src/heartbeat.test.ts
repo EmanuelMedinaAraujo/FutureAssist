@@ -330,6 +330,7 @@ it("starts a single escalation per trigger and delivers one deferred acknowledge
     } as const;
     next.receive(contact);
     next.receive(contact);
+    await Promise.resolve();
     const newId = next.state()?.sessionId;
     expect(alert.mock.calls).toEqual([
       [id, "code_phrase"],

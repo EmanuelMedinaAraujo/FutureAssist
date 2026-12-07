@@ -509,7 +509,7 @@ it("queues an eight-metre warning during speech, and discards queued notices whe
   queue.state("speaking");
   queue.notify(warning);
   queue.generated();
-  vi.advanceTimersByTime(650);
+  vi.advanceTimersByTime(800);
   expect(announce).not.toHaveBeenCalled();
   queue.state("listening");
   expect(announce).toHaveBeenCalledExactlyOnceWith(
@@ -566,6 +566,7 @@ it("confirms a contact once at the next pause after the server acknowledges it",
   queue.state("listening");
   expect(announce).not.toHaveBeenCalled();
   queue.speech(false);
+  vi.advanceTimersByTime(250);
   queue.flush();
   expect(announce).toHaveBeenCalledExactlyOnceWith(
     expect.stringContaining("By the way, I was able to contact Anna."),

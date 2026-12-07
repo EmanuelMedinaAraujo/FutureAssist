@@ -1,12 +1,12 @@
-import {
-  liveFarewell,
-  type VoiceProvider,
-  type VoiceSession,
-  type VoiceState,
+import type {
+  VoiceProvider,
+  VoiceSession,
+  VoiceState,
 } from "@night-companion/shared";
+import { farewellClipUrl, playFarewellClip } from "./farewell";
 import { voiceLevels } from "./levels";
 
-const QUIET_MS = 550;
+const QUIET_MS = 750;
 const POLL_MS = 35;
 
 function waitForIce(peer: RTCPeerConnection, signal: AbortSignal) {
@@ -257,88 +257,18 @@ export class GptLiveVoiceProvider implements VoiceProvider {
     if (clip?.size) {
       const url = URL.createObjectURL(clip);
       try {
-        await this.playClip(url, signal, onset);
+        await playFarewellClip(url, signal, onset);
       } catch {
         signal.throwIfAborted();
-        await this.speakFallback(signal, onset);
+        await playFarewellClip(farewellClipUrl, signal, onset);
       } finally {
         URL.revokeObjectURL(url);
       }
-    } else await this.speakFallback(signal, onset);
+    } else await playFarewellClip(farewellClipUrl, signal, onset);
     const now = performance.now();
     this.mark("farewell-drained", {
       ms: now - at,
       playbackMs: playedAt === undefined ? undefined : now - playedAt,
-    });
-  }
-
-  private playClip(
-    url: string,
-    signal: AbortSignal,
-    onset: (source: string) => void,
-  ) {
-    return new Promise<void>((resolve, reject) => {
-      const clip = new Audio(url);
-      const startup = setTimeout(fail, 3500);
-      function cleanup() {
-        clearTimeout(startup);
-        signal.removeEventListener("abort", fail);
-        clip.onplaying = clip.onended = clip.onerror = null;
-        clip.pause();
-        clip.removeAttribute("src");
-      }
-      function fail() {
-        cleanup();
-        reject(new Error("The farewell audio could not play."));
-      }
-      clip.onplaying = () => {
-        clearTimeout(startup);
-        onset("clip");
-      };
-      clip.onended = () => {
-        cleanup();
-        resolve();
-      };
-      clip.onerror = fail;
-      signal.addEventListener("abort", fail, { once: true });
-      if (signal.aborted) fail();
-      else void clip.play().catch(fail);
-    });
-  }
-
-  private speakFallback(signal: AbortSignal, onset: (source: string) => void) {
-    return new Promise<void>((resolve, reject) => {
-      const synth = globalThis.speechSynthesis;
-      const voice = synth
-        ?.getVoices()
-        .find(({ localService, lang }) => localService && /^en\b/i.test(lang));
-      if (!voice)
-        return reject(new Error("The farewell audio is unavailable."));
-      const utterance = new SpeechSynthesisUtterance(liveFarewell);
-      utterance.voice = voice;
-      const startup = setTimeout(fail, 3500);
-      function cleanup() {
-        clearTimeout(startup);
-        signal.removeEventListener("abort", fail);
-        utterance.onend = utterance.onerror = utterance.onstart = null;
-      }
-      function fail() {
-        cleanup();
-        synth.cancel();
-        reject(new Error("The farewell audio could not play."));
-      }
-      utterance.onstart = () => {
-        clearTimeout(startup);
-        onset("local");
-      };
-      utterance.onend = () => {
-        cleanup();
-        resolve();
-      };
-      utterance.onerror = fail;
-      signal.addEventListener("abort", fail, { once: true });
-      if (signal.aborted) fail();
-      else synth.speak(utterance);
     });
   }
 

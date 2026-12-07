@@ -696,6 +696,9 @@ export function Notifications({
       tone: "friend",
     })),
     ...(voice.toast ? [{ id: "toast", text: voice.toast, tone: "info" }] : []),
+    ...(voice.cameraAlert
+      ? [{ id: "camera", text: voice.cameraAlert, tone: "info" }]
+      : []),
   ].slice(-4);
   if (!items.length) return null;
   return (

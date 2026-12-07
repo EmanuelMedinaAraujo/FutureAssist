@@ -3,7 +3,6 @@ import {
   agentConfig,
   dynamicVariableNames,
   type ElevenLabsRealtimeModel,
-  elevenLabsRealtimeModels,
   type VoiceToolName,
 } from "@night-companion/shared";
 
@@ -64,7 +63,7 @@ export interface ProvisionedAgent {
 export async function provisionAgent(
   api: ReturnType<typeof elevenLabsRequest>,
   voiceOverride?: string,
-  realtimeModel: ElevenLabsRealtimeModel = elevenLabsRealtimeModels[0],
+  realtimeModel: ElevenLabsRealtimeModel = "eleven_realtime_v1_max",
 ): Promise<ProvisionedAgent> {
   const agentMatches: Agent[] = [];
   let agentCursor: string | null = null;
@@ -189,6 +188,9 @@ export async function provisionAgent(
         },
         prompt: {
           prompt: agentConfig.systemPrompt,
+          ...(realtimeModel === "eleven_realtime_v1_max"
+            ? { max_tokens: 1024 }
+            : {}),
           tool_ids: toolIds,
           built_in_tools: { end_call: null },
         },

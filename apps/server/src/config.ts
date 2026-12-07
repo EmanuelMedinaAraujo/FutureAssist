@@ -26,12 +26,12 @@ const origin = optionalSecret.refine((value) => {
 const environmentSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(8080),
   BIND_HOST: optionalSecret,
-  VOICE_PROVIDER: z.enum(voiceProviderNames).default("gemini"),
+  VOICE_PROVIDER: z.enum(voiceProviderNames).default("elevenlabs"),
   ELEVENLABS_API_KEY: optionalSecret,
   ELEVENLABS_VOICE_ID: optionalSecret,
   ELEVENLABS_REALTIME_MODEL: z
     .enum(elevenLabsRealtimeModels)
-    .default(elevenLabsRealtimeModels[0]),
+    .default("eleven_realtime_v1_max"),
   OPENAI_API_KEY: optionalSecret,
   OPENAI_ORGANIZATION_ID: optionalIdentifier,
   OPENAI_PROJECT_ID: optionalIdentifier,

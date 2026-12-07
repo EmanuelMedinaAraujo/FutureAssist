@@ -3,6 +3,7 @@ import {
   type EscalationIncident,
   type EscalationServerMessage,
   isCompanionActive,
+  requestedCamera,
   type ServerMessage,
   type SessionSnapshot,
   sessionInput,
@@ -161,6 +162,7 @@ export function createHeartbeatTracker(
       endPhrase: safety.endPhrase,
       classifyEnd: safety.classifyEnd,
       classifyOffer: safety.classifyOffer,
+      nearElevator: () => garage.nearElevator(),
       onStarted: bindSafety,
       onOfferResponse(accept, text) {
         log("session.offer_response", {
@@ -235,7 +237,15 @@ export function createHeartbeatTracker(
     function finishTool(id: string, perform: () => boolean | Promise<boolean>) {
       const result =
         toolResults.get(id) ??
-        Promise.resolve(perform()).then((ok) => (ok ? "requested" : "denied"));
+        Promise.resolve()
+          .then(perform)
+          .then(
+            (ok) => (ok ? ("requested" as const) : ("denied" as const)),
+            () => {
+              log("session.tool_failed", { tool: id });
+              return "denied" as const;
+            },
+          );
       toolResults.set(id, result);
       if (toolResults.size > 256) {
         const oldest = toolResults.keys().next();
@@ -330,26 +340,11 @@ export function createHeartbeatTracker(
               )?.[1];
             if (contact && safety.hasContact(contact))
               companion.alertFriends("explicit_request", contact);
-            const firstSentence = normalizeTranscript(
-              turn.text.split(/[.!?]/u, 1)[0] ?? "",
-            );
-            const camera =
-              /^(?:mara )?(?:(?:can|could|would) you )?(?:please )?show (?:me )?(?:all )?(?:(?:the|a) )?(?:(front|right|rear|left|back) )?cameras?(?: please)?$/u.exec(
-                firstSentence,
-              ) ??
-              /^(?:mara )?what (?:does|can) the (front|right|rear|left|back) camera see$/u.exec(
-                firstSentence,
-              );
+            const camera = requestedCamera(turn.text);
             if (camera && garage.cameraObservation().status === "observed")
               send({
                 type: "voice.live_camera",
-                camera:
-                  camera[1] === "back"
-                    ? "rear"
-                    : (camera[1] ??
-                      (/\ball (?:the )?cameras\b/u.test(spoken)
-                        ? "all"
-                        : "auto")),
+                camera,
               });
           }
           companion.transcript(turn.id, turn.text, {
@@ -483,6 +478,7 @@ export function createHeartbeatTracker(
           safety.transcript(companion.snapshot().sessionId, parsed);
           if (parsed.role === "user")
             companion.transcript(parsed.turnId, parsed.text);
+          else companion.assistantTranscript(parsed.text);
           break;
         case "voice.state": {
           if (mode === "gpt-live") {

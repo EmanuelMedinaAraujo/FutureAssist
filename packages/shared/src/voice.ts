@@ -38,6 +38,39 @@ export interface SceneContext {
   user_seen_by?: string[] | null;
 }
 
+/** A direct request for a camera view or a current sighting. */
+export function requestedCamera(text: string) {
+  const words =
+    text
+      .split(/[.!?]/u, 1)[0]
+      ?.toLowerCase()
+      .replace(/[’']/gu, "")
+      .replace(/[^a-z ]/gu, " ")
+      .replace(/\s+/gu, " ")
+      .trim()
+      .replace(/^mara /u, "") ?? "";
+  const view =
+    /^(?:(?:can|could|would) you )?(?:please )?show (?:me )?(all )?(?:the |a )?(?:(front|right|rear|left|back) )?cameras?(?: please)?$/u.exec(
+      words,
+    );
+  if (view)
+    return view[1] ? "all" : view[2] === "back" ? "rear" : (view[2] ?? "auto");
+  const named =
+    /^what (?:does|can) the (front|right|rear|left|back) camera see$/u.exec(
+      words,
+    )?.[1];
+  if (named) return named === "back" ? "rear" : named;
+  if (
+    /^(?:(?:can|could|would) you )?(?:please )?show (?:me )?(?:the )?surroundings\b/u.test(
+      words,
+    ) ||
+    /^(?:can you see (?:someone|anyone|somebody|anybody)|whos (?:out there|outside|around)|is (?:he|she|the person|someone) (?:gone(?: now)?|still there))$/u.test(
+      words,
+    )
+  )
+    return "auto";
+}
+
 export type AnnounceEvent =
   | { type: "arrival_offer" }
   | { type: "handover_to_phone" }
@@ -49,7 +82,12 @@ export type AnnounceEvent =
       landmark?: string;
       landmark_distance_m?: number;
     }
-  | { type: "person_moved_away"; direction?: Direction; behaviour: string }
+  | {
+      type: "person_moved_away";
+      direction?: Direction;
+      behaviour: string;
+      firstNotice?: boolean;
+    }
   | { type: "landmark_reached"; landmark: string }
   | { type: "silence_check_in"; attempt: 1 | 2 };
 

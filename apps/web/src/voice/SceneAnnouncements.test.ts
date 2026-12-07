@@ -72,11 +72,11 @@ describe("scene announcements", () => {
         "P01",
       );
       // She turns half-way round while the warning waits.
-      now = { direction: "behind_right", distance_m: 12 };
+      now = { direction: "behind_right", distance_m: 7 };
       vi.advanceTimersByTime(2500);
       expect(sent).toHaveLength(1);
       expect(sent[0]).toMatch(/"direction":"behind_right"/);
-      expect(sent[0]).toMatch(/"distance_m":12/);
+      expect(sent[0]).toMatch(/"distance_m":7/);
     } finally {
       stop();
     }

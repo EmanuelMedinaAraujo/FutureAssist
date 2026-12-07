@@ -17,7 +17,11 @@ const frame: PerceptionFrame = {
   position: { x: 1.8, z: 4 },
 };
 
-function setup(classifyEnd?: EndClassifier, classifyOffer?: OfferClassifier) {
+function setup(
+  classifyEnd?: EndClassifier,
+  classifyOffer?: OfferClassifier,
+  nearElevator?: () => boolean,
+) {
   vi.useFakeTimers();
   const messages: ServerMessage[] = [];
   const safety = {
@@ -35,6 +39,7 @@ function setup(classifyEnd?: EndClassifier, classifyOffer?: OfferClassifier) {
     onTransition: () => undefined,
     classifyEnd,
     classifyOffer,
+    nearElevator,
   });
   const state = () => session.snapshot().state;
   const states = () =>
@@ -443,6 +448,38 @@ describe("companion session", () => {
     expect(await session.endFromTool("safe_arrival")).toBe(true);
     expect(state()).toBe("ENDED_SAFE");
   });
+
+  it.each(["Safe, thanks.", "Yes, I’m fine and the call.", "No, it’s fine."])(
+    "closes once at the lift on the finalized transcript %s",
+    (text) => {
+      let near = false;
+      const { accept, pickUp, session, state, messages } = setup(
+        undefined,
+        undefined,
+        () => near,
+      );
+      accept();
+      pickUp();
+      session.transcript("far", text);
+      expect(state()).toBe("COMPANION_PHONE");
+      near = true;
+      session.assistantTranscript(
+        "You're at the lift. Would you like me to stay on?",
+      );
+      session.transcript("near", text);
+      session.transcript("repeat", text);
+      expect(state()).toBe("ENDED_SAFE");
+      expect(
+        messages.filter(({ type }) => type === "session.close_voice"),
+      ).toEqual([
+        {
+          type: "session.close_voice",
+          reason: "safe_arrival",
+          afterReply: true,
+        },
+      ]);
+    },
+  );
 
   it("keeps the call when the meaning check disagrees", async () => {
     const classify = vi.fn<EndClassifier>(async () => false);

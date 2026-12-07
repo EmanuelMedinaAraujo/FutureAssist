@@ -20,7 +20,7 @@
   <text class="body" x="469.0" y="77">Answer to begin the walk</text>
   <rect x="672" y="23" width="250" height="74" rx="9" fill="#18242f" stroke="#586b7c"/>
   <text class="heading" x="797.0" y="52">Walk to the lift</text>
-  <text class="body" x="797.0" y="77">Camera updates at a pause</text>
+  <text class="body" x="797.0" y="77">Camera alert, then voice at a pause</text>
   <rect x="16" y="162" width="250" height="74" rx="9" fill="#18242f" stroke="#586b7c"/>
   <text class="heading" x="141.0" y="191">Offer declined</text>
   <text class="body" x="141.0" y="216">Continue independently</text>
@@ -29,7 +29,7 @@
   <text class="body" x="469.0" y="216">A reply confirms contact</text>
   <rect x="672" y="162" width="250" height="74" rx="9" fill="#18242f" stroke="#586b7c"/>
   <text class="heading" x="797.0" y="191">Tell Mara you arrived</text>
-  <text class="body" x="797.0" y="216">Goodnight and end of call</text>
+  <text class="body" x="797.0" y="216">Play goodbye, then open the lift</text>
   <rect x="344" y="300" width="250" height="74" rx="9" fill="#18242f" stroke="#586b7c"/>
   <text class="heading" x="469.0" y="329">Mom’s phone rings</text>
   <text class="body" x="469.0" y="354">Next enabled contact</text>

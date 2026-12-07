@@ -76,7 +76,9 @@ function announcement(event: AnnounceEvent) {
       return `Warn briefly and calmly. Someone is approaching${direction ? ` from ${direction}` : ""}${distance}. Describe only those observations and let her decide how to proceed.`;
     }
     case "person_moved_away":
-      return "Briefly update her that the person you warned her about is moving away.";
+      return event.firstNotice
+        ? "Briefly say that someone was seen behind her and has turned away."
+        : "Briefly update her that the person you warned her about is moving away.";
     case "silence_check_in":
       return "Ask briefly if she is still with you.";
     case "landmark_reached":
@@ -111,6 +113,7 @@ export function createLiveNotices({
   let userSpeaking = false;
   let lastGeneratedAt = -Infinity;
   let nextSendAt = -Infinity;
+  let awaitingPlayback = false;
   let ending = false;
   let announcedRinging = false;
   const warned = new Set<string>();
@@ -126,7 +129,7 @@ export function createLiveNotices({
       browserSpeaking ||
       userSpeaking ||
       now < nextSendAt ||
-      now - lastGeneratedAt < 500
+      now - lastGeneratedAt < 750
     )
       return;
     const queued = [...notices.values()].sort(
@@ -137,7 +140,8 @@ export function createLiveNotices({
       const text = notice.text();
       if (!text) continue;
       announce(text);
-      nextSendAt = now + 2400;
+      awaitingPlayback = true;
+      nextSendAt = now + 6500;
       break;
     }
   }
@@ -149,10 +153,16 @@ export function createLiveNotices({
     },
     speech(active: boolean) {
       userSpeaking = active;
+      if (!active && !awaitingPlayback)
+        nextSendAt = Math.max(nextSendAt, Date.now() + 250);
     },
     state(state: VoiceState) {
       ready = state === "listening" || state === "speaking";
       browserSpeaking = state === "speaking";
+      if (browserSpeaking && awaitingPlayback) {
+        awaitingPlayback = false;
+        nextSendAt = Date.now() + 800;
+      }
       flush();
     },
     notify(message: ServerMessage) {
@@ -179,6 +189,10 @@ export function createLiveNotices({
       if (message.type === "scene.announce") {
         const { event, trackId } = message;
         const key = `${event.type}:${trackId ?? ""}`;
+        const firstNotice =
+          event.type === "person_moved_away" && trackId
+            ? notices.delete(`approach:${trackId}`) && !warned.has(trackId)
+            : false;
         notices.set(key, {
           key,
           expiresAt,
@@ -187,13 +201,18 @@ export function createLiveNotices({
             if (
               event.type === "person_moved_away" &&
               trackId &&
-              !warned.has(trackId)
+              !warned.has(trackId) &&
+              !firstNotice
             )
               return;
             const current = observe(event, trackId);
             if (!current) return;
             if (event.type === "approach" && trackId) warned.add(trackId);
-            return announcement(current);
+            return announcement(
+              current.type === "person_moved_away" && firstNotice
+                ? { ...current, firstNotice }
+                : current,
+            );
           },
         });
       }
@@ -289,7 +308,9 @@ export async function connectLiveCall(
       const event_id = randomUUID();
       if (
         send({
-          type: "session.instructions.append",
+          type: /^(?:Warn briefly|Briefly)/u.test(content)
+            ? "session.commentary.append"
+            : "session.instructions.append",
           event_id,
           delegation_id: null,
           content: `Say this update aloud now, then listen. ${content}`,
@@ -437,6 +458,7 @@ export async function connectLiveCall(
         }
         break;
       case "session.instructions.appended":
+      case "session.commentary.appended":
         owner.log("live.announcement_accepted", {
           cue:
             typeof event.client_event_id === "string"

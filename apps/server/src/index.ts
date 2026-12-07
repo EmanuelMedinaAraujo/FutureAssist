@@ -23,13 +23,14 @@ import { selectedProvider, voiceOptions } from "./voice-selection.js";
 import { registerVoiceSession } from "./voice-session.js";
 
 export async function start() {
-  try {
-    loadEnvFile(new URL("../../../.env", import.meta.url));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-      throw new ConfigError(
-        "Could not load the workspace .env file. Check its location and permissions.",
-      );
+  for (const name of [".env.local", ".env"]) {
+    try {
+      loadEnvFile(new URL(`../../../${name}`, import.meta.url));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+        throw new ConfigError(
+          `Could not read ${name}. Check its location and permissions.`,
+        );
     }
   }
 
@@ -201,8 +202,15 @@ export async function start() {
       ? `Night Companion is listening on port ${config.port}. Open http://${config.bindHost === "127.0.0.1" ? config.bindHost : "localhost"}:${config.port}/ in Chrome or Chromium.`
       : `Night Companion is listening on port ${config.port}.`,
   );
-  process.once("SIGINT", () => void app.close());
-  process.once("SIGTERM", () => void app.close());
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.once(signal, () => {
+      console.info(`Night Companion received ${signal} and is shutting down.`);
+      void app.close().catch(() => {
+        console.error("Night Companion could not complete its shutdown.");
+        process.exitCode = 1;
+      });
+    });
+  }
 }
 
 if (import.meta.main)

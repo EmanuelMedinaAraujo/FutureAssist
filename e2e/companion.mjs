@@ -302,7 +302,7 @@ async function run() {
     page,
     mode === "decline" ? clips[mode] : [acceptance, ...clips[mode]],
   );
-  await bootGame(page, origin, until);
+  await bootGame(page, origin, until, "gemini");
 
   const exit = page.getByRole("button", { name: "Exit the car", exact: true });
   await page.getByText("Stay seated until parking is complete.").waitFor();
@@ -584,16 +584,17 @@ async function run() {
       elevatorAt,
     ),
   );
-  await until("Mara's safe-arrival tool request", () =>
-    appSent(
-      "session.end",
-      (m) => m.reason === "safe_arrival" && Boolean(m.id),
-      elevatorAt,
-    ),
-  );
   const ended = await until("safe-arrival state", () => state("ENDED_SAFE"));
   assert.equal(ended.data.sessionId, handover.data.sessionId);
-  await callSpeech("Farewell", { at: elevatorAt }, /\S/);
+  await page.waitForFunction(() => {
+    const onset = performance.getEntriesByName("companion:farewell-playing");
+    const drained = performance.getEntriesByName("companion:farewell-drained");
+    return (
+      onset.length === 1 &&
+      drained.length === 1 &&
+      drained[0].startTime - onset[0].startTime >= 2000
+    );
+  });
   await until("clean voice teardown", () =>
     appSent(
       "voice.state",

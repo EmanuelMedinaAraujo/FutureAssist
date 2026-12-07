@@ -107,13 +107,14 @@ describe("ElevenLabs provisioning", () => {
       body: {
         name: "night-companion",
         conversation_config: {
-          realtime_model: "eleven_realtime_v1_mini",
+          realtime_model: "eleven_realtime_v1_max",
           conversation: { max_duration_seconds: expect.any(Number) },
           tts: { voice_id: sarah.voice_id },
           agent: {
             language: "en",
             first_message: "",
             prompt: {
+              max_tokens: 1024,
               tool_ids: expect.arrayContaining(["managed-nc_vehicle_action"]),
             },
           },

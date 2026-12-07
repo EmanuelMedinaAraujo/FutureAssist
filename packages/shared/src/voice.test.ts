@@ -6,9 +6,22 @@ import {
   formatContext,
   formatCovertAction,
   formatSession,
+  requestedCamera,
 } from "./voice.js";
 
 describe("injected events", () => {
+  it.each([
+    ["Mara, show me the cameras. Who's out there?", "auto"],
+    ["Could you show all the cameras?", "all"],
+    ["What does the back camera see?", "rear"],
+    ["Can you see someone?", "auto"],
+    ["Is she gone now?", "auto"],
+    ["Don't show the cameras.", undefined],
+    ["She told me to show the cameras.", undefined],
+  ])("recognizes direct camera requests in %s", (text, expected) => {
+    expect(requestedCamera(text)).toBe(expected);
+  });
+
   it("formats exact protocol lines, including rounded distances and nulls", () => {
     expect(
       formatContext({

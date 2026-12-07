@@ -503,14 +503,26 @@
   top: 10vh;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 6;
+  z-index: 9;
   margin: 0;
   padding: 0.55rem 0.95rem 0.45rem;
   border-radius: var(--radius-s);
   max-width: min(720px, 90vw);
-  background: rgba(150, 26, 20, 0.92);
+  color: #fff;
+  background: #732821;
+  width: max-content;
+  overflow-wrap: anywhere;
   font-weight: 700;
   text-align: center;
+}
+
+.hud-error p {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.hud-error p + p {
+  margin-top: 0.35rem;
 }
 
 /* --------------------------------------------------------------- phone */

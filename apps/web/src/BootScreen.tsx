@@ -22,6 +22,12 @@ const providerLabels: Record<VoiceProviderName, string> = {
   "gpt-live": "GPT Live",
   openai: "OpenAI Realtime",
 };
+const providerKeys: Record<VoiceProviderName, string> = {
+  gemini: "GEMINI_API_KEY",
+  elevenlabs: "ELEVENLABS_API_KEY",
+  "gpt-live": "OPENAI_API_KEY",
+  openai: "OPENAI_API_KEY",
+};
 
 function preflightUrl(provider?: VoiceProviderName) {
   return provider ? `/api/preflight?provider=${provider}` : "/api/preflight";
@@ -361,6 +367,13 @@ export function TitleScreen({
   }, [provider, checked.provider]);
 
   const selected = options.find(({ id }) => id === provider);
+  const missingKeys = [
+    ...new Set(
+      options
+        .filter((option) => !option.configured)
+        .map(({ id }) => providerKeys[id]),
+    ),
+  ];
   const usingChecked = provider === checked.provider;
   const waiting = !usingChecked && status?.provider !== provider;
   const voice =
@@ -442,9 +455,14 @@ export function TitleScreen({
                 {provider ? providerLabels[provider] : "Loading voice models…"}
               </option>
             )}
-            {options.map(({ id, configured }) => (
+            {options.map(({ id, model, configured }) => (
               <option key={id} value={id} disabled={!configured}>
                 {providerLabels[id]}
+                {id === "elevenlabs"
+                  ? model.endsWith("_max")
+                    ? " Max"
+                    : " Mini"
+                  : ""}
                 {configured ? "" : " · Setup required"}
               </option>
             ))}
@@ -454,6 +472,13 @@ export function TitleScreen({
               ? "Voice models could not be loaded."
               : [selected?.model, hint].filter(Boolean).join(" · ")}
           </p>
+          {missingKeys.length > 0 && (
+            <p>
+              Add <code>{missingKeys.join(", ")}</code> to{" "}
+              <code>.env.local</code>, then restart the app to enable the other
+              models.
+            </p>
+          )}
         </div>
         <div className="boot-start">
           <button

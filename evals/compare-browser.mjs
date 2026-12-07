@@ -289,6 +289,17 @@ export async function compareTrial(page, origin, provider, mode, round) {
           performance.getEntriesByName("gpt-live:farewell-drained").at(-1)
             ?.detail,
       ));
+    const localClip =
+      provider !== "gpt-live" &&
+      (await page.evaluate(() => {
+        const start = performance
+          .getEntriesByName("companion:farewell-playing")
+          .at(-1);
+        const end = performance
+          .getEntriesByName("companion:farewell-drained")
+          .at(-1);
+        return start && end ? end.startTime - start.startTime : 0;
+      }));
     const requested =
       find("session.close_voice", after) ?? session(state, after);
     // A provider can start saying goodbye before the simulator finishes
@@ -304,15 +315,19 @@ export async function compareTrial(page, origin, provider, mode, round) {
     const energy = find("voice-energy", after, (e) => e.at <= closed?.at);
     const passDrain =
       mark?.playbackMs >= 800 ||
+      localClip >= 800 ||
       Boolean(energy && quiet && quiet.at <= closed?.at);
     const finalCaption = caption(after, closed?.at);
     result.captions.farewell = finalCaption;
     pass("call_ends_as_requested", closed && session(state, after));
     pass(
       "farewell_playback",
-      closed && passDrain && (Boolean(mark) || goodbye.test(finalCaption)),
+      closed &&
+        passDrain &&
+        (Boolean(mark) || Boolean(localClip) || goodbye.test(finalCaption)),
     );
     if (mark) result.gptFarewellClip = mark;
+    if (localClip) result.localFarewellMs = localClip;
     result.farewellTimeline = {
       firstEnergyMs: interval(after, energy?.at),
       speakingMs: interval(after, spoke?.at),
