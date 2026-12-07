@@ -55,6 +55,9 @@ export class ElevenLabsVoiceProvider implements VoiceProvider {
         conversationToken: credentials.conversationToken,
         dynamicVariables: credentials.dynamicVariables,
         stripAudioTags: true,
+        onConversationCreated: (conversation) => {
+          if (current() && this.muted) conversation.setMicMuted(true);
+        },
         clientTools: Object.fromEntries(
           agentConfig.tools.map(({ name }) => {
             const wireName = credentials.toolNames?.[name] ?? name;

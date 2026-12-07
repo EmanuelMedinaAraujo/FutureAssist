@@ -1,5 +1,5 @@
 import type { VoiceProviderName } from "@night-companion/shared";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { type BootVoice, SystemCheck, TitleScreen } from "./BootScreen";
 import { GameApp } from "./game/GameApp";
 import "./safety/safety.css";
@@ -13,6 +13,28 @@ export function App() {
   const [recheck, setRecheck] = useState<VoiceProviderName>();
   const quit = () => setStarted(undefined);
   const audio = useRef<AudioContext>(null);
+  const [muted, setMuted] = useState(false);
+  const toggleMute = useCallback(() => setMuted((previous) => !previous), []);
+
+  useEffect(() => {
+    function muteShortcut(event: KeyboardEvent) {
+      if (
+        event.key.toLowerCase() !== "m" ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable ||
+            event.target.matches("input, textarea, select")))
+      )
+        return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!event.repeat) toggleMute();
+    }
+    window.addEventListener("keydown", muteShortcut, true);
+    return () => window.removeEventListener("keydown", muteShortcut, true);
+  }, [toggleMute]);
 
   useEffect(
     () => () => {
@@ -38,6 +60,7 @@ export function App() {
         audio={audio.current}
         provider={started.provider}
         voiceEnabled={started.voice}
+        microphone={{ muted, toggleMute }}
         onQuit={quit}
       />
     );

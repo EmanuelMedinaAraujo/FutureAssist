@@ -116,6 +116,7 @@ export class GeminiLiveVoiceProvider implements VoiceProvider {
         if (current()) this.settle();
       });
       this.audio = audio;
+      if (this.muted) audio.setMuted(true);
       const url = new URL(LIVE_URL);
       url.searchParams.set("access_token", credentials.token);
       const socket = this.openSocket(url.href);

@@ -21,7 +21,13 @@ import {
   type VoiceTranscriptMessage,
   vehicleActions,
 } from "@night-companion/shared";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { useConnection } from "../useConnection";
 import { farewellClipUrl, playFarewellClip } from "./farewell";
 import type { GptLiveVoiceProvider } from "./GptLiveVoiceProvider";
@@ -80,6 +86,7 @@ export function useVoice(
     send,
     subscribe,
   }: ReturnType<typeof useConnection>,
+  { muted, toggleMute }: { muted: boolean; toggleMute: () => void },
   getSurroundings?: () => unknown,
   showCamera?: (camera: string) => Promise<CameraStill | undefined>,
   audio: AudioContext | null = null,
@@ -89,7 +96,7 @@ export function useVoice(
   const sceneContext = useRef<SceneContext>(null);
   const [state, setState] = useState<VoiceState | "idle">("idle");
   const [dismissed, setDismissed] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const micMuted = useRef(muted);
   const [turns, setTurns] = useState<VoiceTranscriptMessage[]>([]);
   const [error, setError] = useState<string>();
   const [effects, setEffects] = useState<VehicleCommand[]>([]);
@@ -99,6 +106,13 @@ export function useVoice(
   const cameraAlertTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const cameraForLive = useRef(showCamera);
   cameraForLive.current = showCamera;
+
+  useLayoutEffect(() => {
+    micMuted.current = muted;
+    const call = active.current;
+    if (call && (!call.endReason || call.endReason === "offer_declined"))
+      call.provider?.setMuted(muted);
+  }, [muted]);
 
   const record = useCallback(
     (event: VoiceTranscriptMessage, publish = true) => {
@@ -125,7 +139,6 @@ export function useVoice(
       send({ type: "voice.state", state: "ended", reason });
       setState("ended");
       if (reason === "user_request") setDismissed(true);
-      setMuted(false);
       for (const finish of call.vehicleTools.values()) finish("denied");
       for (const finish of call.sessionTools.values()) finish("denied");
       clearTimeout(call.endTimer);
@@ -627,7 +640,6 @@ export function useVoice(
     active.current = call;
     setDismissed(false);
     setError(undefined);
-    setMuted(false);
     if (!resume) setTurns([]);
     setEffects([]);
     setToast(undefined);
@@ -678,6 +690,7 @@ export function useVoice(
       if (active.current !== call) return;
       call.gptLive = live;
       call.provider = provider;
+      provider.setMuted(micMuted.current);
       await provider.connect({
         credentials,
         onEvent: (event) => onEvent(call, event),
@@ -698,11 +711,6 @@ export function useVoice(
       );
       updateState(call, "ended", "connection_error");
     }
-  }
-
-  function toggleMute() {
-    active.current?.provider?.setMuted(!muted);
-    setMuted(!muted);
   }
 
   return {

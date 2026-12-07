@@ -69,17 +69,20 @@ export function GameApp({
   onQuit,
   provider,
   voiceEnabled = true,
+  microphone,
 }: {
   audio: AudioContext | null;
   onQuit: () => void;
   provider: import("@night-companion/shared").VoiceProviderName;
   /** False after "Play without voice": the car still works, Mara stays off. */
   voiceEnabled?: boolean;
+  microphone: { muted: boolean; toggleMute: () => void };
 }) {
   const connection = useConnection(provider);
   const [game] = useState(() => new Game(connection.send));
   const voice = useVoice(
     connection,
+    microphone,
     () =>
       connection.connected ? game.surroundings() : { status: "unavailable" },
     (requested) =>
@@ -362,7 +365,6 @@ export function GameApp({
         return;
       }
       // Phone shortcuts, so the call works while the mouse is captured.
-      if (callLive && key === "m") voiceApi.current.toggleMute();
       if (key === "e") exitCar();
       if (key === "v") game.toggleView();
       if (key === " " && game.phase === "intro") game.skipIntro();
