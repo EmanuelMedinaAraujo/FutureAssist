@@ -273,6 +273,8 @@ async function live(page, origin, providerLog) {
     return app.find((event) => event.type === type && match(event));
   }
   const state = (name) => find("session.state", ({ state }) => name === state);
+  const listening = () =>
+    app.findLast(({ type }) => type === "voice.state")?.state === "listening";
   const clip = "company-would-be-wonderful";
   const ending = "made-it-good-night";
   const camera = "show-camera";
@@ -302,10 +304,7 @@ async function live(page, origin, providerLog) {
       `${error.message} Browser setup: ${JSON.stringify(setup)}. Voice states: ${states.join(", ")}.`,
     );
   }
-  await until("Mara to finish the offer", () => {
-    const voice = app.filter(({ type }) => type === "voice.state");
-    return voice.at(-1)?.state === "listening";
-  });
+  await until("Mara to finish the offer", listening);
   await until("the spoken offer to say that Mara can call your phone", () =>
     /\b(?:call|ring) (?:you on )?your (?:mobile )?phone\b/i.test(
       captions.join(""),
@@ -343,11 +342,8 @@ async function live(page, origin, providerLog) {
     () => window.__nightCompanion.game.phase === "walking",
   );
   await exit.waitFor({ state: "hidden" });
+  await until("Mara to finish the phone handover", listening);
   if (values.contact) {
-    await until("Mara to finish the phone handover", () => {
-      const voice = app.filter(({ type }) => type === "voice.state");
-      return voice.at(-1)?.state === "listening";
-    });
     await page.evaluate((name) => globalThis.playMicFixture(name), alertPhrase);
     const ringing = await until("Anna to ring from the combined phrase", () =>
       find(
@@ -393,10 +389,7 @@ async function live(page, origin, providerLog) {
           ),
     );
     const confirmationMs = Math.round(performance.now() - ackAt);
-    await until("Mara to finish the confirmation", () => {
-      const voice = app.filter(({ type }) => type === "voice.state");
-      return voice.at(-1)?.state === "listening";
-    });
+    await until("Mara to finish the confirmation", listening);
     assert.equal(
       captions.slice(captionStart).join("").match(confirmation)?.length,
       1,
@@ -415,10 +408,17 @@ async function live(page, origin, providerLog) {
   await until("managed Responses round trip", () =>
     /live\.delegation_end .*status="completed"/u.test(providerLog()),
   );
+  const landmarkCaptionStart = captions.length;
   await page.evaluate(() => window.__nightCompanion.game.teleport(0, -16.6, 0));
   await until("the server's elevator observation", () =>
     find("scene.announce", ({ event }) => event.type === "landmark_reached"),
   );
+  await until("Mara to ask about ending at the lift", () =>
+    /\b(?:ready to (?:end|hang up)|(?:end|hang up) (?:the |our )?call)\b/i.test(
+      captions.slice(landmarkCaptionStart).join(""),
+    ),
+  );
+  await until("Mara to finish the lift cue", listening);
   await page.evaluate((name) => globalThis.playMicFixture(name), ending);
   await until("the verified arrival", () => state("ENDED_SAFE"));
   await until("the call to end after the farewell", () =>
