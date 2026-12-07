@@ -20,7 +20,7 @@ Timing ends at browser audio detection. The first transcript can be a short segm
 
 ## Max release checks
 
-ElevenLabs Max completed a full live walk, fired both covert actions, acknowledged Anna and played a single 2.49-second goodbye. Its camera answer arrived late in that run. Direct camera requests now open the still while the provider prepares its reply. The camera HUD also reports a detected approach immediately and queued speech uses the latest observation.
+ElevenLabs Max completed both release walks, triggered both covert actions and played one 2.49-second goodbye each time. Max split the camera fixture after “Mara,” so the benchmark now waits for the full question and answer before walking. In the rerun, Max described the still and warned that someone was eight metres behind the caller. It repeated Anna’s acknowledgement in that run.
 
 Gemini and GPT Live both reached the completion screen in focused live arrival runs after the ending changes. Gemini played the browser clip for 2.49 seconds and GPT Live recorded 3.14 seconds of farewell playback.
 

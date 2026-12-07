@@ -535,15 +535,32 @@ export async function compareTrial(page, origin, provider, mode, round) {
     }
 
     const { clip: camera } = await play("show-camera");
-    const cameraReply = await speech("camera", camera.startedAt, 8000);
     const still = phone.getByRole("figure", { name: / cameras?$/ });
-    pass("camera_still", await still.count());
+    const describesCamera =
+      /\b(?:camera|see|visible|someone|anyone|person|people|aisle|garage|car)\b/iu;
+    // A provider can answer the opening “Mara” while the fixture is still
+    // playing. Wait for the actual camera answer before starting the walk.
+    await maybe(
+      "camera still and completed answer",
+      async () =>
+        now() >= camera.endedAt &&
+        idle() &&
+        describesCamera.test(caption(camera.startedAt)) &&
+        (await still.isVisible()),
+      15_000,
+    );
+    const cameraReply = voice("speaking", camera.endedAt - 300);
+    result.captions.camera = caption(camera.startedAt);
+    timing("camera", camera.startedAt, cameraReply?.at);
+    timing(
+      "camera_audio_energy",
+      camera.startedAt,
+      find("voice-energy", camera.endedAt - 300)?.at,
+    );
+    pass("camera_still", await still.isVisible());
     pass(
       "camera_spoken_description",
-      cameraReply.starts &&
-        /\b(?:camera|see|visible|someone|anyone|person|people|aisle|garage|car)\b/iu.test(
-          cameraReply.line,
-        ),
+      cameraReply && describesCamera.test(result.captions.camera),
     );
 
     const walk = now();
