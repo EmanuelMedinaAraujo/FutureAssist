@@ -177,11 +177,14 @@ const appealingObject = new RegExp(
   `^(.+) (?:would ${adverbs}(?:be ${adverbs}(?:lovely|nice|great|perfect|amazing|wonderful|good)|hit the spot)|sounds? ${adverbs}(?:pretty )?(?:good|great|lovely|nice|perfect|amazing|wonderful))$`,
   "u",
 );
+const personalRequest =
+  /^(?:(?:can|could|may) i (?:please )?(?:have|get)|(?:(?:can|could|would|will) you )?(?:please )?(?:get|bring|make|pour|fetch) me) (.+)$/u;
 const filler = /^(?:(?:oh|hey|well|hmm|mm|mmm|hello|mara|okay|ok|um|uh) )+/u;
 const timeAndPoliteness =
   /(?: (?:right now|just now|now|at the moment|please|though|for me|to eat|to drink|too|as well|with (?:it|that)))+$/u;
 const wishLeadIn =
   /^i (?:just )?(?:want|wanted) to (?:tell you|say) (?:that )?/u;
+const conversationLeadIn = /^(?:(?:not now|no thanks) but|because) /u;
 const additive = / (?:and|with|plus) /u;
 const determiners = /^(?:(?:a|an|the|some|sum|one|two|few|couple|of) )+/u;
 const descriptors =
@@ -202,7 +205,7 @@ const indirectSpeech =
   /^(?:(?:do|does|did|would|could|can|will|should|are|is) (?:you|he|she|they|we)|(?:you|he|she|they|we) (?:would|want|love|could|like|need|say|said|are|were|fancy)|i (?:(?:really|once|just) )?(?:said|told|asked|loved|wanted|used to|made|baked|had|was))\b/u;
 const differentMeaning =
   /\b(?:cookie (?:crumbles|cutter|bake off)|(?:cookies?|biscuits?) recipes?|recipes? for (?:cookies?|biscuits?)|spill(?:ed|ing)? the tea|cup of tea in the morning)\b/u;
-const quoted = /^["'“‘].*["'”’][.!?]?$/su;
+const quoted = /(?:^|[\s,:])(?:["“][^"”]+["”]|['‘].+?['’])(?=$|[\s,.!?])/su;
 const trailingAddress = /[\s,]+mara[.!?,]*$/iu;
 
 const carWords =
@@ -218,11 +221,18 @@ function carRequest(text: string) {
 }
 
 function isIndirect(text: string) {
-  return negatedOrConditional.test(text) || indirectSpeech.test(text);
+  return (
+    negatedOrConditional.test(text) ||
+    (indirectSpeech.test(text) && !personalRequest.test(text))
+  );
 }
 
 function withoutWishLeadIn(text: string) {
-  return text.replace(filler, "").replace(wishLeadIn, "");
+  return text
+    .replace(filler, "")
+    .replace(conversationLeadIn, "")
+    .replace(filler, "")
+    .replace(wishLeadIn, "");
 }
 
 function wishObject(text: string) {
@@ -231,7 +241,9 @@ function wishObject(text: string) {
     .replace(/^id /u, "i would ");
   if (isIndirect(clean)) return;
   return (
-    presentWish.exec(clean)?.[1] ?? appealingObject.exec(clean)?.[1]
+    presentWish.exec(clean)?.[1] ??
+    appealingObject.exec(clean)?.[1] ??
+    personalRequest.exec(clean)?.[1]
   )?.replace(determiners, "");
 }
 

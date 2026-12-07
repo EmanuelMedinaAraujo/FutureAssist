@@ -287,6 +287,43 @@ it("discards a pending secret phrase when the server ends the call", async () =>
   }
 });
 
+it.each([
+  "Not now, but, uh, can you get me a cup of tea please?",
+  "Because I'd love a cup of tea.",
+])(
+  "rings Anna on the final tea request %j without a classifier",
+  async (text) => {
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const { connect, walk, stop, hooks } = fixture();
+    const alert = vi.spyOn(hooks, "alertFriends");
+    try {
+      const socket = connect("elevenlabs");
+      walk(socket);
+      const transcript = {
+        type: "voice.transcript",
+        role: "user",
+        source: "microphone",
+        final: true,
+        turnId: "tea-request",
+        text,
+      } as const;
+      socket.receive(transcript);
+      socket.receive(transcript);
+      expect(alert).toHaveBeenCalledExactlyOnceWith(
+        socket.state()?.sessionId,
+        "code_phrase",
+      );
+      expect(
+        socket.outbound.find(({ type }) => type === "escalation.phone"),
+      ).toMatchObject({
+        alert: { firstName: "Anna", status: "ringing" },
+      });
+    } finally {
+      await stop();
+    }
+  },
+);
+
 it("starts a single escalation per trigger and delivers one deferred acknowledgement to the resumed call", async () => {
   vi.spyOn(console, "info").mockImplementation(() => undefined);
   const { connect, walk, stop, hooks, app } = fixture();

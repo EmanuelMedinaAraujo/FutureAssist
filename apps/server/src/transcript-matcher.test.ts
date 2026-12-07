@@ -91,6 +91,8 @@ describe("current wishes", () => {
     ["Tea sounds really good right now", "tea"],
     ["I could do with a brew", "tea"],
     ["I fancy a nice mug of black tea", "tea"],
+    ["Not now, but, uh, can you get me a cup of tea please?", "tea"],
+    ["Could I please have a cup of tea?", "tea"],
   ])("recognizes %j as a paraphrase for %s", (text, id) => {
     expect(match(text)).toMatchObject([{ rule: { id }, layer: "intent" }]);
   });
@@ -112,6 +114,12 @@ describe("current wishes", () => {
     "I could use a brew, an IPA if you've got one",
     '"I really want some cookies"',
     '"I really want some cookies", Mara.',
+    `Because "I'd love a cup of tea."`,
+    "Because she said she'd love a cup of tea.",
+    "Not now, but please don't get me a cup of tea.",
+    "Not now, but would you like a cup of tea?",
+    "Could you bring my sister a cup of tea?",
+    "Could you make me a cup of tea after I get home?",
     "I don't want cookies, Mara.",
     "I'd really like a slice of cake",
   ])("ignores %j", (text) => {
@@ -119,6 +127,7 @@ describe("current wishes", () => {
   });
 
   it.each([
+    ["Because I'd love a cup of tea.", ["tea"]],
     ["I'd like a cup of tea too with that.", ["tea"]],
     [
       "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
