@@ -99,6 +99,27 @@ describe("voice actions", () => {
     },
   );
 
+  it("confirms the first headlight command with an explanation without a model lookup", async () => {
+    const classify = vi.fn(async () => undefined);
+    const { handle, outgoing, commands } = setup(
+      createVoiceMatcher(undefined, classify),
+    );
+    handle(mic("Um, could you turn the headlights on? It's a bit dark here."));
+    handle({ ...tool, action: "headlights_on" });
+    expect(classify).not.toHaveBeenCalled();
+    expect(commands()).toHaveLength(1);
+    const [command] = commands();
+    if (!command) throw new Error("Missing headlights command");
+    expect(command.actions).toEqual(["headlights_on"]);
+    handle({ type: "vehicle.result", id: command.id, status: "done" });
+    await Promise.resolve();
+    expect(outgoing).toContainEqual({
+      type: "vehicle.tool_result",
+      id: tool.id,
+      status: "done",
+    });
+  });
+
   it("keeps explicit cooldowns per rule and allows a later fresh request", async () => {
     vi.useFakeTimers();
     const { handle, clear, commands } = setup();

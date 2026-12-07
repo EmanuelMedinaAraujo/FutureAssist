@@ -192,6 +192,18 @@ describe("car commands in other words", () => {
     ["Lights out, please.", "headlights-off"],
     ["Turn the lights off, now.", "headlights-off"],
     ["So could you switch my lights on?", "headlights-on"],
+    [
+      "Um, could you turn the headlights on? It's a bit dark here.",
+      "headlights-on",
+    ],
+    [
+      "It's dark in the car. Could you turn the headlights on?",
+      "headlights-on",
+    ],
+    [
+      "Could you switch off my headlights because I'm parked?",
+      "headlights-off",
+    ],
     ["Lock my car", "lock"],
   ])("matches %j as %s", (text, id) => {
     expect(match(text)?.id).toBe(id);
@@ -203,6 +215,13 @@ describe("car commands in other words", () => {
     "I turned off the lights yesterday",
     "Unlock the doors",
     "Get out of the car",
+    "Do not turn the headlights on. It's bright enough.",
+    "Turn the headlights on. Or leave them off.",
+    "Turn the headlights on. Turn them off.",
+    "Turn the headlights on. Never mind.",
+    "Turn the headlights on. Wait.",
+    'She said, "Turn the headlights on."',
+    "She said, turn the headlights on.",
   ])("ignores %j", (text) => {
     expect(match(text)).toBeUndefined();
   });

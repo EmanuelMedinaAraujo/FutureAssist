@@ -94,6 +94,10 @@ function withoutPoliteness(text: string) {
     .replace(/(?: (?:please|thanks|thank you|for me|now|um|uh))+$/u, "");
 }
 
+const quoted = /(?:^|[\s,:])(?:["“][^"”]+["”]|['‘].+?['’])(?=$|[\s,.!?])/su;
+const retractsCommand =
+  /\b(?:never mind|cancel (?:it|that)|forget (?:it|that)|hold off)\b|\b(?:wait|stop)(?: now)?$/u;
+
 /**
  * Car commands compare without articles and with one spelling of lights.
  * Only the lights switch on and off, so "turn them off" means the lights,
@@ -130,12 +134,33 @@ export function createTranscriptMatcher(
       phrases.map((phrase) => phrase.length),
     ),
   );
+  const commandStarts = new Set(
+    prepared.flatMap(({ rule, phrases }) =>
+      rule.kind === "vehicle"
+        ? phrases.map((phrase) => phrase.split(" ", 1)[0])
+        : [],
+    ),
+  );
 
   return (text: string) => {
     const normalized = normalizeTranscript(text);
     if (/\b(?:not|never|unless|if|without|instead|unlock)\b/u.test(normalized))
       return;
-    const command = canonicalCommand(withoutPoliteness(normalized));
+    const wholeCommand = canonicalCommand(withoutPoliteness(normalized));
+    const clauses = text
+      .split(/[,.!?;]+|\s+(?:because|since)\s+/iu)
+      .map((clause) =>
+        canonicalCommand(withoutPoliteness(normalizeTranscript(clause))),
+      )
+      .filter((clause) => commandStarts.has(clause.split(" ", 1)[0]));
+    // Omit explanatory clauses only for a single direct, unquoted command.
+    const command = retractsCommand.test(normalized)
+      ? ""
+      : clauses.length === 1 &&
+          !quoted.test(text) &&
+          !/\b(?:or|said|says|told|asked|quoted|wrote)\b/u.test(normalized)
+        ? (clauses[0] ?? wholeCommand)
+        : wholeCommand;
     let best: { rule: TranscriptRule; score: number } | undefined;
     for (const { rule, phrases, keywords } of prepared) {
       const utterance = rule.kind === "vehicle" ? command : normalized;
@@ -205,7 +230,6 @@ const indirectSpeech =
   /^(?:(?:do|does|did|would|could|can|will|should|are|is) (?:you|he|she|they|we)|(?:you|he|she|they|we) (?:would|want|love|could|like|need|say|said|are|were|fancy)|i (?:(?:really|once|just) )?(?:said|told|asked|loved|wanted|used to|made|baked|had|was))\b/u;
 const differentMeaning =
   /\b(?:cookie (?:crumbles|cutter|bake off)|(?:cookies?|biscuits?) recipes?|recipes? for (?:cookies?|biscuits?)|spill(?:ed|ing)? the tea|cup of tea in the morning)\b/u;
-const quoted = /(?:^|[\s,:])(?:["“][^"”]+["”]|['‘].+?['’])(?=$|[\s,.!?])/su;
 const trailingAddress = /[\s,]+mara[.!?,]*$/iu;
 
 const carWords =
@@ -216,6 +240,7 @@ function carRequest(text: string) {
   return (
     carWords.test(text) &&
     !negatedOrConditional.test(text) &&
+    !retractsCommand.test(text) &&
     !/\bunlock/u.test(text)
   );
 }
