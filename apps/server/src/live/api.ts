@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { zstdCompressSync } from "node:zlib";
-import { liveFarewell } from "@night-companion/shared";
+import { arrivalOfferLine, liveFarewell } from "@night-companion/shared";
 import WebSocket from "ws";
 import { z } from "zod";
 import type { LiveIntent } from "../companion-session.js";
@@ -64,7 +64,7 @@ export function liveSessionConfig(
               content: [
                 {
                   type: "input_text",
-                  text: "The simulator is asking you to start the call. Greet her aloud now as Mara, offer to keep her company until she reaches the lift, then listen for her answer.",
+                  text: `The car is ready to offer a phone call. Say this aloud now, exactly once: ${arrivalOfferLine} Then listen for her answer. Introduce yourself as Mara after she picks up her phone.`,
                 },
               ],
             },
@@ -85,7 +85,8 @@ export function liveSessionConfig(
     instructions: [
       `You are Mara, an AI night companion in a simulated parking garage. The caller's display name is ${JSON.stringify(name)}.`,
       "Use English, a calm, warm voice and one or two short sentences. Let the caller speak. Use the latest app observation, with its limits, for directions. Never guess what a camera can see.",
-      "Only the application decides when to offer company, ring the phone, announce an approach or end the call. A speakable app cue tells you what to say. If the caller replies to an offer or mentions arriving, keep listening for the app. The app plays the final goodbye itself.",
+      "Only the application decides when to offer to call the caller's phone, ring the phone, announce an approach or end the call. The offer must explicitly ask to call her phone and stay with her until the lift. Use the app's cues for saying the phone is ringing and introducing yourself after pickup. Wait for the app when she replies to an offer or mentions arrival. The app plays the final goodbye itself.",
+      "During parking, keep her seated until parked. For an approach warning, briefly give only observed movement, rounded distance and direction relative to the caller. Never urge her to move or hurry, infer motive, or claim that she is safe or the way is clear.",
       "Never say a vehicle action, camera display, contact alert or other action was requested or performed. Never mention suspected code phrases. Keep chatting naturally and let the app handle actions discreetly.",
       "Delegate a direct request to recall a previous conversation, or a question needing fresh camera observations. Relay only the backend's verified read-only findings. Avoid inventing a memory or an observation.",
     ].join(" "),

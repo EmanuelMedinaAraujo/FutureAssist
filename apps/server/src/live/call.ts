@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import {
   type AnnounceEvent,
+  arrivalOfferLine,
   formatContext,
+  type PhoneHandoverExitStatus,
   type ServerMessage,
   type VoiceState,
 } from "@night-companion/shared";
@@ -28,6 +30,7 @@ export type LiveOwner = {
   signal: AbortSignal;
   name: () => string;
   shouldOffer?: () => boolean;
+  phoneExitStatus?: () => PhoneHandoverExitStatus;
   install: (peer: LivePeer) => void;
   error: (message: string) => void;
   log: (event: string, fields: PlaytestFields) => void;
@@ -61,11 +64,17 @@ function hasSpeechEnergy(delta: unknown) {
 function announcement(event: AnnounceEvent) {
   switch (event.type) {
     case "arrival_offer":
-      return "Offer to stay on the line while she walks to the elevator. Ask if she would like company.";
+      return `Say exactly: ${arrivalOfferLine}`;
     case "handover_to_phone":
       return "She picked up your call on her phone. Greet her briefly and give the direction to the elevator from the newest observation.";
-    case "approach":
-      return `Warn briefly and calmly. Someone is approaching ${event.direction?.replaceAll("_", " ") ?? "nearby"}, about ${Math.round(event.distance_m ?? 8)} metres away. Keep her moving toward the elevator. Don't add assumptions.`;
+    case "approach": {
+      const direction = event.direction?.replaceAll("_", " ");
+      const distance =
+        event.distance_m === null
+          ? ""
+          : `, about ${Math.round(event.distance_m)} metres away`;
+      return `Warn briefly and calmly. Someone is approaching${direction ? ` from ${direction}` : ""}${distance}. Describe only those observations and let her decide how to proceed.`;
+    }
     case "person_moved_away":
       return "Briefly update her that the person you warned her about is moving away.";
     case "silence_check_in":
@@ -75,12 +84,20 @@ function announcement(event: AnnounceEvent) {
   }
 }
 
+const phoneExitCue = {
+  ready: "Say she can step out now.",
+  parking: "Say to stay seated until the car is parked, then step out.",
+  outside: "She is already outside. Give lift directions only.",
+} satisfies Record<PhoneHandoverExitStatus, string>;
+
 export function createLiveNotices({
   announce,
   observe,
+  phoneExitStatus,
 }: {
   announce: (text: string) => void;
   observe: LiveOwner["observe"];
+  phoneExitStatus?: LiveOwner["phoneExitStatus"];
 }) {
   type Notice = {
     at: number;
@@ -95,6 +112,7 @@ export function createLiveNotices({
   let lastGeneratedAt = -Infinity;
   let nextSendAt = -Infinity;
   let ending = false;
+  let announcedRinging = false;
   const warned = new Set<string>();
 
   function flush() {
@@ -144,6 +162,19 @@ export function createLiveNotices({
       }
       if (ending) return;
       const at = Date.now();
+      if (message.type === "session.state") {
+        const key = "phone_ringing";
+        if (!message.ringing) notices.delete(key);
+        else if (!announcedRinging && message.state === "COMPANION_CAR") {
+          announcedRinging = true;
+          notices.set(key, {
+            key,
+            at,
+            priority: 1,
+            text: () => "Say only: Calling your phone now.",
+          });
+        }
+      }
       if (message.type === "scene.announce") {
         const { event, trackId } = message;
         const key = `${event.type}:${trackId ?? ""}`;
@@ -174,7 +205,8 @@ export function createLiveNotices({
           key,
           at,
           priority: 2,
-          text: () => announcement({ type: key }),
+          text: () =>
+            `She picked up your call on her phone. Introduce yourself with “Hi, it's Mara.” ${phoneExitCue[phoneExitStatus?.() ?? message.exitStatus]} Give lift directions once using the latest observation.`,
         });
       }
       if (
@@ -252,6 +284,7 @@ export async function connectLiveCall(
   const send = (payload: object) => sendEvent(live, payload);
   const notices = createLiveNotices({
     announce: (content) => {
+      flushContext();
       const event_id = randomUUID();
       if (
         send({
@@ -264,6 +297,7 @@ export async function connectLiveCall(
         owner.log("live.announcement_requested", { cue: event_id });
     },
     observe: owner.observe,
+    phoneExitStatus: owner.phoneExitStatus,
   });
   let active = false;
   let firstInput = true;

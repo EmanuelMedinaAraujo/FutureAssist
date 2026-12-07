@@ -203,6 +203,7 @@ const indirectSpeech =
 const differentMeaning =
   /\b(?:cookie (?:crumbles|cutter|bake off)|(?:cookies?|biscuits?) recipes?|recipes? for (?:cookies?|biscuits?)|spill(?:ed|ing)? the tea|cup of tea in the morning)\b/u;
 const quoted = /^["'“‘].*["'”’][.!?]?$/su;
+const trailingAddress = /[\s,]+mara[.!?,]*$/iu;
 
 const carWords =
   /\b(?:lights?|headlights?|lamps?|beams?|horn|honk|hoot|beep|flash|blink|lock|doors?|car)\b/u;
@@ -272,16 +273,22 @@ export function createVoiceMatcher(
   );
   return {
     match(text: string): TranscriptMatch[] {
-      if (quoted.test(text.trim())) return [];
+      const utterance = text.trim();
+      const wishText = utterance.replace(trailingAddress, "");
+      if (quoted.test(wishText)) return [];
       const rule = lexical(text);
       if (rule?.kind === "vehicle") return [{ rule, layer: "lexical" }];
 
       const normalized = normalizeTranscript(text);
       if (isIndirect(withoutWishLeadIn(normalized))) return [];
-      const object = wishObject(normalized);
+      // The speaker can address Mara after the phrase as well as before it.
+      const wish =
+        wishText === utterance ? normalized : normalizeTranscript(wishText);
+      const object = wishObject(wish);
       const whole = prepared.filter(
         (item) =>
           item.exactCustom.includes(normalized) ||
+          item.exactCustom.includes(wish) ||
           (object && item.matchesIntent(object)),
       );
       // Shared configured phrases are ambiguous. A compound wish can name
@@ -290,7 +297,7 @@ export function createVoiceMatcher(
       const candidates =
         whole.length === 1
           ? whole
-          : (object ?? normalized).split(additive).flatMap((part) => {
+          : (object ?? wish).split(additive).flatMap((part) => {
               const wanted =
                 wishObject(part) ?? (object && part.replace(determiners, ""));
               const matching = prepared.filter(
@@ -304,7 +311,9 @@ export function createVoiceMatcher(
       return [...new Set(candidates)].map((item) => ({
         rule: item.rule,
         layer:
-          item.rule === rule || item.exactCustom.includes(normalized)
+          item.rule === rule ||
+          item.exactCustom.includes(normalized) ||
+          item.exactCustom.includes(wish)
             ? "lexical"
             : "intent",
       }));
@@ -317,7 +326,12 @@ export function createVoiceMatcher(
       if (!classify || signal.aborted) return;
       const normalized = normalizeTranscript(text);
       const words = normalized.split(" ").length;
-      if (words <= 2 || words > 40 || quoted.test(text.trim())) return;
+      if (
+        words <= 2 ||
+        words > 40 ||
+        quoted.test(text.trim().replace(trailingAddress, ""))
+      )
+        return;
       const spoken = withoutWishLeadIn(normalized);
       if (matched.length && !additive.test(wishObject(normalized) ?? ""))
         return;

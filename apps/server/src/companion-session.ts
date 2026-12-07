@@ -247,6 +247,12 @@ export function createCompanionSession({
       });
   }
 
+  function phoneExitStatus(): PhoneHandoverExitStatus {
+    if (signals?.interiorOccupancy === 0) return "outside";
+    if (signals?.gear === "P" && !signals.ignition) return "ready";
+    return "parking";
+  }
+
   /** She picks up Mara's call on her phone, or turns it down. */
   function answer(accept: boolean) {
     const followingUp =
@@ -268,10 +274,11 @@ export function createCompanionSession({
     if (followingUp) publish();
     else transition("COMPANION_PHONE");
     resetSilence();
-    let exitStatus: PhoneHandoverExitStatus = "parking";
-    if (signals?.interiorOccupancy === 0) exitStatus = "outside";
-    else if (signals?.gear === "P" && !signals.ignition) exitStatus = "ready";
-    send({ type: "session.event", event: "handover_to_phone", exitStatus });
+    send({
+      type: "session.event",
+      event: "handover_to_phone",
+      exitStatus: phoneExitStatus(),
+    });
     return true;
   }
 
@@ -426,6 +433,7 @@ export function createCompanionSession({
     observe,
     respond,
     answer,
+    phoneExitStatus,
     drop,
     voiceConnected: () => socketReady && voiceReady,
     end,

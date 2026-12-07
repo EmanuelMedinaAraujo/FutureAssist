@@ -208,7 +208,11 @@ async function mock(page, origin) {
 async function live(page, origin, providerLog) {
   const app = [];
   const setup = [];
+  const captions = [];
   await page.exposeFunction("recordLiveSetup", (entry) => setup.push(entry));
+  await page.exposeFunction("recordLiveCaption", (delta) =>
+    captions.push(delta),
+  );
   await page.addInitScript(() => {
     const Peer = globalThis.RTCPeerConnection;
     globalThis.RTCPeerConnection = class extends Peer {
@@ -234,9 +238,14 @@ async function live(page, origin, providerLog) {
         );
         channel.addEventListener("message", ({ data }) => {
           try {
-            const { type } = JSON.parse(data);
+            const { type, delta } = JSON.parse(data);
             if (type === "session.started" || type === "session.closed")
               void globalThis.recordLiveSetup({ event: type });
+            if (
+              type === "session.output_transcript.delta" &&
+              typeof delta === "string"
+            )
+              void globalThis.recordLiveCaption(delta);
           } catch {}
         });
         return channel;
@@ -269,6 +278,7 @@ async function live(page, origin, providerLog) {
   // Keep the synthetic track producing frames while waiting for Mara.
   await installMicrophone(page, [clip, ending, camera], { keepAlive: true });
   await bootGame(page, origin, until);
+  await page.getByText("Stay seated until parking is complete.").waitFor();
   await page.evaluate(() => window.__nightCompanion.game.skipIntro());
   try {
     await until(
@@ -290,15 +300,43 @@ async function live(page, origin, providerLog) {
     const voice = app.filter(({ type }) => type === "voice.state");
     return voice.at(-1)?.state === "listening";
   });
+  await until("the spoken offer to say that Mara can call your phone", () =>
+    /\b(?:call|ring) (?:you on )?your (?:mobile )?phone\b/i.test(
+      captions.join(""),
+    ),
+  );
+  assert.doesNotMatch(captions.join(""), /<\/?say\b/i);
   await page.evaluate((name) => globalThis.playMicFixture(name), clip);
   await until("speech acceptance", () => state("COMPANION_CAR"));
+  const exit = page.getByRole("button", { name: "Exit the car", exact: true });
+  await exit.waitFor();
+  const handoverCaptionStart = captions.length;
   await page.getByRole("button", { name: "Answer call" }).click();
   await until("phone pickup", () => state("COMPANION_PHONE"));
-  await page.getByText("Get out", { exact: true }).waitFor();
-  await page.keyboard.press("e");
+  await until("the ready-to-exit handover", () =>
+    find(
+      "session.event",
+      ({ event, exitStatus }) =>
+        event === "handover_to_phone" && exitStatus === "ready",
+    ),
+  );
+  await until(
+    "Mara's spoken introduction, exit cue, and lift directions",
+    () => {
+      const text = captions.slice(handoverCaptionStart).join("");
+      return (
+        /\bMara\b/i.test(text) &&
+        /\b(?:step out|get out|exit|leave the car)\b/i.test(text) &&
+        /\b(?:lift|elevator)\b/i.test(text)
+      );
+    },
+  );
+  assert.equal(await exit.getAttribute("aria-keyshortcuts"), "E");
+  await exit.click();
   await page.waitForFunction(
     () => window.__nightCompanion.game.phase === "walking",
   );
+  await exit.waitFor({ state: "hidden" });
   await page.evaluate((name) => globalThis.playMicFixture(name), camera);
   await until("the read-only camera tool", () =>
     providerLog().includes('tool="read_camera_observations" status="observed"'),

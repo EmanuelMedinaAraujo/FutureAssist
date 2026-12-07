@@ -264,6 +264,7 @@ export function createHeartbeatTracker(
         signal: reserved.controller.signal,
         name: () => safety.profile().name,
         shouldOffer: () => companion.snapshot().state === "GUARD_MODE",
+        phoneExitStatus: companion.phoneExitStatus,
         install(peer) {
           if (live !== reserved) return peer.close();
           reserved.peer = peer;

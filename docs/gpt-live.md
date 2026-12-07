@@ -102,6 +102,8 @@ One Chromium loopback run measured 91 ms from the simulated turn-end receipt to 
 
 The live run observed first playback at 777 ms, 1,604 ms, and 43 ms after the browser received the three turn-end events. The camera delegation took 1,233 ms. The farewell WAV played for 2,392 ms and ended 5,263 ms after the request, including the wait for the preceding speech to clear. These are measurements from one run. A separate live Responses check accepted a zstd-compressed intent request and returned the expected label.
 
+The 2026-12-07 Chromium run also verified that the spoken offer explicitly asks to call the phone without reading markup, that pickup introduces Mara and gives the exit cue and lift directions, and that clicking **Exit the car** begins the walk.
+
 The browser marks `gpt-live:turn-to-first-playback` from receipt of the server's speech-stop notification to the first non-silent samples observed in the playback graph. It includes local scheduling and excludes the configured VAD silence window. A reply already playing at the boundary gets an overlap marker. The server logs `live.delegation_end` from delegation creation to the final managed Responses completion or timeout. This measures backend round trip, before speech. `gpt-live:farewell-drained` gives request-to-drain and start-to-drain timing for the local clip. [GPT-Live voice evaluation guide](https://developers.openai.com/cookbook/examples/audio/voice_agent_evaluation)
 
 The app requests `store: false` for the Live session and the independent intent check. Saved local memories stay opt-in and deletable. The Live route retrieves existing consented memories on demand and leaves new memory summarization to the legacy provider flow.

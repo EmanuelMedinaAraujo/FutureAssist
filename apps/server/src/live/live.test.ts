@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type WebSocket from "ws";
 import {
   exchangeLiveOffer,
+  liveSessionConfig,
   type OpenAiEvent,
   renderFarewell,
   verifyLiveIntent,
@@ -23,6 +24,15 @@ import {
 afterEach(() => vi.useRealTimers());
 
 describe("mocked GPT-Live signaling", () => {
+  it("makes the phone call explicit in a fresh parking offer without seeding a reconnect", () => {
+    const seed = liveSessionConfig("Lena", randomUUID(), true).input?.[0]
+      ?.content[0]?.text;
+    expect(seed).toContain(
+      "Shall I call your phone and stay with you until you reach the lift?",
+    );
+    expect(seed).not.toMatch(/<\/?say\b/i);
+    expect(liveSessionConfig("Lena", randomUUID()).input).toBeUndefined();
+  });
   it("creates the unified session and returns only the SDP to the owning browser", async () => {
     const app = Fastify();
     const clientId = randomUUID();
@@ -505,6 +515,9 @@ it("queues an eight-metre warning during speech, and discards queued notices whe
   expect(announce).toHaveBeenCalledExactlyOnceWith(
     expect.stringMatching(/behind, about 8 metres/i),
   );
+  expect(announce.mock.calls[0]?.[0]).not.toMatch(
+    /keep (?:her )?moving|hurry/i,
+  );
   queue.state("speaking");
   queue.notify({ ...warning, trackId: "other" });
   queue.notify({
@@ -516,6 +529,45 @@ it("queues an eight-metre warning during speech, and discards queued notices whe
   queue.state("listening");
   expect(announce).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  ["ready", "she can step out now"],
+  ["parking", "stay seated until the car is parked"],
+  ["outside", "She is already outside"],
+] as const)(
+  "uses the %s phone handover cue and drops a queued ringing announcement on pickup",
+  (exitStatus, cue) => {
+    const announce = vi.fn();
+    const queue = createLiveNotices({ announce, observe: (event) => event });
+    queue.state("speaking");
+    queue.notify({
+      type: "session.state",
+      sessionId: "walk",
+      state: "COMPANION_CAR",
+      onPhone: false,
+      ringing: true,
+    });
+    queue.notify({
+      type: "session.state",
+      sessionId: "walk",
+      state: "COMPANION_PHONE",
+      onPhone: true,
+      ringing: false,
+    });
+    queue.notify({
+      type: "session.event",
+      event: "handover_to_phone",
+      exitStatus,
+    });
+    expect(announce).not.toHaveBeenCalled();
+    queue.state("listening");
+    expect(announce).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining(cue),
+    );
+    expect(announce.mock.calls[0]?.[0]).toContain("Hi, it's Mara.");
+    expect(announce.mock.calls[0]?.[0]).toContain("Give lift directions once");
+  },
+);
 
 it.each([liveFarewell, "Unverified wording."])(
   "releases a farewell WAV only for the expected spoken transcript (%s)",
@@ -598,6 +650,26 @@ it("limits both concurrent calls and starts per minute", async () => {
     for (const slot of slots) slot.abort();
     await app.close();
   }
+});
+
+it("rechecks whether Lena stepped out while the pickup greeting was queued", () => {
+  const announce = vi.fn();
+  const queue = createLiveNotices({
+    announce,
+    observe: (event) => event,
+    phoneExitStatus: () => "outside",
+  });
+  queue.state("speaking");
+  queue.notify({
+    type: "session.event",
+    event: "handover_to_phone",
+    exitStatus: "ready",
+  });
+  queue.state("listening");
+  expect(announce).toHaveBeenCalledExactlyOnceWith(
+    expect.stringContaining("She is already outside"),
+  );
+  expect(announce.mock.calls[0]?.[0]).not.toContain("step out now");
 });
 
 it("compresses large standalone Responses JSON and keeps the model's completion bounded", async () => {

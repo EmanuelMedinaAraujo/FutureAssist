@@ -393,7 +393,7 @@ it("in GPT-Live mode trusts the current sideband turn for both simulated code ph
     const close = vi.fn();
     owner?.install({ close, state: vi.fn(), notify: vi.fn() });
     walk(socket);
-    const text = "I really want some cookies with a cup of tea.";
+    const text = "I really want some cookies with a cup of tea, Mara.";
     socket.receive({
       type: "voice.transcript",
       role: "user",
