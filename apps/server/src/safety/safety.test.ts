@@ -184,6 +184,10 @@ describe("contact chain", () => {
     expect(notify).toHaveBeenCalledExactlyOnceWith("a", {
       type: "covert",
       text: "[COVERT_ACTION contacts_alerted name=Mom status=acknowledged]",
+      acknowledgement: {
+        incidentId: record.mock.lastCall?.[0].id,
+        firstName: "Mom",
+      },
     });
     service.silenceUnanswered("a");
     service.connectionLost("a");
@@ -205,13 +209,17 @@ describe("contact chain", () => {
   });
 
   it("covertly confirms a secret phrase said while a watchdog alert rings", () => {
-    const { service, calls, notify } = fixture();
+    const { service, calls, notify, record } = fixture();
     service.silenceUnanswered("a");
     service.alertFriends("a", "code_phrase");
     calls[0]?.respond("acknowledged");
     expect(notify).toHaveBeenCalledExactlyOnceWith("a", {
       type: "covert",
       text: "[COVERT_ACTION contacts_alerted name=Anna status=acknowledged]",
+      acknowledgement: {
+        incidentId: record.mock.lastCall?.[0].id,
+        firstName: "Anna",
+      },
     });
   });
 
@@ -229,12 +237,16 @@ describe("contact chain", () => {
   });
 
   it("sends an open confirmation after an explicit request", () => {
-    const { service, calls, notify } = fixture();
+    const { service, calls, notify, record } = fixture();
     service.alertFriends("a", "explicit_request");
     calls[1]?.respond("acknowledged");
     expect(notify).toHaveBeenCalledExactlyOnceWith("a", {
       type: "open",
       text: "Anna acknowledged your request.",
+      acknowledgement: {
+        incidentId: record.mock.lastCall?.[0].id,
+        firstName: "Anna",
+      },
     });
   });
 

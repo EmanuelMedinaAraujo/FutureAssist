@@ -100,7 +100,7 @@ export function createLiveNotices({
   phoneExitStatus?: LiveOwner["phoneExitStatus"];
 }) {
   type Notice = {
-    at: number;
+    expiresAt: number;
     priority: number;
     key: string;
     text: () => string | undefined;
@@ -114,11 +114,12 @@ export function createLiveNotices({
   let ending = false;
   let announcedRinging = false;
   const warned = new Set<string>();
+  const acknowledged = new Set<string>();
 
   function flush() {
     const now = Date.now();
     for (const [key, notice] of notices)
-      if (now - notice.at > NOTIFY_WINDOW_MS) notices.delete(key);
+      if (now > notice.expiresAt) notices.delete(key);
     if (
       !ready ||
       ending ||
@@ -161,7 +162,7 @@ export function createLiveNotices({
         return;
       }
       if (ending) return;
-      const at = Date.now();
+      const expiresAt = Date.now() + NOTIFY_WINDOW_MS;
       if (message.type === "session.state") {
         const key = "phone_ringing";
         if (!message.ringing) notices.delete(key);
@@ -169,7 +170,7 @@ export function createLiveNotices({
           announcedRinging = true;
           notices.set(key, {
             key,
-            at,
+            expiresAt,
             priority: 1,
             text: () => "Say only: Calling your phone now.",
           });
@@ -180,7 +181,7 @@ export function createLiveNotices({
         const key = `${event.type}:${trackId ?? ""}`;
         notices.set(key, {
           key,
-          at,
+          expiresAt,
           priority: event.type === "approach" ? 3 : 1,
           text() {
             if (
@@ -203,23 +204,23 @@ export function createLiveNotices({
         const key = message.event;
         notices.set(key, {
           key,
-          at,
+          expiresAt,
           priority: 2,
           text: () =>
             `She picked up your call on her phone. Introduce yourself with “Hi, it's Mara.” ${phoneExitCue[phoneExitStatus?.() ?? message.exitStatus]} Give lift directions once using the latest observation.`,
         });
       }
-      if (
-        message.type === "escalation.notice" &&
-        message.notice.type === "covert"
-      ) {
-        const key = "covert";
+      if (message.type === "escalation.notice") {
+        const { incidentId, firstName } = message.notice.acknowledgement;
+        if (acknowledged.has(incidentId)) return;
+        acknowledged.add(incidentId);
+        const key = `contact_acknowledged:${incidentId}`;
         notices.set(key, {
           key,
-          at,
+          expiresAt: Infinity,
           priority: 4,
           text: () =>
-            "Stay on the line quietly and reassure her you are here. Do not mention alerts or messages.",
+            `Say exactly once: “By the way, I was able to contact ${firstName}.” Keep the reason private.`,
         });
       }
       flush();

@@ -27,9 +27,11 @@ export interface FriendAlert {
   status: AlertStatus;
 }
 
-export type SafetyNotice =
-  | { type: "covert"; text: string }
-  | { type: "open"; text: string };
+export interface SafetyNotice {
+  type: "covert" | "open";
+  text: string;
+  acknowledgement: Pick<FriendAlert, "incidentId" | "firstName">;
+}
 
 export type EscalationClientMessage = {
   type: "escalation.response";

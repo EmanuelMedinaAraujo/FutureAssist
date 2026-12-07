@@ -166,9 +166,14 @@ export function createSafetyService({
           incident.status = "acknowledged";
           cancelAttempt(walk, "acknowledged", channel.name);
           log(incident, "acknowledged", contact.firstName, channel.name);
+          const acknowledgement = {
+            incidentId: incident.id,
+            firstName: contact.firstName,
+          };
           if (incident.reason === "code_phrase") {
             notify(sessionId, {
               type: "covert",
+              acknowledgement,
               text: formatCovertAction({
                 type: "contacts_alerted",
                 name: contact.firstName,
@@ -178,6 +183,7 @@ export function createSafetyService({
           } else if (incident.reason === "explicit_request") {
             notify(sessionId, {
               type: "open",
+              acknowledgement,
               text: `${contact.firstName} acknowledged your request.`,
             });
           }

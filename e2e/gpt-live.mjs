@@ -15,6 +15,7 @@ import { bootGame, installMicrophone } from "./browser.mjs";
 const { values } = parseArgs({
   options: {
     live: { type: "boolean", default: false },
+    contact: { type: "boolean", default: false },
     "env-file": { type: "string" },
   },
 });
@@ -275,8 +276,13 @@ async function live(page, origin, providerLog) {
   const clip = "company-would-be-wonderful";
   const ending = "made-it-good-night";
   const camera = "show-camera";
+  const alertPhrase = "cookies-and-tea";
   // Keep the synthetic track producing frames while waiting for Mara.
-  await installMicrophone(page, [clip, ending, camera], { keepAlive: true });
+  await installMicrophone(
+    page,
+    values.contact ? [clip, alertPhrase] : [clip, ending, camera],
+    { keepAlive: true },
+  );
   await bootGame(page, origin, until);
   await page.getByText("Stay seated until parking is complete.").waitFor();
   await page.evaluate(() => window.__nightCompanion.game.skipIntro());
@@ -337,6 +343,71 @@ async function live(page, origin, providerLog) {
     () => window.__nightCompanion.game.phase === "walking",
   );
   await exit.waitFor({ state: "hidden" });
+  if (values.contact) {
+    await until("Mara to finish the phone handover", () => {
+      const voice = app.filter(({ type }) => type === "voice.state");
+      return voice.at(-1)?.state === "listening";
+    });
+    await page.evaluate((name) => globalThis.playMicFixture(name), alertPhrase);
+    const ringing = await until("Anna to ring from the combined phrase", () =>
+      find(
+        "escalation.phone",
+        ({ alert }) => alert.firstName === "Anna" && alert.status === "ringing",
+      ),
+    );
+    await until("the same turn to flash the lights and sound the horn", () =>
+      find(
+        "vehicle.command",
+        ({ actions }) =>
+          actions.includes("flash_lights") && actions.includes("honk"),
+      ),
+    );
+    const flat = page.getByRole("region", {
+      name: /^Meanwhile at Anna’s flat/,
+    });
+    const answer = flat.getByRole("button", { name: /I’m on it/ });
+    await answer.waitFor();
+    const confirmation = /\bI was able to contact Anna\b/gi;
+    assert.doesNotMatch(captions.join(""), confirmation);
+    assert.equal(find("escalation.notice"), undefined);
+    const ackAt = performance.now();
+    const captionStart = captions.length;
+    const messageStart = app.length;
+    await answer.click();
+    await until("the simulated acknowledgement", () =>
+      find(
+        "escalation.notice",
+        ({ notice }) =>
+          notice.acknowledgement.incidentId === ringing.alert.incidentId &&
+          notice.acknowledgement.firstName === "Anna",
+      ),
+    );
+    await until(
+      "Mara's audible contact confirmation",
+      () =>
+        captions.slice(captionStart).join("").match(confirmation) &&
+        app
+          .slice(messageStart)
+          .some(
+            ({ type, state }) => type === "voice.state" && state === "speaking",
+          ),
+    );
+    const confirmationMs = Math.round(performance.now() - ackAt);
+    await until("Mara to finish the confirmation", () => {
+      const voice = app.filter(({ type }) => type === "voice.state");
+      return voice.at(-1)?.state === "listening";
+    });
+    assert.equal(
+      captions.slice(captionStart).join("").match(confirmation)?.length,
+      1,
+    );
+    return {
+      result: "pass",
+      mode,
+      scenario: "contact acknowledgement",
+      confirmationMs,
+    };
+  }
   await page.evaluate((name) => globalThis.playMicFixture(name), camera);
   await until("the read-only camera tool", () =>
     providerLog().includes('tool="read_camera_observations" status="observed"'),

@@ -276,6 +276,10 @@ it("starts a single escalation per trigger and delivers one deferred acknowledge
         notice: {
           type: "covert",
           text: "[COVERT_ACTION contacts_alerted name=Anna status=acknowledged]",
+          acknowledgement: {
+            incidentId: ring.alert.incidentId,
+            firstName: "Anna",
+          },
         },
       },
     ]);

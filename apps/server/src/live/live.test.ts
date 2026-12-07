@@ -530,6 +530,53 @@ it("queues an eight-metre warning during speech, and discards queued notices whe
   expect(announce).toHaveBeenCalledTimes(1);
 });
 
+it("confirms a contact once at the next pause after the server acknowledges it", () => {
+  vi.useFakeTimers();
+  const announce = vi.fn();
+  const queue = createLiveNotices({ announce, observe: (event) => event });
+  const alert = {
+    id: "friend-phone",
+    incidentId: "incident",
+    contactId: "anna",
+    firstName: "Anna",
+    userName: "Lena",
+    status: "ringing",
+  } as const;
+  const confirmation = {
+    type: "escalation.notice",
+    notice: {
+      type: "covert",
+      text: "[COVERT_ACTION contacts_alerted name=Anna status=acknowledged]",
+      acknowledgement: {
+        incidentId: alert.incidentId,
+        firstName: alert.firstName,
+      },
+    },
+  } as const;
+
+  queue.state("listening");
+  queue.notify({ type: "escalation.phone", alert });
+  expect(announce).not.toHaveBeenCalled();
+
+  queue.state("speaking");
+  queue.speech(true);
+  queue.notify(confirmation);
+  queue.notify(confirmation);
+  vi.advanceTimersByTime(11_000);
+  queue.state("listening");
+  expect(announce).not.toHaveBeenCalled();
+  queue.speech(false);
+  queue.flush();
+  expect(announce).toHaveBeenCalledExactlyOnceWith(
+    expect.stringContaining("By the way, I was able to contact Anna."),
+  );
+
+  vi.advanceTimersByTime(3000);
+  queue.notify(confirmation);
+  queue.flush();
+  expect(announce).toHaveBeenCalledTimes(1);
+});
+
 it.each([
   ["ready", "she can step out now"],
   ["parking", "stay seated until the car is parked"],
