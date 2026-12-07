@@ -17,6 +17,7 @@ import demo from "../demo-profile.json" with { type: "json" };
 import { transcriptRules } from "../transcript-matcher.js";
 
 const LINK_TTL_MS = 10 * 60_000;
+const vehicleRules = transcriptRules.filter(({ kind }) => kind === "vehicle");
 const phraseKinds = {
   deterrent: "deterrent",
   alertFriends: "alert_friends",
@@ -106,8 +107,8 @@ export function createMemoryStore(path = resolve("data/night-companion.db")) {
     }
     const addPhrase = db.prepare("INSERT INTO phrases VALUES (?, ?, ?)");
     for (const rule of transcriptRules) {
-      const kind = rule.kind === "vehicle" ? rule.id : rule.kind;
-      addPhrase.run(kind, rule.phrases[0] ?? "", JSON.stringify(rule));
+      if (rule.kind !== "vehicle")
+        addPhrase.run(rule.kind, rule.phrases[0] ?? "", JSON.stringify(rule));
     }
     addPhrase.run("end", demo.end_phrase_hint, null);
   });
@@ -267,13 +268,16 @@ export function createMemoryStore(path = resolve("data/night-companion.db")) {
     },
     getRuleRevision: () => revision,
     getRules(): TranscriptRule[] {
-      return phraseQuery.all().flatMap(({ phrase, rule }) => {
+      const saved = phraseQuery.all().flatMap(({ phrase, rule }) => {
         if (typeof rule !== "string" || typeof phrase !== "string") return [];
         const original = JSON.parse(rule) as TranscriptRule;
+        if (original.kind === "vehicle") return [];
         if (phrase === original.phrases[0]) return [original];
         const { keywords: _seedKeywords, ...rest } = original;
         return [{ ...rest, phrases: [phrase] }];
       });
+      // Older profiles have incomplete or stale copies of the built-in actions.
+      return [...saved, ...vehicleRules];
     },
     dynamicVariables(): DynamicVariables {
       const profile = getProfile();

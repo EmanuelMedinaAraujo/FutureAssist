@@ -1,10 +1,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import Fastify from "fastify";
 import { expect, it, vi } from "vitest";
 import { parseConfig } from "../config.js";
 import { registerSafety } from "../safety/runtime.js";
+import { createVoiceMatcher } from "../transcript-matcher.js";
 import { registerSettings } from "./settings.js";
 import { createMemoryStore } from "./store.js";
 import { createGeminiSummarizer, createSessionMemories } from "./summary.js";
@@ -71,6 +73,49 @@ it("persists settings, contacts, opt-in and memory deletion across store instanc
     });
     expect(store.unlinkTelegram(sam)).toBe(true);
     expect(store.deleteContact(sam)).toBe(true);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("uses current vehicle rules with an older profile and preserves its custom code phrases", () => {
+  const dir = mkdtempSync(join(tmpdir(), "night-companion-legacy-store-"));
+  const path = join(dir, "night-companion.db");
+  let store = createMemoryStore(path);
+  try {
+    store.updatePhrases({
+      deterrent: "Bring an umbrella",
+      alertFriends: "I fancy custard",
+      end: "I made it to the stairs",
+    });
+    const headlightsOn = store
+      .getRules()
+      .find(({ id }) => id === "headlights-on");
+    if (!headlightsOn) throw new Error("Missing bundled headlights-on rule");
+    store.close();
+    const legacy = new DatabaseSync(path);
+    try {
+      legacy
+        .prepare("INSERT INTO phrases (kind, phrase, rule) VALUES (?, ?, ?)")
+        .run(
+          "headlights-on",
+          "headlights on",
+          JSON.stringify({ ...headlightsOn, phrases: ["headlights on"] }),
+        );
+    } finally {
+      legacy.close();
+    }
+    store = createMemoryStore(path);
+    const { match } = createVoiceMatcher(store.getRules());
+    expect(
+      match("Could you turn the headlights on? It's a bit dark here."),
+    ).toMatchObject([{ rule: { id: "headlights-on" } }]);
+    expect(match("Could you switch them off? I've parked now.")).toMatchObject([
+      { rule: { id: "headlights-off" } },
+    ]);
+    expect(match("I fancy custard")).toMatchObject([{ rule: { id: "tea" } }]);
+    expect(match("I'd love a cup of tea")).toEqual([]);
   } finally {
     store.close();
     rmSync(dir, { recursive: true, force: true });
