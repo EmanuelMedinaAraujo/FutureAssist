@@ -36,6 +36,6 @@
   <text class="label" x="305" y="49">Accept</text>
   <text class="label" x="631" y="49">Answer</text>
   <text class="label" x="177" y="134">Decline</text>
-  <text class="label" x="562" y="123">Alert phrase or lost call¹</text>
+  <text class="label" x="562" y="123">Alert phrase or lost call</text>
   <text class="label" x="531" y="273">No answer</text>
 </svg>

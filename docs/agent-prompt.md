@@ -6,7 +6,7 @@ The bracketed app events carry trusted simulator observations and verified effec
 
 ## Historical text evaluation
 
-The fixtures below drive `pnpm eval`. They preserve the original evaluation expectations. Use the current [browser evaluation](evals.md) for the shipped behavior and media playback.
+The fixtures below drive `pnpm eval` from a Git checkout. They preserve the original evaluation expectations. Use the current [browser evaluation](evals.md) for the shipped behavior and media playback.
 
 ### JSON fixtures
 

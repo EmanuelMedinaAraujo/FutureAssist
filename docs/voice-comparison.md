@@ -14,7 +14,7 @@ The December benchmark used **Gemini 4 Live**, **Eleven Realtime v1 Mini** and *
 
 There were three walkthroughs and one run each of decline, barge-in and simulated drop per provider. All three performed both covert actions in the same turn, respected a spoken decline and handled the simulated loss of a call. Gemini missed one fast, quiet clip. Mini split one camera request at “Mara.” GPT Live twice resolved “Lyft” through its meaning check and left one call open. The app now recognizes the homophone near the lift with a sign-off.
 
-Timing ends at browser audio detection. The first transcript can be a short segment of the utterance. This synthetic English corpus covers clean, noisy and fast, quiet speech. With three walkthroughs, one slow turn can move the p90 considerably.
+The table uses walkthroughs only and reports nearest-rank percentiles. Reply timing uses the joke prompt and ends at browser audio detection. First-transcript timing uses nonnegative intervals and can capture a short segment of the utterance. With three walkthroughs, one slow turn can move the p90 considerably.
 
 [Raw baseline and follow-up traces](../evals/results/voice-comparison-2026-12-07.json)
 
@@ -22,7 +22,7 @@ Timing ends at browser audio detection. The first transcript can be a short segm
 
 ElevenLabs Max completed both release walks, triggered both covert actions and played one 2.49-second goodbye each time. Max split the camera fixture after “Mara,” so the benchmark now waits for the full question and answer before walking. In the rerun, Max described the still and warned that someone was eight metres behind the caller. It repeated Anna’s acknowledgement in that run.
 
-Gemini and GPT Live both reached the completion screen in focused live arrival runs after the ending changes. Gemini played the browser clip for 2.49 seconds and GPT Live recorded 3.14 seconds of farewell playback.
+In focused live arrival runs, Gemini and GPT Live both played the goodbye and reached the completion screen.
 
 ## Architecture and pricing
 

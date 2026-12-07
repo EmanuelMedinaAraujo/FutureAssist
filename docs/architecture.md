@@ -6,6 +6,8 @@
 
 The title-screen selection is bound to the playthrough. The browser handles the garage, camera rendering, HUD and media playback. The server owns the companion state, phrase matching, camera observations and simulated escalation. Provider credentials stay on the server.
 
+The simulator calculates detections from camera position, field of view and occlusion. The browser renders the matching still. Gemini can also receive that image as a JPEG when asked about the camera.
+
 ## Provider components
 
 ![Gemini streams audio through a WebSocket, ElevenLabs uses ElevenAgents WebRTC, and GPT Live combines direct WebRTC with an OpenAI sideband, transcription and Responses](architecture.svg)
@@ -35,9 +37,10 @@ flowchart LR
   B --> F[Confirm arrival or hang-up]
   F --> G[Drain current speech]
   G --> H[Play one goodbye]
-  H --> I[Close call and continue into lift]
+  H --> I[Close call]
+  I -->|Lena has reached the lift| J[Open lift]
 ```
 
-The approach cue uses the person’s current position and the camera observations. A turn-away can replace a pending approach cue. Contact acknowledgement comes from the simulated friend’s phone. The goodbye plays as a clip in the browser so the end of playback gates the lift sequence.
+The approach cue uses the person’s current position and camera coverage. A turn-away can replace a pending approach cue. The browser schedules cues for ElevenLabs and Gemini. GPT Live schedules them on the server sideband. Contact acknowledgement comes from the simulated friend’s phone. The end of goodbye playback gates the lift sequence.
 
 [GPT Live sideband and timing details](gpt-live.md) · [Evaluation](evals.md) · [Deployment](production.md)

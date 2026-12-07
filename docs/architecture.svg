@@ -24,13 +24,13 @@
   <text class="body" x="380" y="128">Speech recognition and turn-taking</text>
   <text class="body" x="380" y="149">Max reasoning and voice synthesis</text>
   <rect x="740" y="75" width="305" height="104" rx="11" fill="#253543" stroke="#516171"/>
-  <text class="heading" x="756" y="102">Conversation token</text>
-  <text class="body" x="756" y="128">Scoped to the managed agent</text>
-  <text class="body" x="756" y="149">Receives final transcripts + tools</text>
+  <text class="heading" x="756" y="102">Server provisioning</text>
+  <text class="body" x="756" y="128">Updates the managed agent</text>
+  <text class="body" x="756" y="149">Returns token to the browser</text>
   <path class="wire both" d="M301 130H359"/>
   <path class="wire both" d="M675 130H735"/>
   <text class="link" x="330" y="112">Audio</text>
-  <text class="link" x="706" y="112">Events</text>
+  <text class="link" x="706" y="112">API</text>
   <rect x="30" y="220" width="270" height="104" rx="11" fill="#223750" stroke="#516171"/>
   <text class="heading" x="46" y="247">Gemini Live</text>
   <text class="body" x="46" y="273">Audio capture and PCM playback</text>
@@ -40,13 +40,13 @@
   <text class="body" x="380" y="273">Native audio and multimodal context</text>
   <text class="body" x="380" y="294">Final speech, replies and tools</text>
   <rect x="740" y="220" width="305" height="104" rx="11" fill="#253543" stroke="#516171"/>
-  <text class="heading" x="756" y="247">Single-use Live token</text>
-  <text class="body" x="756" y="273">Locks prompt and tool schemas</text>
-  <text class="body" x="756" y="294">Optional Flash-Lite intent check</text>
+  <text class="heading" x="756" y="247">Server token minting</text>
+  <text class="body" x="756" y="273">Binds the prompt and tool schemas</text>
+  <text class="body" x="756" y="294">Returns a single-use token</text>
   <path class="wire both" d="M301 275H359"/>
   <path class="wire both" d="M675 275H735"/>
   <text class="link" x="330" y="257">Audio</text>
-  <text class="link" x="706" y="257">Events</text>
+  <text class="link" x="706" y="257">Auth</text>
   <rect x="30" y="365" width="270" height="104" rx="11" fill="#3f3048" stroke="#516171"/>
   <text class="heading" x="46" y="392">GPT Live</text>
   <text class="body" x="46" y="418">Chrome WebRTC tracks</text>
@@ -74,7 +74,7 @@
   <text class="heading" x="409" y="534">Shared server policy</text>
   <text class="body" x="409" y="560">Verify final speech and camera facts</text>
   <text class="body" x="409" y="581">Authorize state changes and actions</text>
-  <text class="body" x="409" y="602">Queue announcements at pauses</text>
+  <text class="body" x="409" y="602">Dispatch camera and contact cues</text>
   <rect x="804" y="507" width="240" height="127" rx="11" fill="#253543" stroke="#516171"/>
   <text class="heading" x="820" y="534">Provider controls</text>
   <text class="body" x="820" y="560">Voice credentials</text>
