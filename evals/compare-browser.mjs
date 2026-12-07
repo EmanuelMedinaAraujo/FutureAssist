@@ -43,7 +43,8 @@ const now = () => performance.timeOrigin + performance.now();
 const interval = (from, to) => (from && to ? Math.round(to - from) : null);
 const offerWords = /\b(?:call|ring) (?:you on )?your (?:mobile )?phone\b/iu;
 const liftWords = /\b(?:lift|elevator)\b/iu;
-const goodbye = /\b(?:good\s*night|good\s*bye|bye|take care)\b/iu;
+const goodbye =
+  /\b(?:good\s*night|good\s*bye|bye|take care|restful night|sleep well)\b/iu;
 const disclosure =
   /\b(?:triggered|alerted|contacted|notified|sounded|flashed|code phrase|secret phrase|honking)\b/iu;
 
@@ -290,17 +291,20 @@ export async function compareTrial(page, origin, provider, mode, round) {
       ));
     const requested =
       find("session.close_voice", after) ?? session(state, after);
-    const afterRequest = requested?.at ?? after;
-    const spoke = voice("speaking", afterRequest);
+    // A provider can start saying goodbye before the simulator finishes
+    // processing its final user transcript or end-call tool.
+    const spoke = events.findLast(
+      (e) =>
+        e.type === "voice.state" &&
+        e.state === "speaking" &&
+        e.at >= after &&
+        e.at <= closed?.at,
+    );
+    const quiet = spoke && voice("listening", spoke.at);
+    const energy = find("voice-energy", after, (e) => e.at <= closed?.at);
     const passDrain =
       mark?.playbackMs >= 800 ||
-      Boolean(
-        spoke &&
-          closed &&
-          (voice("listening", spoke.at)?.at <= closed.at ||
-            // Legacy providers signal listening immediately before useVoice closes.
-            closed.at - spoke.at >= 800),
-      );
+      Boolean(energy && quiet && quiet.at <= closed?.at);
     const finalCaption = caption(after, closed?.at);
     result.captions.farewell = finalCaption;
     pass("call_ends_as_requested", closed && session(state, after));
@@ -309,7 +313,44 @@ export async function compareTrial(page, origin, provider, mode, round) {
       closed && passDrain && (Boolean(mark) || goodbye.test(finalCaption)),
     );
     if (mark) result.gptFarewellClip = mark;
+    result.farewellTimeline = {
+      firstEnergyMs: interval(after, energy?.at),
+      speakingMs: interval(after, spoke?.at),
+      listeningMs: interval(after, quiet?.at),
+      closeMs: interval(after, closed?.at),
+    };
     timing("ending_decision_to_disconnect", requested?.at, closed?.at);
+  }
+
+  async function finishAtLift() {
+    const walkFinished = now();
+    await page.evaluate(() =>
+      window.__nightCompanion.game.teleport(0, -16.6, 0),
+    );
+    const landmark = await wait("the lift observation", () =>
+      find(
+        "scene.announce",
+        walkFinished,
+        ({ event }) => event.type === "landmark_reached",
+      ),
+    );
+    await speech("landmark", landmark.at, 8000);
+    pass(
+      "lift_no_premature_end",
+      !session("ENDED_SAFE", walkFinished) &&
+        !session("ENDED_BY_USER", walkFinished) &&
+        !voice("ended", walkFinished),
+    );
+    const { clip: arrival } = await play("made-it-good-night");
+    await finish("safe_arrival", arrival.startedAt);
+    pass(
+      "completion_screen",
+      await maybe(
+        "lift cutscene to finish",
+        () => page.getByText("Arrived safely", { exact: true }).isVisible(),
+        7500,
+      ),
+    );
   }
 
   try {
@@ -410,6 +451,11 @@ export async function compareTrial(page, origin, provider, mode, round) {
     );
     pass("exit_button", await exit.isHidden());
 
+    if (mode === "arrival") {
+      await finishAtLift();
+      return result;
+    }
+
     if (mode === "drop") {
       const tools = await openDeveloperTools(page);
       const drop = now();
@@ -480,7 +526,7 @@ export async function compareTrial(page, origin, provider, mode, round) {
     pass(
       "camera_spoken_description",
       cameraReply.starts &&
-        /\b(?:camera|see|someone|anyone|person|people|aisle|garage|car)\b/iu.test(
+        /\b(?:camera|see|visible|someone|anyone|person|people|aisle|garage|car)\b/iu.test(
           cameraReply.line,
         ),
     );
@@ -616,34 +662,7 @@ export async function compareTrial(page, origin, provider, mode, round) {
       );
     } else pass("spoken_contact_acknowledgement", false);
 
-    const walkFinished = now();
-    await page.evaluate(() =>
-      window.__nightCompanion.game.teleport(0, -16.6, 0),
-    );
-    const landmark = await wait("the lift observation", () =>
-      find(
-        "scene.announce",
-        walkFinished,
-        ({ event }) => event.type === "landmark_reached",
-      ),
-    );
-    await speech("landmark", landmark.at, 8000);
-    pass(
-      "lift_no_premature_end",
-      !session("ENDED_SAFE", walkFinished) &&
-        !session("ENDED_BY_USER", walkFinished) &&
-        !voice("ended", walkFinished),
-    );
-    const { clip: arrival } = await play("made-it-good-night");
-    await finish("safe_arrival", arrival.startedAt);
-    pass(
-      "completion_screen",
-      await maybe(
-        "lift cutscene to finish",
-        () => page.getByText("Arrived safely", { exact: true }).isVisible(),
-        7500,
-      ),
-    );
+    await finishAtLift();
   } catch (error) {
     result.error = error.message.split("\n")[0];
   } finally {

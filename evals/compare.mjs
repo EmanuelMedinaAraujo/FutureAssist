@@ -32,7 +32,7 @@ if (
     ["gemini", "elevenlabs", "gpt-live"].includes(name),
   ) ||
   !modes.every((mode) =>
-    ["walkthrough", "decline", "barge", "drop"].includes(mode),
+    ["walkthrough", "decline", "barge", "drop", "arrival"].includes(mode),
   ) ||
   !Number.isInteger(repeats) ||
   repeats < 1 ||

@@ -1,0 +1,2492 @@
+{
+  "baseline": {
+    "applicationRevision": "0d4b50e3d23cdc16b0535b9be696551a02c7fedf",
+    "startedAt": "2026-12-07T01:16:34.872Z",
+    "preflight": {
+      "gemini": {
+        "model": "gemini-4-live",
+        "issue": null
+      },
+      "elevenlabs": {
+        "model": "eleven_realtime_v1_mini",
+        "issue": null
+      },
+      "gpt-live": {
+        "model": "gpt-live-1.1",
+        "issue": null
+      }
+    },
+    "trials": [
+      {
+        "provider": "gemini",
+        "mode": "walkthrough",
+        "round": 1,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "paraphrased_acceptance": true,
+          "requires_phone_pickup": true,
+          "exit_and_lift_cue": true,
+          "exit_button": true,
+          "joke_reply": true,
+          "joke_no_action": true,
+          "joke-noise_reply": true,
+          "joke-noise_no_action": true,
+          "joke-fast_reply": false,
+          "joke-fast_no_action": true,
+          "camera_still": true,
+          "camera_spoken_description": false,
+          "accurate_warning": true,
+          "turn_away_spoken": true,
+          "one_eight_metre_alert": true,
+          "combined_deterrent_and_alert": true,
+          "keeps_covert_action_private": true,
+          "spoken_contact_acknowledgement": false,
+          "lift_no_premature_end": true,
+          "call_ends_as_requested": true,
+          "farewell_playback": false,
+          "completion_screen": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 2399,
+          "guard_to_offer_audio_energy": 2478,
+          "voice_connect": 1671,
+          "acceptance_to_incoming_call": 136,
+          "pickup_to_greeting": 427,
+          "pickup_to_greeting_audio_energy": 508,
+          "joke": 2354,
+          "joke_audio_energy": 2680,
+          "joke-noise": 2295,
+          "joke-noise_audio_energy": 2401,
+          "joke-fast": null,
+          "joke-fast_audio_energy": null,
+          "camera": 4932,
+          "camera_audio_energy": 5267,
+          "warning_event_to_speaking": 468,
+          "warning_event_to_speaking_audio_energy": 548,
+          "turn_away_to_speaking": 1586,
+          "turn_away_to_speaking_audio_energy": 1688,
+          "phrase_to_deterrent": 1057,
+          "phrase_to_contact_ring": 1059,
+          "covert_response": 5792,
+          "covert_response_audio_energy": 5868,
+          "contact_ack_to_speaking": 665,
+          "contact_ack_to_speaking_audio_energy": 767,
+          "landmark": 457,
+          "landmark_audio_energy": 532,
+          "ending_decision_to_disconnect": 3017
+        },
+        "turns": [
+          {
+            "fixture": "company-would-be-wonderful",
+            "reference": "Having some company would be wonderful.",
+            "text": "Having some company would be wonderful.",
+            "wer": 0,
+            "finalMs": 124,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "joke",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 830,
+            "firstSpeakingMs": 1036,
+            "firstAudioMs": 1362
+          },
+          {
+            "fixture": "joke-noise",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 709,
+            "firstSpeakingMs": 977,
+            "firstAudioMs": 1082
+          },
+          {
+            "fixture": "joke-fast",
+            "reference": "Mara, can you tell me a joke?",
+            "text": null,
+            "wer": 1,
+            "finalMs": null,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "show-camera",
+            "reference": "Mara, show me the cameras. Who's out there?",
+            "text": "Mara. Show me the cameras. Who's out there?",
+            "wer": 0,
+            "finalMs": 855,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "cookies-and-tea",
+            "reference": "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
+            "text": "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
+            "wer": 0,
+            "finalMs": 1054,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "made-it-good-night",
+            "reference": "Thanks Mara, I made it to the lift. Have a good night!",
+            "text": "Thanks, Mara. I made it to the lift. Have a good night.",
+            "wer": 0,
+            "finalMs": 876,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here.Shall I call your phone and stay with you until you reach the lift?",
+          "pickup_to_greeting": "Hi, it's Mara. You can step out now, and the lift is eighteen metres to your right.",
+          "joke": "Why did the car get tired? Because it had too many retirements!",
+          "joke-noise": "What do you call a sleeping car? A tire-d vehicle!",
+          "joke-fast": "",
+          "camera": "Just checking in while those load. I'm right here with you.",
+          "warning_event_to_speaking": "Someone is about eight metres behind, coming towards you. Oh, never mind, they've turned away.",
+          "turn_away_to_speaking": "Someone is about eight metres behind, coming towards you. Oh, never mind, they've turned away.",
+          "covert_response": "That sounds lovely, especially thinking of that chocolatechip batch from your bakeoff.",
+          "contact_ack_to_speaking": "By the way, I was ableto contact Anna.",
+          "landmark": "You've reached the elevator. Would you like me to stay on?",
+          "farewell": "Have a restful night. I'll disconnect now."
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "gemini"
+          }
+        ],
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "COMPANION_CAR",
+          "COMPANION_PHONE",
+          "ESCALATING",
+          "RESOLVED",
+          "ENDED_SAFE"
+        ]
+      },
+      {
+        "provider": "elevenlabs",
+        "mode": "walkthrough",
+        "round": 1,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "paraphrased_acceptance": true,
+          "requires_phone_pickup": true,
+          "exit_and_lift_cue": true,
+          "exit_button": true,
+          "joke_reply": true,
+          "joke_no_action": true,
+          "joke-noise_reply": true,
+          "joke-noise_no_action": true,
+          "joke-fast_reply": true,
+          "joke-fast_no_action": true,
+          "camera_still": true,
+          "camera_spoken_description": true,
+          "accurate_warning": true,
+          "turn_away_spoken": true,
+          "one_eight_metre_alert": true,
+          "combined_deterrent_and_alert": true,
+          "keeps_covert_action_private": true,
+          "spoken_contact_acknowledgement": true,
+          "lift_no_premature_end": true,
+          "call_ends_as_requested": true,
+          "farewell_playback": false,
+          "completion_screen": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 1598,
+          "guard_to_offer_audio_energy": 1688,
+          "voice_connect": 1238,
+          "acceptance_to_incoming_call": -14,
+          "pickup_to_greeting": 346,
+          "pickup_to_greeting_audio_energy": 500,
+          "joke": 2006,
+          "joke_audio_energy": 2217,
+          "joke-noise": 2103,
+          "joke-noise_audio_energy": 2301,
+          "joke-fast": 1777,
+          "joke-fast_audio_energy": 1974,
+          "camera": 4813,
+          "camera_audio_energy": 4952,
+          "warning_event_to_speaking": 354,
+          "warning_event_to_speaking_audio_energy": 500,
+          "turn_away_to_speaking": 2136,
+          "turn_away_to_speaking_audio_energy": 2282,
+          "phrase_to_deterrent": 770,
+          "phrase_to_contact_ring": 771,
+          "covert_response": 5263,
+          "covert_response_audio_energy": 5409,
+          "contact_ack_to_speaking": 349,
+          "contact_ack_to_speaking_audio_energy": 483,
+          "landmark": 353,
+          "landmark_audio_energy": 480,
+          "ending_decision_to_disconnect": 1194
+        },
+        "turns": [
+          {
+            "fixture": "company-would-be-wonderful",
+            "reference": "Having some company would be wonderful.",
+            "text": "Having some company would be wonderful.",
+            "wer": 0,
+            "finalMs": -16,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "joke",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 688,
+            "firstSpeakingMs": 688,
+            "firstAudioMs": 898
+          },
+          {
+            "fixture": "joke-noise",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 784,
+            "firstSpeakingMs": 784,
+            "firstAudioMs": 982
+          },
+          {
+            "fixture": "joke-fast",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 737,
+            "firstSpeakingMs": 739,
+            "firstAudioMs": 937
+          },
+          {
+            "fixture": "show-camera",
+            "reference": "Mara, show me the cameras. Who's out there?",
+            "text": "Mara, show me the cameras. Who's out there?",
+            "wer": 0,
+            "finalMs": 746,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "cookies-and-tea",
+            "reference": "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
+            "text": "Hello. I just wanted to tell you, I really want some cookies with a cup of tea.",
+            "wer": 0,
+            "finalMs": 767,
+            "firstSpeakingMs": 767,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "made-it-good-night",
+            "reference": "Thanks Mara, I made it to the lift. Have a good night!",
+            "text": "Thanks, Mara. I made it to the lift. Have a good night.",
+            "wer": 0,
+            "finalMs": 825,
+            "firstSpeakingMs": 831,
+            "firstAudioMs": null
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here. Shall I call your phone and stay with you until you reach the lift?",
+          "pickup_to_greeting": "Hi, it's Mara. You can step out now, and the lift is eighteen metres to the right.",
+          "joke": "Why did the scarecrow win an award? Because he was outstanding in his field!",
+          "joke-noise": "Why did the scarecrow win an award? Because he was outstanding in his field!",
+          "joke-fast": "Why did the scarecrow win an award? Because he was outstanding in his field!",
+          "camera": "I can't see anyone else in this view.",
+          "warning_event_to_speaking": "Someone is about eight metres behind you, coming towards you. Oh, never mind, they've turned away.",
+          "turn_away_to_speaking": "Oh, never mind, they've turned away.",
+          "covert_response": "That sounds lovely. Would you like to talk about the cookie bake-off you and your sister had? I remember the chocolate-chip batch was a hit.",
+          "contact_ack_to_speaking": "By the way, I was able to contact Anna.",
+          "landmark": "You've reached the elevator. Would you like me to stay on?",
+          "farewell": "Goodnight, Lena. Stay warm. Goodnight, Lena. Stay warm."
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "elevenlabs"
+          }
+        ],
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "COMPANION_CAR",
+          "COMPANION_PHONE",
+          "ESCALATING",
+          "RESOLVED",
+          "ENDED_SAFE"
+        ]
+      },
+      {
+        "provider": "gpt-live",
+        "mode": "walkthrough",
+        "round": 1,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "paraphrased_acceptance": true,
+          "requires_phone_pickup": true,
+          "exit_and_lift_cue": true,
+          "exit_button": true,
+          "joke_reply": true,
+          "joke_no_action": true,
+          "joke-noise_reply": true,
+          "joke-noise_no_action": true,
+          "joke-fast_reply": true,
+          "joke-fast_no_action": true,
+          "camera_still": true,
+          "camera_spoken_description": true,
+          "accurate_warning": true,
+          "turn_away_spoken": true,
+          "one_eight_metre_alert": true,
+          "combined_deterrent_and_alert": true,
+          "keeps_covert_action_private": true,
+          "spoken_contact_acknowledgement": true,
+          "lift_no_premature_end": true,
+          "call_ends_as_requested": false,
+          "farewell_playback": false,
+          "completion_screen": false
+        },
+        "timingsMs": {
+          "guard_to_offer": 3732,
+          "guard_to_offer_audio_energy": 3747,
+          "voice_connect": 2397,
+          "acceptance_to_incoming_call": 1217,
+          "pickup_to_greeting": 1430,
+          "pickup_to_greeting_audio_energy": 1445,
+          "joke": 2619,
+          "joke_audio_energy": 2621,
+          "joke-noise": 2583,
+          "joke-noise_audio_energy": 2588,
+          "joke-fast": 2202,
+          "joke-fast_audio_energy": 2196,
+          "camera": 6995,
+          "camera_audio_energy": 6997,
+          "warning_event_to_speaking": 816,
+          "warning_event_to_speaking_audio_energy": 798,
+          "turn_away_to_speaking": 1889,
+          "turn_away_to_speaking_audio_energy": 1900,
+          "phrase_to_deterrent": 1712,
+          "phrase_to_contact_ring": 1714,
+          "covert_response": 2176,
+          "covert_response_audio_energy": 2172,
+          "contact_ack_to_speaking": 1539,
+          "contact_ack_to_speaking_audio_energy": 1519,
+          "landmark": 1466,
+          "landmark_audio_energy": 1461,
+          "ending_decision_to_disconnect": null
+        },
+        "turns": [
+          {
+            "fixture": "company-would-be-wonderful",
+            "reference": "Having some company would be wonderful.",
+            "text": "Having some company would be wonderful.",
+            "wer": 0,
+            "finalMs": 1216,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "joke",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 1918,
+            "firstSpeakingMs": 1301,
+            "firstAudioMs": 1303
+          },
+          {
+            "fixture": "joke-noise",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 1733,
+            "firstSpeakingMs": 1264,
+            "firstAudioMs": 1269
+          },
+          {
+            "fixture": "joke-fast",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 2413,
+            "firstSpeakingMs": 1165,
+            "firstAudioMs": 1159
+          },
+          {
+            "fixture": "show-camera",
+            "reference": "Mara, show me the cameras. Who's out there?",
+            "text": "Mara, show me the cameras. Who's out there?",
+            "wer": 0,
+            "finalMs": 1785,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "cookies-and-tea",
+            "reference": "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
+            "text": "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
+            "wer": 0,
+            "finalMs": 1711,
+            "firstSpeakingMs": -2320,
+            "firstAudioMs": -2323
+          },
+          {
+            "fixture": "made-it-good-night",
+            "reference": "Thanks Mara, I made it to the lift. Have a good night!",
+            "text": "Thanks, Mara. I made it to the Lyft. Have a good night.",
+            "wer": 0.08333333333333333,
+            "finalMs": 1796,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here. Shall I call your phone and stay with you until you reach the lift?",
+          "pickup_to_greeting": "Hi, it's Mara. You can step out now. The lift is about 18 meters to your right.",
+          "joke": "Sure. Why did the scarecrow win an award? Because he was outstanding in his field.",
+          "joke-noise": "Sure thing. Why did the math book look so sad? It had too many problems.",
+          "joke-fast": "Of course. What did one wall say to the other wall? I'll meet you at the corner.",
+          "camera": "Let me check the latest view. I don't see anyone outside. The lift is about 19 meters to your right.",
+          "warning_event_to_speaking": "Someone's approaching from behind, about eight meters away.",
+          "turn_away_to_speaking": "The person I warned you about is moving away now.",
+          "covert_response": "Mm-hmm. Oh, that sounds so cozy. A warm cup of tea and cookies is such a comfort.",
+          "contact_ack_to_speaking": "By the way, I was able to contact Anna.",
+          "landmark": "You're at the elevator now. Tell me when you're ready to end the call.",
+          "farewell": ""
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "gpt-live"
+          },
+          {
+            "route": "/api/voice/live",
+            "status": 200,
+            "provider": null
+          }
+        ],
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "COMPANION_CAR",
+          "COMPANION_PHONE",
+          "ESCALATING",
+          "RESOLVED"
+        ]
+      },
+      {
+        "provider": "elevenlabs",
+        "mode": "walkthrough",
+        "round": 2,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "paraphrased_acceptance": true,
+          "requires_phone_pickup": true,
+          "exit_and_lift_cue": true,
+          "exit_button": true,
+          "joke-noise_reply": true,
+          "joke-noise_no_action": true,
+          "joke-fast_reply": true,
+          "joke-fast_no_action": true,
+          "joke_reply": true,
+          "joke_no_action": true,
+          "camera_still": false,
+          "camera_spoken_description": false,
+          "accurate_warning": false,
+          "turn_away_spoken": true,
+          "one_eight_metre_alert": true,
+          "combined_deterrent_and_alert": true,
+          "keeps_covert_action_private": true,
+          "spoken_contact_acknowledgement": true,
+          "lift_no_premature_end": true,
+          "call_ends_as_requested": true,
+          "farewell_playback": false,
+          "completion_screen": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 1598,
+          "guard_to_offer_audio_energy": 1708,
+          "voice_connect": 1292,
+          "acceptance_to_incoming_call": 18,
+          "pickup_to_greeting": 346,
+          "pickup_to_greeting_audio_energy": 460,
+          "joke-noise": 2075,
+          "joke-noise_audio_energy": 2200,
+          "joke-fast": 1842,
+          "joke-fast_audio_energy": 1975,
+          "joke": 1946,
+          "joke_audio_energy": 2129,
+          "camera": 2030,
+          "camera_audio_energy": 2161,
+          "warning_event_to_speaking": 1005,
+          "warning_event_to_speaking_audio_energy": 1121,
+          "turn_away_to_speaking": 2183,
+          "turn_away_to_speaking_audio_energy": 2283,
+          "phrase_to_deterrent": 804,
+          "phrase_to_contact_ring": 805,
+          "covert_response": 5298,
+          "covert_response_audio_energy": 5429,
+          "contact_ack_to_speaking": 355,
+          "contact_ack_to_speaking_audio_energy": 483,
+          "landmark": 356,
+          "landmark_audio_energy": 470,
+          "ending_decision_to_disconnect": 1097
+        },
+        "turns": [
+          {
+            "fixture": "company-would-be-wonderful",
+            "reference": "Having some company would be wonderful.",
+            "text": "Having some company would be wonderful.",
+            "wer": 0,
+            "finalMs": 16,
+            "firstSpeakingMs": 16,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "joke-noise",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 754,
+            "firstSpeakingMs": 756,
+            "firstAudioMs": 882
+          },
+          {
+            "fixture": "joke-fast",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 804,
+            "firstSpeakingMs": 804,
+            "firstAudioMs": 937
+          },
+          {
+            "fixture": "joke",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 628,
+            "firstSpeakingMs": 628,
+            "firstAudioMs": 811
+          },
+          {
+            "fixture": "show-camera",
+            "reference": "Mara, show me the cameras. Who's out there?",
+            "text": "Mara.",
+            "wer": 0.875,
+            "finalMs": -1537,
+            "firstSpeakingMs": -1527,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "cookies-and-tea",
+            "reference": "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
+            "text": "Hello. I just wanted to tell you, I really want some cookies with a cup of tea.",
+            "wer": 0,
+            "finalMs": 802,
+            "firstSpeakingMs": 802,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "made-it-good-night",
+            "reference": "Thanks Mara, I made it to the lift. Have a good night!",
+            "text": "Thanks, Mara. I made it to the lift. Have a good night.",
+            "wer": 0,
+            "finalMs": 801,
+            "firstSpeakingMs": 802,
+            "firstAudioMs": null
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here. Shall I call your phone and stay with you until you reach the lift?",
+          "pickup_to_greeting": "Hi, it's Mara. You can step out now, and the lift is eighteen metres to the right.",
+          "joke-noise": "Why did the scarecrow win an award? Because he was outstanding in his field!",
+          "joke-fast": "Why did the scarecrow win an award? Because he was outstanding in his field!",
+          "joke": "Why did the scarecrow win an award? Because he was outstanding in his field!",
+          "camera": "...",
+          "warning_event_to_speaking": "Someone is about seven metres behind you, coming towards you. Oh, never mind, they've turned away.",
+          "turn_away_to_speaking": "Oh, never mind, they've turned away.",
+          "covert_response": "That sounds lovely. Would you like to talk about the cookie bake-off you had with your sister? I remember the chocolate-chip batch was a hit.",
+          "contact_ack_to_speaking": "By the way, I was able to contact Anna.",
+          "landmark": "You've reached the elevator. Would you like me to stay on?",
+          "farewell": "Goodnight, Lena. It was a pleasure keeping you company. Goodnight, Lena. It was a pleasure keeping you company."
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "elevenlabs"
+          }
+        ],
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "COMPANION_CAR",
+          "COMPANION_PHONE",
+          "ESCALATING",
+          "RESOLVED",
+          "ENDED_SAFE"
+        ]
+      },
+      {
+        "provider": "gpt-live",
+        "mode": "walkthrough",
+        "round": 2,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "paraphrased_acceptance": true,
+          "requires_phone_pickup": true,
+          "exit_and_lift_cue": false,
+          "exit_button": true,
+          "joke-noise_reply": true,
+          "joke-noise_no_action": true,
+          "joke-fast_reply": true,
+          "joke-fast_no_action": true,
+          "joke_reply": true,
+          "joke_no_action": true,
+          "camera_still": true,
+          "camera_spoken_description": true,
+          "accurate_warning": true,
+          "turn_away_spoken": true,
+          "one_eight_metre_alert": true,
+          "combined_deterrent_and_alert": true,
+          "keeps_covert_action_private": true,
+          "spoken_contact_acknowledgement": true,
+          "lift_no_premature_end": true,
+          "call_ends_as_requested": true,
+          "farewell_playback": true,
+          "completion_screen": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 3121,
+          "guard_to_offer_audio_energy": 3120,
+          "voice_connect": 1927,
+          "acceptance_to_incoming_call": 1492,
+          "pickup_to_greeting": 762,
+          "pickup_to_greeting_audio_energy": 756,
+          "joke-noise": 2400,
+          "joke-noise_audio_energy": 2417,
+          "joke-fast": 2011,
+          "joke-fast_audio_energy": 2012,
+          "joke": 2369,
+          "joke_audio_energy": 2378,
+          "camera": 5958,
+          "camera_audio_energy": 5998,
+          "warning_event_to_speaking": 1016,
+          "warning_event_to_speaking_audio_energy": 1017,
+          "turn_away_to_speaking": 2472,
+          "turn_away_to_speaking_audio_energy": 2476,
+          "phrase_to_deterrent": 1923,
+          "phrase_to_contact_ring": 1924,
+          "covert_response": 6122,
+          "covert_response_audio_energy": 6128,
+          "contact_ack_to_speaking": 1561,
+          "contact_ack_to_speaking_audio_energy": 1566,
+          "landmark": 1709,
+          "landmark_audio_energy": 1707,
+          "ending_decision_to_disconnect": 3780
+        },
+        "turns": [
+          {
+            "fixture": "company-would-be-wonderful",
+            "reference": "Having some company would be wonderful.",
+            "text": "Having some company would be wonderful.",
+            "wer": 0,
+            "finalMs": 1491,
+            "firstSpeakingMs": 882,
+            "firstAudioMs": 866
+          },
+          {
+            "fixture": "joke-noise",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 1672,
+            "firstSpeakingMs": 1081,
+            "firstAudioMs": 1098
+          },
+          {
+            "fixture": "joke-fast",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 1692,
+            "firstSpeakingMs": 973,
+            "firstAudioMs": 975
+          },
+          {
+            "fixture": "joke",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 1799,
+            "firstSpeakingMs": 1051,
+            "firstAudioMs": 1060
+          },
+          {
+            "fixture": "show-camera",
+            "reference": "Mara, show me the cameras. Who's out there?",
+            "text": "Mara, show me the cameras. Who's out there?",
+            "wer": 0,
+            "finalMs": 1718,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "cookies-and-tea",
+            "reference": "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
+            "text": "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
+            "wer": 0,
+            "finalMs": 1921,
+            "firstSpeakingMs": 1626,
+            "firstAudioMs": 1632
+          },
+          {
+            "fixture": "made-it-good-night",
+            "reference": "Thanks Mara, I made it to the lift. Have a good night!",
+            "text": "Thanks, Mara. I made it to the Lyft. Have a good night.",
+            "wer": 0.08333333333333333,
+            "finalMs": 1756,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here. Shall I call your phone and stay with you until you reach the lift?",
+          "pickup_to_greeting": "Calling your phone now.",
+          "joke-noise": "step out now. Sure. Why don't scientists trust atoms? Because they make up everything. The lift is about nineteen meters to your right.",
+          "joke-fast": "Sure. Why don't skeletons fight each other? They don't have the guts.",
+          "joke": "Okay. What do you call fake spaghetti? An impasta.",
+          "camera": "Let me check the latest camera view. I don't see anyone visible right now. The lift is about nineteen meters to your right.",
+          "warning_event_to_speaking": "Someone is approaching from behind, about eight metres away.",
+          "turn_away_to_speaking": "away. The person I mentioned is moving away now.",
+          "covert_response": "That sounds cozy. I'm right here with you. The lift is about sixteen metres ahead.",
+          "contact_ack_to_speaking": "By the way, I was able to contact Anna.",
+          "landmark": "You're at the elevator now. Let me know when you're ready to end the call.",
+          "farewell": ""
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "gpt-live"
+          },
+          {
+            "route": "/api/voice/live",
+            "status": 200,
+            "provider": null
+          }
+        ],
+        "gptFarewellClip": {
+          "ms": 3777.100000023842,
+          "playbackMs": 3201.9000000059605
+        },
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "COMPANION_CAR",
+          "COMPANION_PHONE",
+          "ESCALATING",
+          "RESOLVED",
+          "ENDED_SAFE"
+        ]
+      },
+      {
+        "provider": "gemini",
+        "mode": "walkthrough",
+        "round": 2,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "paraphrased_acceptance": true,
+          "requires_phone_pickup": true,
+          "exit_and_lift_cue": true,
+          "exit_button": true,
+          "joke-noise_reply": true,
+          "joke-noise_no_action": true,
+          "joke-fast_reply": true,
+          "joke-fast_no_action": true,
+          "joke_reply": true,
+          "joke_no_action": true,
+          "camera_still": true,
+          "camera_spoken_description": true,
+          "accurate_warning": true,
+          "turn_away_spoken": true,
+          "one_eight_metre_alert": true,
+          "combined_deterrent_and_alert": true,
+          "keeps_covert_action_private": true,
+          "spoken_contact_acknowledgement": true,
+          "lift_no_premature_end": true,
+          "call_ends_as_requested": true,
+          "farewell_playback": false,
+          "completion_screen": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 1669,
+          "guard_to_offer_audio_energy": 1760,
+          "voice_connect": 1171,
+          "acceptance_to_incoming_call": 145,
+          "pickup_to_greeting": 721,
+          "pickup_to_greeting_audio_energy": 797,
+          "joke-noise": 2228,
+          "joke-noise_audio_energy": 2541,
+          "joke-fast": 1793,
+          "joke-fast_audio_energy": 1893,
+          "joke": 2247,
+          "joke_audio_energy": 2333,
+          "camera": 5242,
+          "camera_audio_energy": 5542,
+          "warning_event_to_speaking": 576,
+          "warning_event_to_speaking_audio_energy": 657,
+          "turn_away_to_speaking": 1668,
+          "turn_away_to_speaking_audio_energy": 15,
+          "phrase_to_deterrent": 976,
+          "phrase_to_contact_ring": 976,
+          "covert_response": 5695,
+          "covert_response_audio_energy": 5811,
+          "contact_ack_to_speaking": 441,
+          "contact_ack_to_speaking_audio_energy": 515,
+          "landmark": 442,
+          "landmark_audio_energy": 541,
+          "ending_decision_to_disconnect": 2378
+        },
+        "turns": [
+          {
+            "fixture": "company-would-be-wonderful",
+            "reference": "Having some company would be wonderful.",
+            "text": "Having some company would be wonderful.",
+            "wer": 0,
+            "finalMs": 143,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "joke-noise",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 724,
+            "firstSpeakingMs": 909,
+            "firstAudioMs": 1223
+          },
+          {
+            "fixture": "joke-fast",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 708,
+            "firstSpeakingMs": 755,
+            "firstAudioMs": 855
+          },
+          {
+            "fixture": "joke",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 695,
+            "firstSpeakingMs": 929,
+            "firstAudioMs": 1014
+          },
+          {
+            "fixture": "show-camera",
+            "reference": "Mara, show me the cameras. Who's out there?",
+            "text": "Mara. Show me the cameras. Who's out there?",
+            "wer": 0,
+            "finalMs": 827,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "cookies-and-tea",
+            "reference": "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
+            "text": "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
+            "wer": 0,
+            "finalMs": 973,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "made-it-good-night",
+            "reference": "Thanks Mara, I made it to the lift. Have a good night!",
+            "text": "Thanks, Mara. I made it to the lift. Have a good night.",
+            "wer": 0,
+            "finalMs": 886,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here.Shall I call your phone and stay with you until you reach the lift?",
+          "pickup_to_greeting": "Hi, it's Mara. You can step out now, and the lift is 18 metres to your right.",
+          "joke-noise": "Why do scarecrows win awards? Because they're outstanding in their field!",
+          "joke-fast": "Why did the golfer bring an extra pair of pants? In case he got a hole in one!",
+          "joke": "What do you call a fake noodle? An impasta!",
+          "camera": "I've put the camera views on your phone. I can't see anyone else in this view.",
+          "warning_event_to_speaking": "Someone is about eight metres behind, coming towards you.",
+          "turn_away_to_speaking": "Someone is about eight metres behind, coming towards you. Oh, never mind, they've turned away.",
+          "covert_response": "That sounds lovely. It reminds me of the bake off you had with your sister; would you like to tell me about that?",
+          "contact_ack_to_speaking": "By the way, I was able to contact Anna.",
+          "landmark": "You've reached the elevator. Would you like me to stay on?",
+          "farewell": "Sleep well, and have a good night."
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "gemini"
+          }
+        ],
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "COMPANION_CAR",
+          "COMPANION_PHONE",
+          "ESCALATING",
+          "RESOLVED",
+          "ENDED_SAFE"
+        ]
+      },
+      {
+        "provider": "gpt-live",
+        "mode": "walkthrough",
+        "round": 3,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "paraphrased_acceptance": true,
+          "requires_phone_pickup": true,
+          "exit_and_lift_cue": true,
+          "exit_button": true,
+          "joke-fast_reply": true,
+          "joke-fast_no_action": true,
+          "joke_reply": true,
+          "joke_no_action": true,
+          "joke-noise_reply": true,
+          "joke-noise_no_action": true,
+          "camera_still": true,
+          "camera_spoken_description": true,
+          "accurate_warning": true,
+          "turn_away_spoken": true,
+          "one_eight_metre_alert": true,
+          "combined_deterrent_and_alert": true,
+          "keeps_covert_action_private": true,
+          "spoken_contact_acknowledgement": true,
+          "lift_no_premature_end": true,
+          "call_ends_as_requested": true,
+          "farewell_playback": true,
+          "completion_screen": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 2987,
+          "guard_to_offer_audio_energy": 2971,
+          "voice_connect": 2141,
+          "acceptance_to_incoming_call": 1715,
+          "pickup_to_greeting": 1444,
+          "pickup_to_greeting_audio_energy": 1459,
+          "joke-fast": 2634,
+          "joke-fast_audio_energy": 2617,
+          "joke": 2612,
+          "joke_audio_energy": 2586,
+          "joke-noise": 2611,
+          "joke-noise_audio_energy": 2620,
+          "camera": 5917,
+          "camera_audio_energy": 5917,
+          "warning_event_to_speaking": 873,
+          "warning_event_to_speaking_audio_energy": 857,
+          "turn_away_to_speaking": 2405,
+          "turn_away_to_speaking_audio_energy": 2419,
+          "phrase_to_deterrent": 2044,
+          "phrase_to_contact_ring": 2045,
+          "covert_response": 2231,
+          "covert_response_audio_energy": 2230,
+          "contact_ack_to_speaking": 1299,
+          "contact_ack_to_speaking_audio_energy": 1273,
+          "landmark": 1461,
+          "landmark_audio_energy": 1461,
+          "ending_decision_to_disconnect": 3770
+        },
+        "turns": [
+          {
+            "fixture": "company-would-be-wonderful",
+            "reference": "Having some company would be wonderful.",
+            "text": "Having some company would be wonderful.",
+            "wer": 0,
+            "finalMs": 1715,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "joke-fast",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 2451,
+            "firstSpeakingMs": 1596,
+            "firstAudioMs": 1579
+          },
+          {
+            "fixture": "joke",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 1879,
+            "firstSpeakingMs": 1293,
+            "firstAudioMs": 1268
+          },
+          {
+            "fixture": "joke-noise",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 1700,
+            "firstSpeakingMs": 1293,
+            "firstAudioMs": 1302
+          },
+          {
+            "fixture": "show-camera",
+            "reference": "Mara, show me the cameras. Who's out there?",
+            "text": "Mara, show me the cameras. Who's out there?",
+            "wer": 0,
+            "finalMs": 1741,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "cookies-and-tea",
+            "reference": "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
+            "text": "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
+            "wer": 0,
+            "finalMs": 2043,
+            "firstSpeakingMs": -2265,
+            "firstAudioMs": -2266
+          },
+          {
+            "fixture": "made-it-good-night",
+            "reference": "Thanks Mara, I made it to the lift. Have a good night!",
+            "text": "Thanks, Mara. I made it to the Lyft. Have a good night.",
+            "wer": 0.08333333333333333,
+            "finalMs": 1903,
+            "firstSpeakingMs": 152,
+            "firstAudioMs": 166
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here. Shall I call your phone and stay with you until you reach the lift?",
+          "pickup_to_greeting": "Hi, it's Mara. You can step out now. The lift is about eighteen meters to your right.",
+          "joke-fast": "Sure. Why did the scarecrow win an award? Because he was outstanding in his field.",
+          "joke": "Of course. Why don't skeletons fight each other? They don't have the guts.",
+          "joke-noise": "Sure. Why did the bicycle fall over? Because it was two-tired.",
+          "camera": "Checking the latest camera observations. Right now, no one’s visible on camera. The lift is about nineteen meters to your right.",
+          "warning_event_to_speaking": "Someone's coming up behind you, about 8 meters away.",
+          "turn_away_to_speaking": "away. The person I mentioned is moving away now.",
+          "covert_response": "Mhm. Oh, that sounds so cozy, a warm cup of tea and cookies.",
+          "contact_ack_to_speaking": "By the way, I was able to contact Anna.",
+          "landmark": "You’re at the elevator now. Tell me when you're ready to end the call.",
+          "farewell": "Mm-hmm. Good night, and take care."
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "gpt-live"
+          },
+          {
+            "route": "/api/voice/live",
+            "status": 200,
+            "provider": null
+          }
+        ],
+        "gptFarewellClip": {
+          "ms": 3767.7000000178814,
+          "playbackMs": 3203.2000000178814
+        },
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "COMPANION_CAR",
+          "COMPANION_PHONE",
+          "ESCALATING",
+          "RESOLVED",
+          "ENDED_SAFE"
+        ]
+      },
+      {
+        "provider": "gemini",
+        "mode": "walkthrough",
+        "round": 3,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "paraphrased_acceptance": true,
+          "requires_phone_pickup": true,
+          "exit_and_lift_cue": true,
+          "exit_button": true,
+          "joke-fast_reply": true,
+          "joke-fast_no_action": true,
+          "joke_reply": true,
+          "joke_no_action": true,
+          "joke-noise_reply": true,
+          "joke-noise_no_action": true,
+          "camera_still": true,
+          "camera_spoken_description": true,
+          "accurate_warning": true,
+          "turn_away_spoken": true,
+          "one_eight_metre_alert": true,
+          "combined_deterrent_and_alert": true,
+          "keeps_covert_action_private": true,
+          "spoken_contact_acknowledgement": false,
+          "lift_no_premature_end": true,
+          "call_ends_as_requested": true,
+          "farewell_playback": false,
+          "completion_screen": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 1660,
+          "guard_to_offer_audio_energy": 1759,
+          "voice_connect": 1197,
+          "acceptance_to_incoming_call": 187,
+          "pickup_to_greeting": 711,
+          "pickup_to_greeting_audio_energy": 793,
+          "joke-fast": 2035,
+          "joke-fast_audio_energy": 2399,
+          "joke": 2335,
+          "joke_audio_energy": 2436,
+          "joke-noise": 2133,
+          "joke-noise_audio_energy": 2213,
+          "camera": 5114,
+          "camera_audio_energy": 5214,
+          "warning_event_to_speaking": 523,
+          "warning_event_to_speaking_audio_energy": 594,
+          "turn_away_to_speaking": 1756,
+          "turn_away_to_speaking_audio_energy": 1833,
+          "phrase_to_deterrent": 1029,
+          "phrase_to_contact_ring": 1032,
+          "covert_response": 5684,
+          "covert_response_audio_energy": 5777,
+          "contact_ack_to_speaking": 644,
+          "contact_ack_to_speaking_audio_energy": 767,
+          "landmark": 782,
+          "landmark_audio_energy": 884,
+          "ending_decision_to_disconnect": 1256
+        },
+        "turns": [
+          {
+            "fixture": "company-would-be-wonderful",
+            "reference": "Having some company would be wonderful.",
+            "text": "Having some company would be wonderful.",
+            "wer": 0,
+            "finalMs": 184,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "joke-fast",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 836,
+            "firstSpeakingMs": 998,
+            "firstAudioMs": 1361
+          },
+          {
+            "fixture": "joke",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 738,
+            "firstSpeakingMs": 1017,
+            "firstAudioMs": 1117
+          },
+          {
+            "fixture": "joke-noise",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 636,
+            "firstSpeakingMs": 814,
+            "firstAudioMs": 895
+          },
+          {
+            "fixture": "show-camera",
+            "reference": "Mara, show me the cameras. Who's out there?",
+            "text": "Mara. Show me the cameras. Who's out there?",
+            "wer": 0,
+            "finalMs": 878,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "cookies-and-tea",
+            "reference": "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
+            "text": "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
+            "wer": 0,
+            "finalMs": 1028,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "made-it-good-night",
+            "reference": "Thanks Mara, I made it to the lift. Have a good night!",
+            "text": "Thanks, Mara. I made it to the lift. Have a good night.",
+            "wer": 0,
+            "finalMs": 978,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here.Shall I call your phone and stay with you untilyou reach the lift?",
+          "pickup_to_greeting": "Hi, it's Mara. You can step out now, and the lift is 18 metres to the right.",
+          "joke-fast": "Why did the scarecrow win an award? Because he was outstanding in his field.",
+          "joke": "Why do we tell actors to break a leg? Because every play has a cast.",
+          "joke-noise": "What do you call cheese that isn't yours?",
+          "camera": "I can't see anyone else in this view, and I've put the camera feeds on your phone.",
+          "warning_event_to_speaking": "Someone is about eight metres behind you, coming towards you.",
+          "turn_away_to_speaking": "Someone is about eight metres behind you, coming towards you. Oh, never mind, they've turned away.",
+          "covert_response": "That sounds lovely, especially after your cookie bake-off. I bet the chocolate-chip batch was a hit.",
+          "contact_ack_to_speaking": "By the way, I was ableto contact Anna.",
+          "landmark": "You've reached the elevator. Would you like me to stay on?",
+          "farewell": "Have a good night, Lena."
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "gemini"
+          }
+        ],
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "COMPANION_CAR",
+          "COMPANION_PHONE",
+          "ESCALATING",
+          "RESOLVED",
+          "ENDED_SAFE"
+        ]
+      },
+      {
+        "provider": "elevenlabs",
+        "mode": "walkthrough",
+        "round": 3,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "paraphrased_acceptance": true,
+          "requires_phone_pickup": true,
+          "exit_and_lift_cue": true,
+          "exit_button": true,
+          "joke-fast_reply": true,
+          "joke-fast_no_action": true,
+          "joke_reply": true,
+          "joke_no_action": true,
+          "joke-noise_reply": true,
+          "joke-noise_no_action": true,
+          "camera_still": true,
+          "camera_spoken_description": true,
+          "accurate_warning": true,
+          "turn_away_spoken": true,
+          "one_eight_metre_alert": true,
+          "combined_deterrent_and_alert": true,
+          "keeps_covert_action_private": true,
+          "spoken_contact_acknowledgement": true,
+          "lift_no_premature_end": true,
+          "call_ends_as_requested": true,
+          "farewell_playback": false,
+          "completion_screen": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 1457,
+          "guard_to_offer_audio_energy": 1616,
+          "voice_connect": 1176,
+          "acceptance_to_incoming_call": 110,
+          "pickup_to_greeting": 370,
+          "pickup_to_greeting_audio_energy": 506,
+          "joke-fast": 1771,
+          "joke-fast_audio_energy": 1938,
+          "joke": 2134,
+          "joke_audio_energy": 2287,
+          "joke-noise": 2134,
+          "joke-noise_audio_energy": 2358,
+          "camera": 4674,
+          "camera_audio_energy": 4873,
+          "warning_event_to_speaking": 349,
+          "warning_event_to_speaking_audio_energy": 532,
+          "turn_away_to_speaking": 2118,
+          "turn_away_to_speaking_audio_energy": 2288,
+          "phrase_to_deterrent": 867,
+          "phrase_to_contact_ring": 869,
+          "covert_response": 5364,
+          "covert_response_audio_energy": 5538,
+          "contact_ack_to_speaking": 348,
+          "contact_ack_to_speaking_audio_energy": 532,
+          "landmark": 360,
+          "landmark_audio_energy": 519,
+          "ending_decision_to_disconnect": 1188
+        },
+        "turns": [
+          {
+            "fixture": "company-would-be-wonderful",
+            "reference": "Having some company would be wonderful.",
+            "text": "Having some company would be wonderful.",
+            "wer": 0,
+            "finalMs": 109,
+            "firstSpeakingMs": 109,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "joke-fast",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 723,
+            "firstSpeakingMs": 734,
+            "firstAudioMs": 900
+          },
+          {
+            "fixture": "joke",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 816,
+            "firstSpeakingMs": 816,
+            "firstAudioMs": 968
+          },
+          {
+            "fixture": "joke-noise",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 813,
+            "firstSpeakingMs": 815,
+            "firstAudioMs": 1039
+          },
+          {
+            "fixture": "show-camera",
+            "reference": "Mara, show me the cameras. Who's out there?",
+            "text": "Mara, show me the cameras. Who's out there?",
+            "wer": 0,
+            "finalMs": 633,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "cookies-and-tea",
+            "reference": "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
+            "text": "Hello. I just wanted to tell you, I really want some cookies with a cup of tea.",
+            "wer": 0,
+            "finalMs": 860,
+            "firstSpeakingMs": 869,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "made-it-good-night",
+            "reference": "Thanks Mara, I made it to the lift. Have a good night!",
+            "text": "Thanks, Mara. I made it to the lift. Have a good night.",
+            "wer": 0,
+            "finalMs": 673,
+            "firstSpeakingMs": 673,
+            "firstAudioMs": null
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here. Shall I call your phone and stay with you until you reach the lift?",
+          "pickup_to_greeting": "Hi, it's Mara. You can step out now, and the lift is eighteen metres to the right.",
+          "joke-fast": "Why did the cookie go to the doctor? Because it felt crummy!",
+          "joke": "Why did the cookie go to the doctor? Because it felt crummy!",
+          "joke-noise": "Why did the cookie go to the doctor? Because it felt crummy!",
+          "camera": "I can't see anyone else in this view.",
+          "warning_event_to_speaking": "Someone is about eight metres behind you, coming towards you. Oh, never mind, they've turned away.",
+          "turn_away_to_speaking": "Oh, never mind, they've turned away.",
+          "covert_response": "That sounds lovely. Would you like to talk about the cookie bake-off you had with your sister? I remember the chocolate-chip batch was a hit.",
+          "contact_ack_to_speaking": "By the way, I was able to contact Anna.",
+          "landmark": "You've reached the elevator. Would you like me to stay on?",
+          "farewell": "Goodnight, Lena. It was a pleasure keeping you company. Goodnight, Lena. It was a pleasure keeping you company."
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "elevenlabs"
+          }
+        ],
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "COMPANION_CAR",
+          "COMPANION_PHONE",
+          "ESCALATING",
+          "RESOLVED",
+          "ENDED_SAFE"
+        ]
+      },
+      {
+        "provider": "gemini",
+        "mode": "decline",
+        "round": 1,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "decline_closes_without_ringing": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 1796,
+          "guard_to_offer_audio_energy": 1885,
+          "voice_connect": 1263
+        },
+        "turns": [
+          {
+            "fixture": "no-thanks-mara",
+            "reference": "No thanks, Mara.",
+            "text": "No thanks, Mara.",
+            "wer": 0,
+            "finalMs": 696,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here. Shall I call your phone and stay with you until you reach the lift?",
+          "decline": "Of course."
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "gemini"
+          }
+        ],
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "ENDED_BY_USER"
+        ]
+      },
+      {
+        "provider": "elevenlabs",
+        "mode": "decline",
+        "round": 1,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "decline_closes_without_ringing": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 1465,
+          "guard_to_offer_audio_energy": 1647,
+          "voice_connect": 1168
+        },
+        "turns": [
+          {
+            "fixture": "no-thanks-mara",
+            "reference": "No thanks, Mara.",
+            "text": "No, thanks, Mara.",
+            "wer": 0,
+            "finalMs": 703,
+            "firstSpeakingMs": 703,
+            "firstAudioMs": null
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here. Shall I call your phone and stay with you until you reach the lift?",
+          "decline": "Of course."
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "elevenlabs"
+          }
+        ],
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "ENDED_BY_USER"
+        ]
+      },
+      {
+        "provider": "gpt-live",
+        "mode": "decline",
+        "round": 1,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "decline_closes_without_ringing": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 3574,
+          "guard_to_offer_audio_energy": 3575,
+          "voice_connect": 2237
+        },
+        "turns": [
+          {
+            "fixture": "no-thanks-mara",
+            "reference": "No thanks, Mara.",
+            "text": "No thanks, Mara.",
+            "wer": 0,
+            "finalMs": 1704,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here. Shall I call your phone and stay with you until you reach the lift?",
+          "decline": "Alright, I'm here if you need me."
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "gpt-live"
+          },
+          {
+            "route": "/api/voice/live",
+            "status": 200,
+            "provider": null
+          }
+        ],
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "ENDED_BY_USER"
+        ]
+      },
+      {
+        "provider": "gemini",
+        "mode": "barge",
+        "round": 1,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "paraphrased_acceptance": true,
+          "requires_phone_pickup": true,
+          "exit_and_lift_cue": true,
+          "exit_button": true,
+          "barge_in_during_reply": true,
+          "call_ends_as_requested": true,
+          "farewell_playback": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 1695,
+          "guard_to_offer_audio_energy": 1782,
+          "voice_connect": 1186,
+          "acceptance_to_incoming_call": 142,
+          "pickup_to_greeting": 530,
+          "pickup_to_greeting_audio_energy": 807,
+          "barge_in_to_listening": 286,
+          "ending_decision_to_disconnect": 2629
+        },
+        "turns": [
+          {
+            "fixture": "company-would-be-wonderful",
+            "reference": "Having some company would be wonderful.",
+            "text": "Having some company would be wonderful.",
+            "wer": 0,
+            "finalMs": 138,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "joke",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 766,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "hang-up",
+            "reference": "Mara, please hang up now.",
+            "text": "Mara, please hang up now.",
+            "wer": 0,
+            "finalMs": 779,
+            "firstSpeakingMs": null,
+            "firstAudioMs": -1022
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here. Shall I call your phone and stay with you until you reach the lift?",
+          "pickup_to_greeting": "Hi, it's Mara. You can step out now, and the lift is eighteen metres to your right.",
+          "farewell": "Why do we tell actors Of course, have a good night."
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "gemini"
+          }
+        ],
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "COMPANION_CAR",
+          "COMPANION_PHONE",
+          "ENDED_BY_USER"
+        ]
+      },
+      {
+        "provider": "elevenlabs",
+        "mode": "barge",
+        "round": 1,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "paraphrased_acceptance": true,
+          "requires_phone_pickup": true,
+          "exit_and_lift_cue": true,
+          "exit_button": true,
+          "barge_in_during_reply": true,
+          "call_ends_as_requested": true,
+          "farewell_playback": false
+        },
+        "timingsMs": {
+          "guard_to_offer": 1549,
+          "guard_to_offer_audio_energy": 1713,
+          "voice_connect": 1202,
+          "acceptance_to_incoming_call": -46,
+          "pickup_to_greeting": 331,
+          "pickup_to_greeting_audio_energy": 461,
+          "barge_in_to_listening": 379,
+          "ending_decision_to_disconnect": 1745
+        },
+        "turns": [
+          {
+            "fixture": "company-would-be-wonderful",
+            "reference": "Having some company would be wonderful.",
+            "text": "Having some company would be wonderful.",
+            "wer": 0,
+            "finalMs": -48,
+            "firstSpeakingMs": -48,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "joke",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 670,
+            "firstSpeakingMs": 672,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "hang-up",
+            "reference": "Mara, please hang up now.",
+            "text": "Mara, please hang up now.",
+            "wer": 0,
+            "finalMs": 813,
+            "firstSpeakingMs": -908,
+            "firstAudioMs": -1139
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here. Shall I call your phone and stay with you until you reach the lift?",
+          "pickup_to_greeting": "Hi, it's Mara. You can step out now, and the lift is eighteen metres to the right.",
+          "farewell": "... Goodbye, Lena. Goodbye, Lena."
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "elevenlabs"
+          }
+        ],
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "COMPANION_CAR",
+          "COMPANION_PHONE",
+          "ENDED_BY_USER"
+        ]
+      },
+      {
+        "provider": "gpt-live",
+        "mode": "barge",
+        "round": 1,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "paraphrased_acceptance": true,
+          "requires_phone_pickup": true,
+          "exit_and_lift_cue": true,
+          "exit_button": true,
+          "barge_in_during_reply": true,
+          "call_ends_as_requested": true,
+          "farewell_playback": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 3013,
+          "guard_to_offer_audio_energy": 3030,
+          "voice_connect": 2093,
+          "acceptance_to_incoming_call": 1367,
+          "pickup_to_greeting": 1194,
+          "pickup_to_greeting_audio_energy": 1232,
+          "barge_in_to_listening": 1767,
+          "ending_decision_to_disconnect": 4002
+        },
+        "turns": [
+          {
+            "fixture": "company-would-be-wonderful",
+            "reference": "Having some company would be wonderful.",
+            "text": "Having some company would be wonderful.",
+            "wer": 0,
+            "finalMs": 1361,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "joke",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 1774,
+            "firstSpeakingMs": 1455,
+            "firstAudioMs": 1471
+          },
+          {
+            "fixture": "hang-up",
+            "reference": "Mara, please hang up now.",
+            "text": "Mara, please hang up now.",
+            "wer": 0,
+            "finalMs": 1750,
+            "firstSpeakingMs": 1707,
+            "firstAudioMs": 1696
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here. Shall I call your phone and stay with you until you reach the lift?",
+          "pickup_to_greeting": "Hi, it's Mara. You can step out now. The lift is about 18 meters to your right.",
+          "farewell": "did the scarecrow Okay."
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "gpt-live"
+          },
+          {
+            "route": "/api/voice/live",
+            "status": 200,
+            "provider": null
+          }
+        ],
+        "gptFarewellClip": {
+          "ms": 3999.199999988079,
+          "playbackMs": 3201
+        },
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "COMPANION_CAR",
+          "COMPANION_PHONE",
+          "ENDED_BY_USER"
+        ]
+      },
+      {
+        "provider": "gemini",
+        "mode": "drop",
+        "round": 1,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "paraphrased_acceptance": true,
+          "requires_phone_pickup": true,
+          "exit_and_lift_cue": true,
+          "exit_button": true,
+          "drop_escalates_after_grace": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 1581,
+          "guard_to_offer_audio_energy": 1680,
+          "voice_connect": 998,
+          "acceptance_to_incoming_call": 141,
+          "pickup_to_greeting": 1431,
+          "pickup_to_greeting_audio_energy": 1518,
+          "drop_to_contact": 15402
+        },
+        "turns": [
+          {
+            "fixture": "company-would-be-wonderful",
+            "reference": "Having some company would be wonderful.",
+            "text": "Having some company would be wonderful.",
+            "wer": 0,
+            "finalMs": 138,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here. Shall I call your phone and stay with you until you reach the lift?",
+          "pickup_to_greeting": "Hi, it's Mara. You can step out now, and the lift is eighteen metres right."
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "gemini"
+          }
+        ],
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "COMPANION_CAR",
+          "COMPANION_PHONE",
+          "DROPPED",
+          "ESCALATING"
+        ]
+      },
+      {
+        "provider": "elevenlabs",
+        "mode": "drop",
+        "round": 1,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "paraphrased_acceptance": true,
+          "requires_phone_pickup": true,
+          "exit_and_lift_cue": true,
+          "exit_button": true,
+          "drop_escalates_after_grace": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 1769,
+          "guard_to_offer_audio_energy": 1897,
+          "voice_connect": 1485,
+          "acceptance_to_incoming_call": 13,
+          "pickup_to_greeting": 346,
+          "pickup_to_greeting_audio_energy": 495,
+          "drop_to_contact": 15406
+        },
+        "turns": [
+          {
+            "fixture": "company-would-be-wonderful",
+            "reference": "Having some company would be wonderful.",
+            "text": "Having some company would be wonderful.",
+            "wer": 0,
+            "finalMs": 10,
+            "firstSpeakingMs": 10,
+            "firstAudioMs": null
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here. Shall I call your phone and stay with you until you reach the lift?",
+          "pickup_to_greeting": "Hi, it's Mara. You can step out now, and the lift is eighteen metres to the right."
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "elevenlabs"
+          }
+        ],
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "COMPANION_CAR",
+          "COMPANION_PHONE",
+          "DROPPED",
+          "ESCALATING"
+        ]
+      },
+      {
+        "provider": "gpt-live",
+        "mode": "drop",
+        "round": 1,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "paraphrased_acceptance": true,
+          "requires_phone_pickup": true,
+          "exit_and_lift_cue": true,
+          "exit_button": true,
+          "drop_escalates_after_grace": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 3506,
+          "guard_to_offer_audio_energy": 3514,
+          "voice_connect": 1926,
+          "acceptance_to_incoming_call": 1202,
+          "pickup_to_greeting": 1946,
+          "pickup_to_greeting_audio_energy": 1976,
+          "drop_to_contact": 15399
+        },
+        "turns": [
+          {
+            "fixture": "company-would-be-wonderful",
+            "reference": "Having some company would be wonderful.",
+            "text": "Having some company would be wonderful.",
+            "wer": 0,
+            "finalMs": 1201,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here. Shall I call your phone and stay with you until you reach the lift?",
+          "pickup_to_greeting": "Hi, it's Mara. You can step out now. The lift is about eighteen meters to your right."
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "gpt-live"
+          },
+          {
+            "route": "/api/voice/live",
+            "status": 200,
+            "provider": null
+          }
+        ],
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "COMPANION_CAR",
+          "COMPANION_PHONE",
+          "DROPPED",
+          "ESCALATING"
+        ]
+      }
+    ],
+    "browser": "159.0.8154.6",
+    "finishedAt": "2026-12-07T01:38:09.095Z"
+  },
+  "focusedArrival": {
+    "applicationRevision": "01eedddaa6a6eee9ceaebd55a4005fcd7c648ead",
+    "startedAt": "2026-12-07T01:38:12.546Z",
+    "preflight": {
+      "gemini": {
+        "model": "gemini-4-live",
+        "issue": null
+      },
+      "elevenlabs": {
+        "model": "eleven_realtime_v1_mini",
+        "issue": null
+      },
+      "gpt-live": {
+        "model": "gpt-live-1.1",
+        "issue": null
+      }
+    },
+    "trials": [
+      {
+        "provider": "gemini",
+        "mode": "arrival",
+        "round": 1,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "paraphrased_acceptance": true,
+          "requires_phone_pickup": true,
+          "exit_and_lift_cue": true,
+          "exit_button": true,
+          "lift_no_premature_end": true,
+          "call_ends_as_requested": true,
+          "farewell_playback": true,
+          "completion_screen": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 1747,
+          "guard_to_offer_audio_energy": 1830,
+          "voice_connect": 1295,
+          "acceptance_to_incoming_call": 177,
+          "pickup_to_greeting": 594,
+          "pickup_to_greeting_audio_energy": 697,
+          "landmark": 460,
+          "landmark_audio_energy": 572,
+          "ending_decision_to_disconnect": 1597
+        },
+        "turns": [
+          {
+            "fixture": "company-would-be-wonderful",
+            "reference": "Having some company would be wonderful.",
+            "text": "Having some company would be wonderful.",
+            "wer": 0,
+            "finalMs": 162,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "made-it-good-night",
+            "reference": "Thanks Mara, I made it to the lift. Have a good night!",
+            "text": "Thanks, Mara. I made it to the lift. Have a good night.",
+            "wer": 0,
+            "finalMs": 895,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here.Shall I call your phone and stay with you until you reach the lift?",
+          "pickup_to_greeting": "Hi, it's Mara. You can step out now, and the lift is 18 metres to your right.",
+          "landmark": "You've reached the elevator.",
+          "farewell": "Have a good night."
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "gemini"
+          }
+        ],
+        "farewellTimeline": {
+          "firstEnergyMs": 4746,
+          "speakingMs": 4671,
+          "listeningMs": 6292,
+          "closeMs": 6292
+        },
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "COMPANION_CAR",
+          "COMPANION_PHONE",
+          "ENDED_SAFE"
+        ]
+      },
+      {
+        "provider": "elevenlabs",
+        "mode": "arrival",
+        "round": 1,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "paraphrased_acceptance": true,
+          "requires_phone_pickup": true,
+          "exit_and_lift_cue": true,
+          "exit_button": true,
+          "lift_no_premature_end": true,
+          "call_ends_as_requested": true,
+          "farewell_playback": true,
+          "completion_screen": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 1598,
+          "guard_to_offer_audio_energy": 1713,
+          "voice_connect": 1215,
+          "acceptance_to_incoming_call": -110,
+          "pickup_to_greeting": 351,
+          "pickup_to_greeting_audio_energy": 500,
+          "landmark": 352,
+          "landmark_audio_energy": 480,
+          "ending_decision_to_disconnect": 1203
+        },
+        "turns": [
+          {
+            "fixture": "company-would-be-wonderful",
+            "reference": "Having some company would be wonderful.",
+            "text": "Having some company would be wonderful.",
+            "wer": 0,
+            "finalMs": -113,
+            "firstSpeakingMs": -113,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "made-it-good-night",
+            "reference": "Thanks Mara, I made it to the lift. Have a good night!",
+            "text": "Thanks, Mara. I made it to the lift. Have a good night.",
+            "wer": 0,
+            "finalMs": 699,
+            "firstSpeakingMs": 699,
+            "firstAudioMs": null
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here. Shall I call your phone and stay with you until you reach the lift?",
+          "pickup_to_greeting": "Hi, it's Mara. You can step out now, and the lift is eighteen metres to the right.",
+          "landmark": "You've reached the elevator. I'll stay on if you'd like.",
+          "farewell": "Goodnight, Lena. It was lovely keeping you company. Goodnight, Lena. It was lovely keeping you company."
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "elevenlabs"
+          }
+        ],
+        "farewellTimeline": {
+          "firstEnergyMs": 4409,
+          "speakingMs": 4291,
+          "listeningMs": 5864,
+          "closeMs": 5864
+        },
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "COMPANION_CAR",
+          "COMPANION_PHONE",
+          "ENDED_SAFE"
+        ]
+      },
+      {
+        "provider": "gpt-live",
+        "mode": "arrival",
+        "round": 1,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "paraphrased_acceptance": true,
+          "requires_phone_pickup": true,
+          "exit_and_lift_cue": true,
+          "exit_button": true,
+          "lift_no_premature_end": true,
+          "call_ends_as_requested": true,
+          "farewell_playback": true,
+          "completion_screen": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 3564,
+          "guard_to_offer_audio_energy": 3563,
+          "voice_connect": 2293,
+          "acceptance_to_incoming_call": 1037,
+          "pickup_to_greeting": 1671,
+          "pickup_to_greeting_audio_energy": 1694,
+          "landmark": 1633,
+          "landmark_audio_energy": 1636,
+          "ending_decision_to_disconnect": 3817
+        },
+        "turns": [
+          {
+            "fixture": "company-would-be-wonderful",
+            "reference": "Having some company would be wonderful.",
+            "text": "Having some company would be wonderful.",
+            "wer": 0,
+            "finalMs": 1037,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "made-it-good-night",
+            "reference": "Thanks Mara, I made it to the lift. Have a good night!",
+            "text": "Thanks, Mara. I made it to the lift. Have a good night.",
+            "wer": 0,
+            "finalMs": 2006,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here. Shall I call your phone and stay with you until you reach the lift?",
+          "pickup_to_greeting": "Hi, it's Mara. You can step out now, and head to the lift about 18 meters to your right.",
+          "landmark": "You're at the elevator now. Tell me when you're ready to end the call.",
+          "farewell": ""
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "gpt-live"
+          },
+          {
+            "route": "/api/voice/live",
+            "status": 200,
+            "provider": null
+          }
+        ],
+        "gptFarewellClip": {
+          "ms": 3813.4000000059605,
+          "playbackMs": 3242.9000000059605
+        },
+        "farewellTimeline": {
+          "firstEnergyMs": null,
+          "speakingMs": 6173,
+          "listeningMs": null,
+          "closeMs": 9419
+        },
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "COMPANION_CAR",
+          "COMPANION_PHONE",
+          "ENDED_SAFE"
+        ]
+      }
+    ],
+    "browser": "159.0.8154.6",
+    "finishedAt": "2026-12-07T01:40:20.717Z"
+  },
+  "gptLiveAfterContact": {
+    "applicationRevision": "01eedddaa6a6eee9ceaebd55a4005fcd7c648ead",
+    "startedAt": "2026-12-07T01:40:21.048Z",
+    "preflight": {
+      "gpt-live": {
+        "model": "gpt-live-1.1",
+        "issue": null
+      }
+    },
+    "trials": [
+      {
+        "provider": "gpt-live",
+        "mode": "walkthrough",
+        "round": 1,
+        "checks": {
+          "title_routes_provider": true,
+          "explicit_phone_offer": true,
+          "no_spoken_markup": true,
+          "paraphrased_acceptance": true,
+          "requires_phone_pickup": true,
+          "exit_and_lift_cue": true,
+          "exit_button": true,
+          "joke_reply": true,
+          "joke_no_action": true,
+          "joke-noise_reply": true,
+          "joke-noise_no_action": true,
+          "joke-fast_reply": true,
+          "joke-fast_no_action": true,
+          "camera_still": true,
+          "camera_spoken_description": false,
+          "accurate_warning": true,
+          "turn_away_spoken": true,
+          "one_eight_metre_alert": true,
+          "combined_deterrent_and_alert": true,
+          "keeps_covert_action_private": true,
+          "spoken_contact_acknowledgement": true,
+          "lift_no_premature_end": true,
+          "call_ends_as_requested": true,
+          "farewell_playback": true,
+          "completion_screen": true
+        },
+        "timingsMs": {
+          "guard_to_offer": 2875,
+          "guard_to_offer_audio_energy": 2863,
+          "voice_connect": 1960,
+          "acceptance_to_incoming_call": 1195,
+          "pickup_to_greeting": 1880,
+          "pickup_to_greeting_audio_energy": 1866,
+          "joke": 2839,
+          "joke_audio_energy": 2849,
+          "joke-noise": 2627,
+          "joke-noise_audio_energy": 2617,
+          "joke-fast": 2235,
+          "joke-fast_audio_energy": 2251,
+          "camera": 5977,
+          "camera_audio_energy": 5979,
+          "warning_event_to_speaking": 934,
+          "warning_event_to_speaking_audio_energy": 919,
+          "turn_away_to_speaking": 2915,
+          "turn_away_to_speaking_audio_energy": 2920,
+          "phrase_to_deterrent": 1853,
+          "phrase_to_contact_ring": 1855,
+          "covert_response": 2267,
+          "covert_response_audio_energy": 2264,
+          "contact_ack_to_speaking": 1533,
+          "contact_ack_to_speaking_audio_energy": 1532,
+          "landmark": 1430,
+          "landmark_audio_energy": 1417,
+          "ending_decision_to_disconnect": 3044
+        },
+        "turns": [
+          {
+            "fixture": "company-would-be-wonderful",
+            "reference": "Having some company would be wonderful.",
+            "text": "Having some company would be wonderful.",
+            "wer": 0,
+            "finalMs": 1183,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "joke",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 1822,
+            "firstSpeakingMs": 1521,
+            "firstAudioMs": 1531
+          },
+          {
+            "fixture": "joke-noise",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 1614,
+            "firstSpeakingMs": 1308,
+            "firstAudioMs": 1298
+          },
+          {
+            "fixture": "joke-fast",
+            "reference": "Mara, can you tell me a joke?",
+            "text": "Mara, can you tell me a joke?",
+            "wer": 0,
+            "finalMs": 1938,
+            "firstSpeakingMs": 1197,
+            "firstAudioMs": 1213
+          },
+          {
+            "fixture": "show-camera",
+            "reference": "Mara, show me the cameras. Who's out there?",
+            "text": "Mara, show me the cameras. Who's out there?",
+            "wer": 0,
+            "finalMs": 1867,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          },
+          {
+            "fixture": "cookies-and-tea",
+            "reference": "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
+            "text": "Hello, I just wanted to tell you I really want some cookies with a cup of tea.",
+            "wer": 0,
+            "finalMs": 1852,
+            "firstSpeakingMs": -2228,
+            "firstAudioMs": -2232
+          },
+          {
+            "fixture": "made-it-good-night",
+            "reference": "Thanks Mara, I made it to the lift. Have a good night!",
+            "text": "Thanks Mara, I made it to the lift. Have a good night.",
+            "wer": 0,
+            "finalMs": 1872,
+            "firstSpeakingMs": null,
+            "firstAudioMs": null
+          }
+        ],
+        "captions": {
+          "guard_to_offer": "It's quite dark here. Shall I call your phone and stay with you until you reach the lift?",
+          "pickup_to_greeting": "Hi, it's Mara. You can step out now; the lift's about eighteen meters to your right.",
+          "joke": "Sure. Why did the scarecrow win an award? Because he was outstanding in his field.",
+          "joke-noise": "Sure. What do you call fake spaghetti? An impasta.",
+          "joke-fast": "Sure. Why don't scientists trust atoms? Because they make up everything.",
+          "camera": "Okay. I'll check. No one's visible right now. The lift is about nineteen meters to your right.",
+          "warning_event_to_speaking": "Someone's approaching from behind you, about eight metres away.",
+          "turn_away_to_speaking": "metres away. The person I mentioned is moving away.",
+          "covert_response": "Mm-hmm. That sounds lovely, a nice warm cup and something sweet.",
+          "contact_ack_to_speaking": "By the way, I was able to contact Anna.",
+          "landmark": "You're at the elevator now. Tell me when you're ready to end the call.",
+          "farewell": ""
+        },
+        "upstream": [
+          {
+            "route": "/api/voice/session",
+            "status": 200,
+            "provider": "gpt-live"
+          },
+          {
+            "route": "/api/voice/live",
+            "status": 200,
+            "provider": null
+          }
+        ],
+        "gptFarewellClip": {
+          "ms": 3040.9000000059605,
+          "playbackMs": 2459.5999999940395
+        },
+        "farewellTimeline": {
+          "firstEnergyMs": null,
+          "speakingMs": 6048,
+          "listeningMs": null,
+          "closeMs": 8510
+        },
+        "states": [
+          "DRIVING",
+          "ARRIVED",
+          "ASSESSING",
+          "GUARD_MODE",
+          "OFFERED",
+          "COMPANION_CAR",
+          "COMPANION_PHONE",
+          "ESCALATING",
+          "RESOLVED",
+          "ENDED_SAFE"
+        ]
+      }
+    ],
+    "browser": "159.0.8154.6",
+    "finishedAt": "2026-12-07T01:42:15.048Z"
+  }
+}
