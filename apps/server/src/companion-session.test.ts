@@ -141,7 +141,6 @@ describe("companion session", () => {
       announce,
       voice,
       park,
-      openDoor,
       pickUp,
       messages,
       tick,
@@ -740,5 +739,29 @@ describe("GPT-Live verified turn policy", () => {
     ).toEqual([
       { type: "session.close_voice", reason: "safe_arrival", afterReply: true },
     ]);
+  });
+
+  it("uses a fresh elevator observation and a sign-off to resolve the lift homophone", () => {
+    const { accept, pickUp, session, state } = setup();
+    accept();
+    pickUp();
+    let near = false;
+    const interpret = vi.fn().mockResolvedValue("unclear");
+    const turn = { current: () => true, nearElevator: () => near, interpret };
+    const arrival = "Thanks, Mara. I made it to the Lyft. Have a good night.";
+    session.transcript("far", arrival, turn);
+    expect(state()).toBe("COMPANION_PHONE");
+    expect(interpret).not.toHaveBeenCalled();
+    near = true;
+    session.transcript(
+      "not-yet",
+      "I haven't made it to the Lyft. Good night.",
+      turn,
+    );
+    expect(interpret).not.toHaveBeenCalled();
+    expect(state()).toBe("COMPANION_PHONE");
+    session.transcript("near", arrival, turn);
+    expect(state()).toBe("ENDED_SAFE");
+    expect(interpret).not.toHaveBeenCalled();
   });
 });

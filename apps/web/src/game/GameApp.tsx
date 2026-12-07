@@ -696,7 +696,14 @@ export function GameApp({
             <button type="button" onClick={() => setOverlay("dev")}>
               Developer tools
             </button>
-            <button type="button" onClick={onQuit}>
+            <button
+              type="button"
+              onClick={() => {
+                if (voiceOpen || state === "DROPPED")
+                  void voiceApi.current.close();
+                onQuit();
+              }}
+            >
               Quit to title
             </button>
           </div>

@@ -392,13 +392,20 @@ export function createCompanionSession({
         state === "ESCALATING");
     const configuredArrival =
       normalizeTranscript(text) === normalizeTranscript(endPhrase());
+    const nearElevator = walking && turn.nearElevator();
+    // The transcription can render "the lift" as "the Lyft". The
+    // observed elevator and a sign-off disambiguate this one substitution.
+    const arrivalText =
+      nearElevator && /\b(?:good\s*night|good\s*bye)\b/iu.test(text)
+        ? text.replace(/\bthe\s+lyft\b/giu, "the lift")
+        : text;
     if (
       walking &&
       (configuredArrival ||
-        (turn.nearElevator() && confirmsEnd(text, "safe_arrival", endPhrase())))
+        (nearElevator && confirmsEnd(arrivalText, "safe_arrival", endPhrase())))
     )
       return endWithFarewell("safe_arrival");
-    if (!offerPending && !(walking && turn.nearElevator())) return;
+    if (!offerPending && !nearElevator) return;
     const spoken = normalizeTranscript(text);
     // Keep an ambiguous correction, quotation, or a future or negated
     // arrival out of the model-authorized path.
