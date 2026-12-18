@@ -1,26 +1,34 @@
 # Night Companion
 
-Mara is a voice companion for women walking alone from a parked car in the dark. In this playable garage demo, the car offers to call your phone, shows what its cameras can see, and can quietly alert a trusted contact. The garage, cameras, vehicle controls and contacts are simulated. The conversation is live.
+**Mara** is an in-car voice companion for walking alone from a parked car at night. The car notices that the garage is dark and empty and offers to call your phone. While you walk to the lift, it watches through its cameras and tells you calmly when someone comes up behind you. Code phrases flash the lights or alert a friend without anyone nearby noticing.
 
-The reviewer ZIP includes `demo.mp4`, a 1:50 walkthrough of the phone call, camera warning, contact fallback, and lift arrival.
+This is a playable 3D prototype. The garage, cameras, vehicle and contacts are simulated. The conversation is live, with ElevenLabs, OpenAI GPT Live or Gemini Live as the voice model.
+
+[![Night Companion demo: park, phone call, camera warning, alerting a friend, arrival at the lift](docs/media/demo.webp)](docs/media/demo.mp4)
+
+<sub>Sped-up preview with no sound. Click it for the full 1:50 recording.</sub>
+
+| | |
+|---|---|
+| ![Mara offers to call while the car parks](docs/screenshots/companion-guard.png) | ![Incoming call from Mara](docs/screenshots/companion-incoming.png) |
+| **Arrival.** The car checks the garage and Mara offers to stay on the line. | **Hand-over.** The call moves from the car to your phone. |
+| ![Walking to the lift with the call on the phone](docs/screenshots/companion-phone.png) | ![All four car cameras with a person marked](docs/screenshots/camera-enlarged.png) |
+| **The walk.** Camera stills and the live transcript stay on the phone. | **Cameras.** Detections come from camera coverage and occlusion. |
+| ![A friend receives a discreet alert](docs/screenshots/friend-call.png) | ![Settings with contacts, phrases and memories](docs/screenshots/settings.png) |
+| **Code phrase.** "I'd love a cup of tea" quietly alerts a trusted contact. | **Settings.** Contacts, code phrases and memories Mara can use. |
 
 ## Run it
 
-**Google Chrome is recommended.** Chromium also works. Use a microphone and an internet connection. Extract the ZIP and open a terminal in the folder containing `compose.yaml`.
-
-Use Docker Compose 2.24 or newer, or Podman with a compatible Compose provider.
+You need a microphone, Chrome or Chromium, and an API key for at least one voice provider.
 
 ```sh
+cp .env.example .env    # add ELEVENLABS_API_KEY, OPENAI_API_KEY and/or GEMINI_API_KEY
 docker compose up --build
-# Podman alternative
-podman compose up --build
 ```
 
-Open [localhost:8080](http://localhost:8080/). Select **Allow microphone**, **Continue**, then **Start**. Press any key when the garage finishes loading. **Voice model** on the title screen lets you switch providers between playthroughs. ElevenLabs Max is the default.
+Open [localhost:8080](http://localhost:8080/). Podman works as well (`podman compose up --build`).
 
-### Build without Docker
-
-Install Node.js 24 or newer and npm. From the project folder run:
+Without Docker, use Node.js 24 or newer:
 
 ```sh
 npx -y pnpm@10.34.9 install --frozen-lockfile
@@ -28,28 +36,29 @@ npx -y pnpm@10.34.9 build
 NODE_ENV=production node apps/server/dist/index.js
 ```
 
-The server prints its browser address. The private reviewer ZIP includes its voice configuration. For a different Docker port, run `APP_PORT=8090 docker compose up --build` and open [localhost:8090](http://localhost:8090/). [Voice setup and deployment](docs/production.md)
+`pnpm dev` runs Vite and the server with hot reload. See [docs/production.md](docs/production.md) for every setting, and [docs/telegram-setup.md](docs/telegram-setup.md) to send real alerts to contacts.
 
-## Try the walk
+## Try it
 
-**Scenario 1 — Park alone after dark.** The car offers a phone companion and helps Lena notice an approach behind her while she keeps walking.
+1. **Park.** Stay in the car while it reverses into the bay. When Mara offers to call, say yes, then answer the phone.
+2. **Walk.** Press **E** to get out and use **WASD** to follow the arrows. Someone approaches from behind, and Mara mentions it at the next pause. Press **K** to see all four cameras.
+3. **Use a code phrase.** Say "I really want some cookies" to flash the lights and sound the horn, or "I'd love a cup of tea" to alert Anna. Press **F** to answer as Anna.
+4. **Arrive.** Tell Mara you made it. The lift opens after she says goodbye.
 
-1. **Park.** Stay seated until the car finishes reversing into bay E5. When Mara offers to call, say “A friendly voice would make the walk easier” or answer in your own words. Then answer the ringing phone.
-2. **Walk.** Press **E** to exit and use **WASD** to follow the arrows. The cameras show a detected approach from behind within eight metres. Mara speaks at a pause. Press **K** to see all four views.
-3. **Arrive.** At the lift, tell Mara you made it or press **Enter**. The lift opens after her goodbye finishes.
+Press **T** to open the simulation controls. **Simulate phone dying** shows what happens when the call drops: the server waits for a reconnect, then alerts your contacts.
 
-**Scenario 2 — Ask a friend for help discreetly.** While on the call, say “I really want some cookies” to flash the lights and sound the horn, or “I’d love a cup of tea” to ring Anna. A single utterance can do both. Press **F** to answer as Anna. Use **T → Simulate phone dying** on another walk to see the contact fallback after the reconnect window.
+## How it works
 
-![Flow from parking through phone pickup, camera warnings and arrival](docs/walk-flow.svg)
+![Browser, simulator and three interchangeable voice providers](docs/overview.svg)
 
-## Architecture
+- **Web** (`apps/web`): React Three Fiber garage, four simulated car cameras, the phone UI and one adapter per voice provider.
+- **Server** (`apps/server`): Fastify. It mints short-lived voice tokens so provider keys never reach the browser. It also matches code phrases against the final transcript and the camera observations, runs the escalation chain for contacts and a dropped call, and stores memories in SQLite.
+- **Shared** (`packages/shared`): the agent prompt, tool schemas and simulation rules.
 
-![Browser, simulator policy and three interchangeable voice services](docs/overview.svg)
+Testing: `pnpm test` runs the unit tests. The browser end-to-end tests play synthesized speech into a fake microphone, and the evals compare the three providers on latency and behaviour. Both call the live APIs.
 
-The browser renders the garage and four camera views. The simulator derives detections from camera coverage and occlusion. The server checks final speech and these observations before triggering a simulated action. The voice adapters wait for a pause to deliver cues. The browser plays the full goodbye before the lift sequence.
+More: [architecture](docs/architecture.md) · [provider comparison](docs/voice-comparison.md) · [evals](docs/evals.md) · [manual test plan](docs/manual-test.md) · [agent prompt](docs/agent-prompt.md)
 
-- [Architecture by provider](docs/architecture.md)
-- [Manual test scenarios](docs/manual-test.md)
-- [Evaluation results and commands](docs/evals.md)
-- [Deployment and credential settings](docs/production.md)
-- [Asset credits](apps/web/public/models/CREDITS.md)
+## Status and credits
+
+This was a prototype and is no longer developed. Character models come from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT). The car model is a Sketchfab community model. See [CREDITS.md](apps/web/public/models/CREDITS.md) for both.

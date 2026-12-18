@@ -1,4 +1,3 @@
-import { mkdir, writeFile } from "node:fs/promises";
 import {
   agentConfig,
   dynamicVariableNames,
@@ -214,13 +213,4 @@ export async function provisionAgent(
     : await api<Agent>("convai/agents/create", "POST", body);
 
   return { agentId: saved.agent_id, voiceId: voice.voice_id, toolNames };
-}
-
-export async function cacheAgent(agent: ProvisionedAgent) {
-  const directory = new URL("../../../data/", import.meta.url);
-  await mkdir(directory, { recursive: true });
-  await writeFile(
-    new URL("elevenlabs-agent.json", directory),
-    `${JSON.stringify(agent, null, 2)}\n`,
-  );
 }

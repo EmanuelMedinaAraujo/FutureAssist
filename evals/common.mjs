@@ -25,7 +25,7 @@ function defaultEnvFile() {
     if (main.startsWith("worktree "))
       return resolve(main.slice("worktree ".length), ".env");
   } catch {
-    // A submission ZIP has no Git metadata.
+    // A source archive has no Git metadata.
   }
   return localEnvFile;
 }

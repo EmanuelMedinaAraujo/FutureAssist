@@ -20,4 +20,4 @@ Run the manual build in the [README](../README.md). For browser checks, run `pnp
 
 - The Gemini direct-audio suite passed **47 of 48** trials with a median **916 ms** from speech end to first audio packet. This packet measurement differs from the browser playback timing in the three-provider comparison.
 - The recorded offline matcher found **36 of 50** expected covert actions and **28 of 41** expected car commands with **zero false triggers** on that corpus. The optional semantic fallback has separate results.
-- The older text and direct-audio runners require a Git checkout to record the revision. The source ZIP includes their [historical results](../evals/results/latest.json) and [prompt fixtures](agent-prompt.md#json-fixtures).
+- The older text and direct-audio runners require a Git checkout to record the revision. The repository includes their [historical results](../evals/results/latest.json) and [prompt fixtures](agent-prompt.md#json-fixtures).

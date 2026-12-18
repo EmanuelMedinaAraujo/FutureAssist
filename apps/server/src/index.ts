@@ -9,7 +9,6 @@ import type {
 import Fastify from "fastify";
 import { ConfigError, parseConfig } from "./config.js";
 import {
-  cacheAgent,
   elevenLabsRequest,
   type ProvisionedAgent,
   provisionAgent,
@@ -87,9 +86,6 @@ export async function start() {
         agentId: agent.agentId,
         voiceId: agent.voiceId,
       });
-      await cacheAgent(agent).catch(() =>
-        console.warn("Could not cache the agent ID in data/."),
-      );
     } catch (error) {
       const hint =
         error instanceof Error
@@ -181,8 +177,12 @@ export async function start() {
     });
   }
 
-  if (config.bindHost)
-    await app.listen({ port: config.port, host: config.bindHost });
+  // Loopback by default: the API mints provider tokens and edits contacts, so
+  // it must not face the network unless BIND_HOST asks for it. The container
+  // sets BIND_HOST=:: and Compose publishes the port on 127.0.0.1 only.
+  const bindHost = config.bindHost ?? "localhost";
+  if (bindHost !== "::")
+    await app.listen({ port: config.port, host: bindHost });
   else {
     // Dual-stack also covers localhost inside rootless containers. Fall back
     // on systems without IPv6.
@@ -199,7 +199,7 @@ export async function start() {
   // output. In development Vite serves the page and prints its own address.
   console.info(
     process.env.NODE_ENV === "production"
-      ? `Night Companion is listening on port ${config.port}. Open http://${config.bindHost === "127.0.0.1" ? config.bindHost : "localhost"}:${config.port}/ in Chrome or Chromium.`
+      ? `Night Companion is listening on port ${config.port}. Open http://${bindHost === "127.0.0.1" ? bindHost : "localhost"}:${config.port}/ in Chrome or Chromium.`
       : `Night Companion is listening on port ${config.port}.`,
   );
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
