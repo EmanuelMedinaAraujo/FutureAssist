@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -40,7 +41,8 @@ const specs = [
     height: [1.3, 1.6],
     clips: [],
   },
-];
+  // The car model is optional and not part of the repository.
+].filter(({ name, car }) => !car || existsSync(join(models, `${name}.glb`)));
 const html = `<!doctype html>
 <meta charset="utf-8">
 <link rel="icon" href="data:,">

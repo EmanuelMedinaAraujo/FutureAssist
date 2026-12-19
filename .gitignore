@@ -10,3 +10,5 @@ data/
 /evals/results/s2s-audio/
 /evals/results/*.local.json
 spikes/
+# Third-party car model, see apps/web/public/models/CREDITS.md
+/apps/web/public/models/bmw-*.glb

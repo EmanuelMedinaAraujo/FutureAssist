@@ -34,16 +34,22 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-## BMW Vision Neue Klasse
+## BMW Vision Neue Klasse (not included)
 
-`bmw-neue-klasse.glb` and `bmw-neue-klasse-lod.glb` are built from
+The screenshots and the demo recording show
 ["BMW Vision Neue Klasse"](https://sketchfab.com/3d-models/bmw-vision-neue-klasse-1c95afb9d4544d70a75b764f965c1b5f)
-by [koelkastasbers](https://sketchfab.com/koelkastasbers) on Sketchfab, published under the
-[Sketchfab Free Standard licence](https://sketchfab.com/licenses). The uploader notes that the
-model comes from a GTA San Andreas community mod. It is used here only for this non-commercial
-prototype. BMW and Neue Klasse are trademarks of BMW AG.
+by [koelkastasbers](https://sketchfab.com/koelkastasbers) on Sketchfab, listed under the
+[Sketchfab Free Standard licence](https://sketchfab.com/licenses). The uploader notes that it comes
+from a GTA San Andreas community mod, so the files are not distributed here. Without them the game
+draws a simple built-in car. BMW and Neue Klasse are trademarks of BMW AG.
 
-Changes by `scripts/assets/build-bmw.mjs`: rotated so the front faces +Z, scaled to 4.9 m,
-far-distance `_vlo` meshes removed, textures resized and encoded as WebP, meshes compressed
-with meshopt. The parked-car version is simplified to about a quarter of the triangles and has
-no interior.
+To use the model, check its licence, then download and convert it with your own
+[Sketchfab API token](https://sketchfab.com/settings/password):
+
+```sh
+pnpm assets:models    # installs the glTF tools and rebuilds the character models
+SKETCHFAB_API_TOKEN=... pnpm assets:bmw
+pnpm build
+```
+
+This writes `bmw-neue-klasse.glb` and `bmw-neue-klasse-lod.glb` to this folder. Git ignores both.

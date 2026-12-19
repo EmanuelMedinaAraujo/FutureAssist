@@ -445,7 +445,7 @@ function hingeFrontWheels(root: THREE.Object3D) {
   return hinges;
 }
 
-/** BMW Vision Neue Klasse, front +Z, centred, wheels on y = 0 (see scripts/assets/build-bmw.mjs). */
+/** Optional BMW Vision Neue Klasse, front +Z, centred, wheels on y = 0 (see scripts/assets/build-bmw.mjs). */
 function GltfCar({
   paint,
   detailed,
@@ -535,11 +535,11 @@ const hullGlass = [
 function Hull({
   sections,
   color,
-  metal = 0.6,
+  material,
 }: {
   sections: number[][];
-  color: string;
-  metal?: number;
+  color?: string;
+  material?: THREE.Material;
 }) {
   const geometry = useMemo(() => {
     const points: number[] = [];
@@ -579,23 +579,98 @@ function Hull({
   }, [sections]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
-    <mesh geometry={geometry} castShadow>
-      <meshStandardMaterial
-        color={color}
-        metalness={metal}
-        roughness={0.3}
-        side={THREE.DoubleSide}
-      />
+    <mesh geometry={geometry} material={material} castShadow>
+      {!material && (
+        <meshStandardMaterial
+          color={color}
+          metalness={0.6}
+          roughness={0.3}
+          side={THREE.DoubleSide}
+        />
+      )}
     </mesh>
   );
 }
 
-/** Front is +Z. */
-function ProceduralCar({ paint }: { paint: string }) {
+/** Used when the optional car model is not installed. Front is +Z. */
+function ProceduralCar({
+  paint,
+  detailed,
+  rig,
+}: {
+  paint: string;
+  detailed: boolean;
+  rig?: (rig: CarRig) => void;
+}) {
+  const { glass, head, tail, screen } = useMemo(
+    () => ({
+      glass: new THREE.MeshStandardMaterial({
+        color: "#0d1418",
+        metalness: 0.5,
+        roughness: 0.3,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      }),
+      head: new THREE.MeshStandardMaterial({
+        color: "#dfe8ee",
+        emissive: "#eef5ff",
+        emissiveIntensity: 0.04,
+      }),
+      tail: new THREE.MeshStandardMaterial({
+        color: "#5a0d0d",
+        emissive: "#ff2a1a",
+        emissiveIntensity: 0.04,
+      }),
+      screen: new THREE.MeshStandardMaterial({ color: "#05080a" }),
+    }),
+    [],
+  );
+  useEffect(
+    () => () => {
+      for (const material of [glass, head, tail, screen]) material.dispose();
+    },
+    [glass, head, tail, screen],
+  );
+  useEffect(
+    () =>
+      rig?.({
+        glass: [glass],
+        headLamps: [head],
+        tailLamps: [tail],
+        frontWheels: [],
+        screen: detailed ? screen : undefined,
+      }),
+    [rig, detailed, glass, head, tail, screen],
+  );
   return (
     <group>
       <Hull sections={hullBody} color={paint} />
-      <Hull sections={hullGlass} color="#0d1418" metal={0.9} />
+      <Hull sections={hullGlass} material={glass} />
+      {[-0.6, 0.6].flatMap((x) => [
+        <mesh key={`head${x}`} position={[x, 0.7, 2.2]} material={head}>
+          <boxGeometry args={[0.36, 0.08, 0.06]} />
+        </mesh>,
+        <mesh key={`tail${x}`} position={[x, 0.62, -2.3]} material={tail}>
+          <boxGeometry args={[0.36, 0.08, 0.06]} />
+        </mesh>,
+      ])}
+      {detailed && (
+        <>
+          <mesh position={[0, 0.97, 0.95]}>
+            <boxGeometry args={[1.5, 0.1, 0.9]} />
+            <meshStandardMaterial color="#15191c" roughness={0.9} />
+          </mesh>
+          <mesh
+            position={[0.02, 1.12, 0.62]}
+            rotation-y={Math.PI}
+            material={screen}
+          >
+            <planeGeometry args={[0.4, 0.2]} />
+          </mesh>
+        </>
+      )}
       {[-1, 1].flatMap((side) =>
         [-1.38, 1.42].map((z) => (
           <mesh
@@ -622,7 +697,9 @@ export function CarBody({
   rig?: (rig: CarRig) => void;
 }) {
   return (
-    <WithFallback fallback={<ProceduralCar paint={paint} />}>
+    <WithFallback
+      fallback={<ProceduralCar paint={paint} detailed={detailed} rig={rig} />}
+    >
       <GltfCar paint={paint} detailed={detailed} rig={rig} />
     </WithFallback>
   );

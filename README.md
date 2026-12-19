@@ -61,4 +61,6 @@ More: [architecture](docs/architecture.md) · [provider comparison](docs/voice-c
 
 ## Status and credits
 
-This was a prototype and is no longer developed. Character models come from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT). The car model is a Sketchfab community model. See [CREDITS.md](apps/web/public/models/CREDITS.md) for both.
+This was a prototype and is no longer developed. Character models come from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT).
+
+The detailed car in the screenshots and recording is a third-party model that is **not included**. A fresh clone shows a simple built-in car instead. [CREDITS.md](apps/web/public/models/CREDITS.md) says where to get the original and how to install it.
