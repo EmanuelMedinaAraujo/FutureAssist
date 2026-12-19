@@ -1,6 +1,6 @@
 {
   "baseline": {
-    "applicationRevision": "0d4b50e3d23cdc16b0535b9be696551a02c7fedf",
+    "applicationRevision": "27d6985caaa447e8b55a02bc2a02dc65afeda3f7",
     "startedAt": "2026-12-07T01:16:34.872Z",
     "preflight": {
       "gemini": {
@@ -2037,7 +2037,7 @@
     "finishedAt": "2026-12-07T01:38:09.095Z"
   },
   "focusedArrival": {
-    "applicationRevision": "01eedddaa6a6eee9ceaebd55a4005fcd7c648ead",
+    "applicationRevision": "6d3f4007be182d9f2735f8958e6d008a2954441e",
     "startedAt": "2026-12-07T01:38:12.546Z",
     "preflight": {
       "gemini": {
@@ -2302,7 +2302,7 @@
     "finishedAt": "2026-12-07T01:40:20.717Z"
   },
   "gptLiveAfterContact": {
-    "applicationRevision": "01eedddaa6a6eee9ceaebd55a4005fcd7c648ead",
+    "applicationRevision": "6d3f4007be182d9f2735f8958e6d008a2954441e",
     "startedAt": "2026-12-07T01:40:21.048Z",
     "preflight": {
       "gpt-live": {

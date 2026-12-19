@@ -3820,7 +3820,7 @@
   },
   "matcher": {
     "measuredAt": "2026-12-06T12:50:45.082Z",
-    "revision": "51939258b4f85beb763f1fda0fe6853432e6818b",
+    "revision": "ba88d7ccadd7932cfaaaa2164427e97cc12e276d",
     "size": 174,
     "layers": {
       "lexical": {
@@ -5407,7 +5407,7 @@
   },
   "speechToSpeechBaseline": {
     "measuredAt": "2026-12-06T01:26:11.303Z",
-    "revision": "83e6d89c297055be9e4fbb18b37cb15db0bbced1",
+    "revision": "2e1937d21fed4749c0953151142f83ccf5e034ac",
     "model": "gemini-4-live",
     "voice": "Sulafat",
     "judgeModel": "gemini-3.1-flash-lite",
@@ -6612,7 +6612,7 @@
   },
   "speechToSpeech": {
     "measuredAt": "2026-12-06T01:35:40.597Z",
-    "revision": "7d79e6aafd36c8a1209533b3df81e6892289d7b1",
+    "revision": "ce6489e468f4897319e1cb69b18f2272828f0850",
     "model": "gemini-4-live",
     "voice": "Sulafat",
     "judgeModel": "gemini-3.1-flash-lite",
@@ -10007,7 +10007,7 @@
   },
   "promptTuning": {
     "measuredAt": "2026-12-06T01:29:54.391Z",
-    "revision": "83e6d89c297055be9e4fbb18b37cb15db0bbced1",
+    "revision": "2e1937d21fed4749c0953151142f83ccf5e034ac",
     "model": "gemini-4-live",
     "voice": "Sulafat",
     "judgeModel": "gemini-3.1-flash-lite",
@@ -10683,7 +10683,7 @@
   },
   "promptMemoryTuning": {
     "measuredAt": "2026-12-06T01:30:18.736Z",
-    "revision": "5677f94658e540123fb4199edbedc020a4b249b5",
+    "revision": "c01fca2bb2760cadc29a4748a5282da01834dd43",
     "model": "gemini-4-live",
     "voice": "Sulafat",
     "judgeModel": "gemini-3.1-flash-lite",
@@ -10836,7 +10836,7 @@
   },
   "matcherSemantic": {
     "measuredAt": "2026-12-06T12:55:31.862Z",
-    "revision": "51939258b4f85beb763f1fda0fe6853432e6818b",
+    "revision": "ba88d7ccadd7932cfaaaa2164427e97cc12e276d",
     "size": 174,
     "layers": {
       "lexical": {
